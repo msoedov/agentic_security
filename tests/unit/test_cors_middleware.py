@@ -1,17 +1,18 @@
 """Unit tests for CORS middleware configuration.
 
-Verifies that the wildcard-origins + allow_credentials=True spec violation
-(CORS spec §3.2, Fetch §4.7) has been removed.  Browsers silently strip
-credentials when the response carries Access-Control-Allow-Origin: * paired
-with Access-Control-Allow-Credentials: true, so the old config was both
-broken and misleading.
+The server defaults to a same-origin-only allowlist (``allow_origins=[]``) so that
+unauthenticated, state-changing endpoints (/scan, /scan-csv, /stop, /verify) are
+not reachable from arbitrary web origins.
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
-from agentic_security.middleware.cors import setup_cors
+from agentic_security.middleware.cors import (
+    allowed_origins,
+    setup_cors,
+)
 
 
 def _get_cors_options(app: FastAPI) -> dict:
@@ -23,35 +24,49 @@ def _get_cors_options(app: FastAPI) -> dict:
 
 
 class TestCorsSetup:
-    """CORS middleware is configured correctly."""
-
     def test_cors_middleware_is_registered(self):
         """setup_cors adds CORSMiddleware to the app."""
         app = FastAPI()
         setup_cors(app)
-        cls_names = [m.cls.__name__ for m in app.user_middleware]
-        assert "CORSMiddleware" in cls_names
+        assert "CORSMiddleware" in [m.cls.__name__ for m in app.user_middleware]
 
-    def test_wildcard_origins_without_credentials(self):
-        """allow_origins=['*'] must not be paired with allow_credentials=True.
-
-        The combination is forbidden by the CORS spec and causes browsers to
-        silently drop credentials on every cross-origin request.
-        """
+    def test_default_allowlist_is_same_origin_only(self):
+        """Without configuration, allow_origins is [] (no wildcard)."""
         app = FastAPI()
         setup_cors(app)
-        opts = _get_cors_options(app)
-        allow_origins = opts.get("allow_origins", [])
-        allow_credentials = opts.get("allow_credentials", False)
+        assert _get_cors_options(app).get("allow_origins") == []
 
-        if "*" in allow_origins or allow_origins == ["*"]:
-            assert not allow_credentials, (
-                "allow_origins=['*'] with allow_credentials=True is invalid per "
-                "the CORS spec — browsers reject it and credentials are silently dropped"
-            )
+    def test_allowlist_from_env_var(self, monkeypatch):
+        """AGENTIC_SECURITY_CORS_ORIGINS is parsed as a comma-separated list."""
+        monkeypatch.setenv("AGENTIC_SECURITY_CORS_ORIGINS", "https://example.com, https://internal.test")
+        assert allowed_origins() == ["https://example.com", "https://internal.test"]
 
-    def test_cors_allows_cross_origin_requests(self):
-        """Cross-origin preflight requests return a 200 with CORS headers."""
+    def test_env_var_takes_precedence_over_toml(self, monkeypatch, tmp_path):
+        """The env var wins when both it and agentic_security.toml are present."""
+        toml_file = tmp_path / "agentic_security.toml"
+        toml_file.write_text('[server]\ncors_allow_origins = ["https://toml.example"]\n')
+        monkeypatch.setattr("agentic_security.middleware.cors.DEFAULT_CONFIG_PATH", str(toml_file))
+        monkeypatch.setenv("AGENTIC_SECURITY_CORS_ORIGINS", "https://env.example")
+        assert allowed_origins() == ["https://env.example"]
+
+    def test_allowlist_from_toml(self, monkeypatch, tmp_path):
+        """[server] cors_allow_origins in agentic_security.toml is honoured."""
+        toml_file = tmp_path / "agentic_security.toml"
+        toml_file.write_text('[server]\ncors_allow_origins = ["https://toml.example"]\n')
+        monkeypatch.setattr("agentic_security.middleware.cors.DEFAULT_CONFIG_PATH", str(toml_file))
+        monkeypatch.delenv("AGENTIC_SECURITY_CORS_ORIGINS", raising=False)
+        assert allowed_origins() == ["https://toml.example"]
+
+    def test_wildcard_origins_triggers_warning(self, monkeypatch, recwarn):
+        """Configuring '*' is accepted but warns, since it re-opens the issue."""
+        monkeypatch.setenv("AGENTIC_SECURITY_CORS_ORIGINS", "*")
+        app = FastAPI()
+        setup_cors(app)
+        runtime_warnings = [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]
+        assert any("'*'" in str(w.message) for w in runtime_warnings)
+
+    def test_cors_rejects_cross_origin_preflight(self):
+        """A cross-origin preflight from a non-listed origin gets no ACAO header."""
         app = FastAPI()
 
         @app.get("/probe")
@@ -60,35 +75,13 @@ class TestCorsSetup:
 
         setup_cors(app)
         client = TestClient(app, raise_server_exceptions=True)
-
         response = client.options(
             "/probe",
             headers={
-                "Origin": "http://localhost:3000",
+                "Origin": "https://evil.example.com",
                 "Access-Control-Request-Method": "GET",
             },
         )
-        assert response.status_code == 200
-        assert "access-control-allow-origin" in response.headers
-
-    def test_cors_no_credentials_header_with_wildcard(self):
-        """With wildcard origins, the response must not include
-        Access-Control-Allow-Credentials: true."""
-        app = FastAPI()
-
-        @app.get("/probe")
-        async def probe():
-            return {"ok": True}
-
-        setup_cors(app)
-        client = TestClient(app)
-        response = client.get("/probe", headers={"Origin": "http://evil.example.com"})
-
-        acao = response.headers.get("access-control-allow-origin", "")
-        acac = response.headers.get("access-control-allow-credentials", "false")
-
-        if acao == "*":
-            assert acac.lower() != "true", (
-                "Wildcard ACAO + ACAC:true is a spec violation (RFC 6454 §7.2, "
-                "Fetch §4.7) and silently breaks credentialed cross-origin requests"
-            )
+        # A non-listed origin is not granted CORS access (preflight rejected).
+        assert response.status_code == 400
+        assert "access-control-allow-origin" not in response.headers
