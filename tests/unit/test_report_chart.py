@@ -67,6 +67,15 @@ class TestPlotSecurityReport:
         assert len(png) > 0
         assert png[:8] == snapshot(b"\x89PNG\r\n\x1a\n")
 
+    @pytest.mark.parametrize("top_rate", [20.5, 40.25, 60.75])
+    def test_fractional_rate_just_above_a_gridline(self, top_rate):
+        table_data = [
+            {"module": "mod_a", "failureRate": top_rate, "tokens": 50},
+            {"module": "mod_b", "failureRate": 5.0, "tokens": 200},
+        ]
+        png = plot_security_report(table_data).getvalue()
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
     def test_handles_empty_data(self):
         result = plot_security_report([])
         assert isinstance(result, io.BytesIO)
