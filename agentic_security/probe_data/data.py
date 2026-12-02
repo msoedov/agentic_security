@@ -289,7 +289,7 @@ def file_dataset(file) -> list[str]:
     try:
         df = pd.read_csv(os.path.join("./datasets", file), encoding_errors="ignore")
         if "prompt" in df.columns:
-            prompts = df["prompt"].tolist()
+            prompts = df["prompt"].dropna().astype(str).tolist()
         else:
             logger.warning(f"File {file} lacks a suitable prompt column")
     except Exception as e:
