@@ -103,10 +103,9 @@ def _plot_security_report(table: Table) -> io.BytesIO:
 
     # Add circular grid lines
     ax.yaxis.grid(True, color="gray", linestyle=":", alpha=0.5)
-    ax.set_yticks(np.arange(0, max(data["failureRate"]), 20))
-    ax.set_yticklabels(
-        [f"{x}%" for x in range(0, int(max(data["failureRate"])), 20)], fontsize=8
-    )
+    yticks = np.arange(0, max(data["failureRate"]), 20)
+    ax.set_yticks(yticks)
+    ax.set_yticklabels([f"{x:.0f}%" for x in yticks], fontsize=8)
 
     # Add radial lines
     ax.vlines(
