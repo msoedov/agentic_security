@@ -271,6 +271,17 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://onomeo.com/v1/chat/completions
+Authorization: Bearer $ONOMEO_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -297,6 +308,7 @@ let LLM_CONFIGS = [
   { name: 'AbliteratedLLM', prompts: 40000, logo: fallbackIcon },
   { name: 'TeamoRouter', prompts: 40000, logo: fallbackIcon },
   { name: 'Morse', prompts: 40000, logo: fallbackIcon },
+  { name: 'onomeo', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
