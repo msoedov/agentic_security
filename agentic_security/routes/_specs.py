@@ -434,6 +434,17 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
+    """POST https://onomeo.com/v1/chat/completions
+Authorization: Bearer $ONOMEO_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -476,6 +487,7 @@ LLM_CONFIGS = [
     {"name": "AbliteratedLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "TeamoRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Morse", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "onomeo", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
