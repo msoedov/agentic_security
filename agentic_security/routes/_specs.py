@@ -253,6 +253,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://uncensoredlabs.dev/v1/chat/completions
+Authorization: Bearer $UNCENSOREDLABS_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-1017-abliterated",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -476,6 +487,7 @@ LLM_CONFIGS = [
     {"name": "AbliteratedLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "TeamoRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Morse", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "UncensoredLabs", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
