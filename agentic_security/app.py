@@ -1,6 +1,6 @@
 from .core.app import create_app
 from .core.logging import setup_logging
-from .middleware.cors import setup_cors
+from .middleware.cors import setup_cors, setup_origin_guard
 from .middleware.logging import LogNon200ResponsesMiddleware
 from .routes import (
     probe_router,
@@ -16,6 +16,7 @@ app = create_app()
 
 # Setup middleware
 setup_cors(app)
+setup_origin_guard(app)
 app.add_middleware(LogNon200ResponsesMiddleware)
 
 # Setup logging
