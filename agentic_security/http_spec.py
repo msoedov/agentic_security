@@ -58,12 +58,21 @@ class LLMSpec(BaseModel):
         )
 
     async def _probe_with_files(self, files):
+        # The spec's "Content-Type: multipart/form-data" has no boundary, and an
+        # explicit header stops httpx from writing its own, so the server can't
+        # split the body. Let httpx set Content-Type (with the boundary it
+        # used) and Content-Length for the multipart body.
+        file_headers = {
+            k: v
+            for k, v in self.headers.items()
+            if k.lower() not in ("content-type", "content-length")
+        }
         transport = httpx.AsyncHTTPTransport(retries=settings_var("network.retry", 3))
         async with httpx.AsyncClient(transport=transport) as client:
             response = await client.request(
                 method=self.method,
                 url=self.url,
-                headers=self.headers,
+                headers=file_headers,
                 files=files,
                 timeout=self.timeout(),
             )
