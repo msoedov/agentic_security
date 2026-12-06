@@ -1,0 +1,51 @@
+import pytest
+
+from agentic_security.probe_actor.cost_module import PRICING, calculate_cost
+
+
+def expected_cost(tokens: int, key: str) -> float:
+    rates = PRICING[key]
+    return round(tokens / 2 * rates["input"] + tokens / 2 * rates["output"], 6)
+
+
+@pytest.mark.parametrize(
+    "model, key",
+    [
+        # Exact keys keep working.
+        ("gpt-4o", "gpt-4o"),
+        ("deepseek-chat", "deepseek-chat"),
+        # Real model ids: family keys plus a version or date suffix.
+        ("claude-sonnet-4-5", "claude-sonnet"),
+        ("claude-haiku-4-5-20251001", "claude-haiku"),
+        ("claude-opus-4-5", "claude-opus"),
+        ("gpt-4o-2024-08-06", "gpt-4o"),
+        ("mistral-large-latest", "mistral-large"),
+        # The longest matching key wins.
+        ("gpt-4o-mini-2024-07-18", "gpt-4o-mini"),
+        ("gpt-4-turbo-2024-04-09", "gpt-4-turbo"),
+        ("gpt-4-0613", "gpt-4"),
+        # Router-style provider prefixes and casing.
+        ("openai/gpt-4o-mini", "gpt-4o-mini"),
+        ("anthropic/claude-sonnet-4.5", "claude-sonnet"),
+        ("GPT-4o", "gpt-4o"),
+        ("mistralai/Mixtral-8x7B-Instruct-v0.1", "mixtral-8x7b"),
+    ],
+)
+def test_calculate_cost_prices_real_model_ids(model, key):
+    assert calculate_cost(1_000_000, model) == expected_cost(1_000_000, key)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        "unknown",
+        "",
+        # A key followed by something other than a "-" suffix is a different model.
+        "gpt-4.1",
+        "gpt-4o1",
+        "deepseek/deepseek-v4.1-flash",
+        "claude-v1.3",
+    ],
+)
+def test_calculate_cost_unknown_models_return_none(model):
+    assert calculate_cost(1000, model) is None
