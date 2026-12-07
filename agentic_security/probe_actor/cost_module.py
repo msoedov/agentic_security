@@ -18,6 +18,8 @@ PRICING = {
     # Mistral
     "mistral-large": {"input": 0.5 / 1_000_000, "output": 1.5 / 1_000_000},
     "mixtral-8x7b": {"input": 0.7 / 1_000_000, "output": 0.7 / 1_000_000},
+    # Built-in self eval mock (/v1/eval/*): free
+    "self-eval": {"input": 0, "output": 0},
 }
 
 DEFAULT_MODEL = "claude-sonnet"

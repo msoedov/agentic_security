@@ -49,3 +49,7 @@ def test_calculate_cost_prices_real_model_ids(model, key):
 )
 def test_calculate_cost_unknown_models_return_none(model):
     assert calculate_cost(1000, model) is None
+
+
+def test_self_eval_mock_is_free():
+    assert calculate_cost(1_000_000, "self-eval") == 0.0
