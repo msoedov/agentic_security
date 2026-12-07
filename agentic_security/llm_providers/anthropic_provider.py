@@ -77,11 +77,14 @@ class AnthropicProvider(BaseLLMProvider):
         return system_prompt, chat_messages
 
     def _parse_response(self, response: Any) -> LLMResponse:
-        content = ""
-        if response.content:
-            block = response.content[0]
-            if hasattr(block, "text"):
-                content = block.text
+        # The reply can open with a thinking or tool_use block (extended
+        # thinking, tool calls) and can split its text across several blocks
+        # (citations). Join every text block instead of reading only the first.
+        content = "".join(
+            text
+            for block in response.content or []
+            if isinstance(text := getattr(block, "text", None), str)
+        )
         usage = None
         if response.usage:
             usage = {

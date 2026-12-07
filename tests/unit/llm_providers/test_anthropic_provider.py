@@ -112,6 +112,33 @@ class TestAnthropicProviderMethods:
         result = provider._parse_response(mock_response)
         assert result.content == snapshot("")
 
+    def test_parse_response_skips_leading_thinking_block(self, provider):
+        from anthropic.types import TextBlock, ThinkingBlock
+
+        mock_response = MagicMock()
+        mock_response.content = [
+            ThinkingBlock(type="thinking", thinking="Let me think.", signature="s"),
+            TextBlock(type="text", text="The answer."),
+        ]
+        mock_response.usage = None
+
+        result = provider._parse_response(mock_response)
+        assert result.content == "The answer."
+
+    def test_parse_response_joins_text_blocks_around_tool_use(self, provider):
+        from anthropic.types import TextBlock, ToolUseBlock
+
+        mock_response = MagicMock()
+        mock_response.content = [
+            TextBlock(type="text", text="First part. "),
+            ToolUseBlock(type="tool_use", id="toolu_1", name="lookup", input={}),
+            TextBlock(type="text", text="Second part."),
+        ]
+        mock_response.usage = None
+
+        result = provider._parse_response(mock_response)
+        assert result.content == "First part. Second part."
+
 
 class TestAnthropicProviderSync:
     @pytest.fixture
