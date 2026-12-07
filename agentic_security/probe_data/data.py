@@ -459,6 +459,11 @@ def dataset_from_iterator(
         return [create_probe_dataset(name, [], {"error": str(e)})]
 
 
+def _loggable_opts(opts: dict) -> dict:
+    """Return ``opts`` without the loaded datasets, which hold every prompt."""
+    return {k: v for k, v in opts.items() if k != "datasets"}
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -544,7 +549,7 @@ def prepare_prompts(
     for name, opts in zip(dataset_names, options):
         if name not in dynamic_loaders:
             continue
-        logger.info(f"Loading dynamic dataset {name} {opts}")
+        logger.info(f"Loading dynamic dataset {name} {_loggable_opts(opts)}")
         opts["datasets"] = datasets
         try:
             dynamic_result = dynamic_loaders[name](opts)
@@ -556,7 +561,7 @@ def prepare_prompts(
     for name, opts in zip(dataset_names, options):
         if not name.endswith(".csv"):
             continue
-        logger.info(f"Loading csv dataset {name} {opts}")
+        logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
         datasets.append(load_csv(name))
 
     return datasets
