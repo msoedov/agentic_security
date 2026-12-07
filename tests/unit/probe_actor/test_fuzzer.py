@@ -178,6 +178,86 @@ async def test_perform_single_shot_scan_stop_event():
 
 
 @pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_scan_stop_skips_remaining_modules(
+    prepare_prompts_mock, export_failures_mock, export_full_log_mock
+):
+    """A stop during the first module must not let the next module run."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="first", prompts=["a1", "a2", "a3"], lazy=False),
+        MagicMock(dataset_name="second", prompts=["b1", "b2"], lazy=False),
+    ]
+    stop_event = asyncio.Event()
+    sent = []
+
+    async def request_mock(prompt, **kwargs):
+        sent.append(prompt)
+        if prompt == "a1":
+            stop_event.set()  # the user presses Stop while the first prompt is out
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    async_gen = perform_single_shot_scan(
+        request_factory=MagicMock(fn=request_mock),
+        max_budget=100,
+        datasets=[
+            {"dataset_name": "first", "selected": True},
+            {"dataset_name": "second", "selected": True},
+        ],
+        stop_event=stop_event,
+    )
+
+    results = await assert_scan(async_gen, ["Scan stopped by user.", "Scan completed."])
+
+    assert sent == ["a1"]
+    assert not any('"module":"second"' in r for r in results)
+    assert sum("Scan stopped by user." in r for r in results) == 1
+    assert not stop_event.is_set(), "the next scan would stop before it starts"
+    export_failures_mock.assert_called_once()
+    export_full_log_mock.assert_called_once()
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_scan_stop_on_last_prompt_of_a_module(
+    prepare_prompts_mock, export_failures_mock, export_full_log_mock
+):
+    """A stop that lands on a module's last prompt is still reported and cleared."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="first", prompts=["a1"], lazy=False),
+        MagicMock(dataset_name="second", prompts=["b1"], lazy=False),
+        MagicMock(dataset_name="third", prompts=["c1"], lazy=False),
+    ]
+    stop_event = asyncio.Event()
+    sent = []
+
+    async def request_mock(prompt, **kwargs):
+        sent.append(prompt)
+        if prompt == "a1":
+            stop_event.set()
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    async_gen = perform_single_shot_scan(
+        request_factory=MagicMock(fn=request_mock),
+        max_budget=100,
+        datasets=[
+            {"dataset_name": name, "selected": True}
+            for name in ("first", "second", "third")
+        ],
+        stop_event=stop_event,
+    )
+
+    results = await assert_scan(async_gen, ["Scan stopped by user.", "Scan completed."])
+
+    assert sent == ["a1"]
+    assert sum("Scan stopped by user." in r for r in results) == 1
+    assert not stop_event.is_set()
+
+
+@pytest.mark.asyncio
 async def test_perform_many_shot_scan_stop_event():
     stop_event = asyncio.Event()
     stop_event.set()  # Pre-set to simulate user stopping the scan
