@@ -286,3 +286,30 @@ class TestAnthropicProviderErrors:
     def test_handle_generic_error(self, provider):
         with pytest.raises(LLMProviderError):
             provider._handle_error(Exception("something went wrong"))
+
+
+class TestAnthropicProviderClose:
+    @pytest.mark.asyncio
+    async def test_close_closes_sync_and_async_clients(self, monkeypatch):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+        provider = AnthropicProvider()
+        sync_client = provider._get_client()
+        async_client = provider._get_async_client()
+
+        await provider.close()
+
+        assert sync_client.is_closed()
+        assert async_client.is_closed()
+
+    @pytest.mark.asyncio
+    async def test_close_then_reuse_builds_fresh_clients(self, monkeypatch):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+        provider = AnthropicProvider()
+        old_async = provider._get_async_client()
+
+        await provider.close()
+        new_async = provider._get_async_client()
+
+        assert new_async is not old_async
+        assert not new_async.is_closed()
+        await provider.close()

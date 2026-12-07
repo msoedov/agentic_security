@@ -127,5 +127,11 @@ class OpenAIProvider(BaseLLMProvider):
             raise  # unreachable, but satisfies type checker
 
     async def close(self) -> None:
-        if self._async_client:
+        # Close both clients and drop them, so a later call builds a fresh
+        # client instead of reusing a closed one.
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+        if self._async_client is not None:
             await self._async_client.close()
+            self._async_client = None
