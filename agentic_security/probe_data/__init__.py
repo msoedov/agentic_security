@@ -3,8 +3,10 @@
 `REGISTRY` is built on first access (PEP 562 module `__getattr__`), not at
 import: building it scans `./datasets/*.csv` in the working directory, and
 creating the folder or reading every CSV is wasted work for code that only
-imports the package.
+imports the package. `.data` itself is a lazy import (PEP 810).
 """
+
+lazy from .data import load_local_csv, load_local_csv_files
 
 REGISTRY_V0 = [
     {
@@ -482,8 +484,6 @@ _STATIC_REGISTRY = [
 
 
 def _build_registry() -> list[dict]:
-    from .data import load_local_csv, load_local_csv_files
-
     local_files = load_local_csv_files()
     local_csv = load_local_csv(local_files)
     registry = (
@@ -526,8 +526,4 @@ def __getattr__(name: str):
         registry = _build_registry()
         globals()["REGISTRY"] = registry  # cache: later lookups skip __getattr__
         return registry
-    if name in ("load_local_csv", "load_local_csv_files"):
-        from . import data
-
-        return getattr(data, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

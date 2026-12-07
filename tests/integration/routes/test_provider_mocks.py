@@ -16,8 +16,9 @@ def _http() -> httpx.AsyncClient:
 
 
 def test_openai_sdk_parses_mock():
-    # SDK imports stay in the tests that use them: together they cost ~5s of
-    # collection for every pytest run, even when these tests are not selected.
+    # SDK imports stay inside the tests that use them: together they cost ~5s.
+    # A module-level `lazy import` would not help here, because pytest's
+    # fixture discovery reads every module attribute during collection.
     import openai
 
     async def run():

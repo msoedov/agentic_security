@@ -8,6 +8,11 @@ from agentic_security.logutils import logger
 
 from .primitives import Table
 
+# Lazy (PEP 810): matplotlib is only needed when a chart is drawn.
+lazy import matplotlib.pyplot as plt
+lazy from matplotlib.cm import ScalarMappable
+lazy from matplotlib.colors import LinearSegmentedColormap, Normalize
+
 
 def plot_security_report(table: Table) -> io.BytesIO:
     """
@@ -56,11 +61,6 @@ def _plot_security_report(table: Table) -> io.BytesIO:
     Returns:
         io.BytesIO: A buffer containing the generated plot image in PNG format.
     """
-    # matplotlib is loaded only when a chart is drawn, not on app import.
-    import matplotlib.pyplot as plt
-    from matplotlib.cm import ScalarMappable
-    from matplotlib.colors import LinearSegmentedColormap, Normalize
-
     # Data preprocessing
     logger.info("Data preprocessing started.")
 

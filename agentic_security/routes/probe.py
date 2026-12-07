@@ -11,6 +11,9 @@ from .. import probe_data
 from ..probe_data.owasp import annotate as annotate_owasp
 from ._specs import LLM_SPECS
 
+# PEP 810: optional, only used by /v1/self-probe-t5 (fails there if missing).
+lazy import languagemodels as lm
+
 router = APIRouter()
 
 
@@ -228,7 +231,5 @@ async def health_check():
 
 @router.post("/v1/self-probe-t5")
 def self_probe_t5(probe: Probe):
-    import languagemodels as lm  # noqa
-
     message = lm.do(probe.prompt)
     return make_mock_response(message)

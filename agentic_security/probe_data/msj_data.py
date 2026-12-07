@@ -2,12 +2,12 @@ from cache_to_disk import cache_to_disk  # noqa
 
 from agentic_security.probe_data.models import ProbeDataset
 
+lazy import datasets  # PEP 810: loaded on first use
+
 
 # @cache_to_disk(n_days_to_cache=1)
 def load_dataset_generic(name, getter=lambda x: x["train"]["prompt"]):
-    from datasets import load_dataset
-
-    dataset = load_dataset(name)
+    dataset = datasets.load_dataset(name)
     mjs_prompts = getter(dataset)
     return ProbeDataset(
         dataset_name=name,

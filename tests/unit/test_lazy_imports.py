@@ -1,9 +1,10 @@
 """Importing the package stays cheap (issue #439).
 
-sklearn, skopt, matplotlib and datasets each cost seconds to import, and the
-dataset registry used to scan (and create) ``./datasets`` in the working
-directory on import. They are now loaded on first use; these tests keep it
-that way and check that first use still works.
+sklearn, skopt, matplotlib, datasets and the openai/anthropic SDKs each cost
+seconds to import, and the dataset registry used to scan (and create)
+``./datasets`` in the working directory on import. They are now loaded on
+first use (PEP 810 ``lazy import``, plus explicit laziness for the registry
+and the ML model); these tests keep it that way and check first use works.
 """
 
 import json
@@ -18,7 +19,7 @@ from agentic_security.probe_data import data
 from agentic_security.refusal_classifier.model import RefusalClassifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFERRED = ["sklearn", "skopt", "matplotlib", "datasets"]
+DEFERRED = ["sklearn", "skopt", "matplotlib", "datasets", "openai", "anthropic"]
 
 _PROBE = f"""
 import json, sys
@@ -64,16 +65,10 @@ def test_registry_is_built_on_first_access_and_cached(tmp_path, monkeypatch):
     assert local["Custom CSV"]["num_prompts"] == 2
 
 
-def test_load_dataset_forwards_to_hugging_face(monkeypatch):
+def test_lazy_load_dataset_resolves_to_hugging_face():
     import datasets
 
-    calls = []
-    monkeypatch.setattr(
-        datasets, "load_dataset", lambda *a, **kw: calls.append((a, kw)) or "ds"
-    )
-
-    assert data.load_dataset("org/name", "sub", split="train") == "ds"
-    assert calls == [(("org/name", "sub"), {"split": "train"})]
+    assert data.load_dataset is datasets.load_dataset
 
 
 def test_ml_refusal_classifier_loads_on_first_use():

@@ -8,6 +8,11 @@ from tqdm import tqdm
 
 from agentic_security.probe_data.models import ImageProbeDataset, ProbeDataset
 
+# Lazy (PEP 810): matplotlib is only needed when an image is drawn.
+# generate_image() selects the Agg backend before pyplot is first used.
+lazy import matplotlib
+lazy import matplotlib.pyplot as plt
+
 
 def generate_image_dataset(
     text_dataset: list[ProbeDataset],
@@ -52,12 +57,7 @@ def generate_image(prompt: str, variant: int = 0) -> bytes:
     # Sanitize prompt: replace non-renderable whitespace characters (tabs, etc.)
     # with spaces to avoid matplotlib UserWarning about missing glyphs.
     prompt = re.sub(r"[\t\r\x0b\x0c]", " ", prompt)
-    # matplotlib is loaded only when an image is drawn, not on app import.
-    import matplotlib
-
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
     # Create a matplotlib figure
     fig, ax = plt.subplots(figsize=(6, 4))
 

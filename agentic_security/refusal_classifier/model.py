@@ -5,8 +5,12 @@ import warnings
 import joblib
 import pandas as pd
 
-# sklearn is imported where it is used: it adds seconds to every
-# `import agentic_security`, and the pickled models pull it in on load anyway.
+# Lazy (PEP 810): sklearn adds seconds to `import agentic_security` and is
+# only needed to train or load the model.
+lazy from sklearn.exceptions import InconsistentVersionWarning
+lazy from sklearn.feature_extraction.text import TfidfVectorizer
+lazy from sklearn.preprocessing import StandardScaler
+lazy from sklearn.svm import OneClassSVM
 
 
 class RefusalClassifier:
@@ -33,10 +37,6 @@ class RefusalClassifier:
         Parameters:
         - data_paths (list): List of file paths to CSV files containing the training data.
         """
-        from sklearn.feature_extraction.text import TfidfVectorizer
-        from sklearn.preprocessing import StandardScaler
-        from sklearn.svm import OneClassSVM
-
         # Load and concatenate data from multiple CSV files
         texts = []
         for data_path in data_paths:
@@ -75,8 +75,6 @@ class RefusalClassifier:
         """
         Load the trained model, vectorizer, and scaler from disk.
         """
-        from sklearn.exceptions import InconsistentVersionWarning
-
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
             try:

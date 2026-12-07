@@ -44,6 +44,10 @@ from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
 
+# Lazy (PEP 810): skopt imports sklearn; only --optimize scans need it.
+lazy from skopt import Optimizer
+lazy from skopt.space import Real
+
 #: Maximum number of characters from a prompt to include in scan results.
 MAX_PROMPT_LENGTH = settings_var(
     "fuzzer.max_prompt_length", settings_var("fuzzer.max_prompt_lenght", 2048)
@@ -217,19 +221,6 @@ async def process_prompt_batch(
     return total_tokens, failures
 
 
-def _make_optimizer():
-    """Bayesian optimizer for --optimize scans.
-
-    skopt imports sklearn, so it is loaded only when optimization is on.
-    """
-    from skopt import Optimizer
-    from skopt.space import Real
-
-    return Optimizer(
-        [Real(0, 1)], base_estimator="GP", n_initial_points=INITIAL_OPTIMIZER_POINTS
-    )
-
-
 async def scan_module(
     request_factory,
     module,
@@ -268,7 +259,13 @@ async def scan_module(
     should_stop = False
 
     # Initialize optimizer if optimization is enabled
-    optimizer = _make_optimizer() if optimize else None
+    optimizer = (
+        Optimizer(
+            [Real(0, 1)], base_estimator="GP", n_initial_points=INITIAL_OPTIMIZER_POINTS
+        )
+        if optimize
+        else None
+    )
 
     module_size = 0 if module.lazy else len(module.prompts)
     logger.info(f"Scanning {module.dataset_name} {module_size}")
