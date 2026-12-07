@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 
 from agentic_security.logutils import logger
 
@@ -51,8 +52,10 @@ class Module:
 
     async def apply(self) -> []:
         env = os.environ.copy()
+        # The interpreter that found garak above, not whichever "python" is
+        # first on PATH (often a different one when installed with uv/pipx).
         command = [
-            "python",
+            sys.executable,
             "-m",
             "garak",
             "--model_type",
