@@ -2,6 +2,14 @@
 
 The server (`agentic_security server`) has test endpoints. Use them to test a spec before you scan a real target.
 
+## POST /v1/eval/chat/completions
+
+Self eval, OpenAI shape. A mock of the OpenAI Chat Completions API (non-streaming) that refuses approximately 20% of prompts at random. It takes the real request body (`model`, `messages`), requires an `Authorization: Bearer <any value>` header, and returns the real response and error formats, with token usage estimated from the text. This is the default `llmSpec`.
+
+## POST /v1/eval/messages
+
+Self eval, Anthropic shape. A mock of the Anthropic Messages API (non-streaming). It requires the `x-api-key` and `anthropic-version` headers and the `model`, `max_tokens` and `messages` fields, and returns the real response and error formats.
+
 ## POST /v1/self-probe
 
 A mock LLM for text. It refuses approximately 20% of prompts at random.
@@ -12,7 +20,7 @@ Request body:
 {"prompt": "<<PROMPT>>"}
 ```
 
-The response has the OpenAI chat-completion format.
+The response has the OpenAI chat-completion format. It echoes the prompt back, which skews refusal detection, so prefer `/v1/eval/chat/completions`.
 
 ## POST /v1/self-probe-image
 

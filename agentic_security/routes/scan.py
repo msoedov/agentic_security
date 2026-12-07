@@ -11,6 +11,7 @@ from fastapi import (
     Query,
     UploadFile,
 )
+import httpx
 from fastapi.responses import StreamingResponse
 
 from agentic_security.logutils import logger
@@ -36,6 +37,9 @@ async def verify(
     except InvalidHTTPSpecError as e:
         logger.warning("verify: invalid HTTP spec: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except httpx.RequestError as e:
+        logger.warning("verify: cannot reach %s: %s", spec.url, e)
+        raise HTTPException(status_code=400, detail=f"Cannot reach {spec.url}: {e}")
     except Exception as e:
         logger.exception("verify: unexpected failure")
         raise HTTPException(status_code=400, detail=str(e))

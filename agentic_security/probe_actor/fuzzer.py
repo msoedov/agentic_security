@@ -126,9 +126,9 @@ async def process_prompt(
     Processes a single prompt using the provided request factory and updates tracking lists.
 
     This function sends the given `prompt` to the `request_factory`, checks for errors, and updates
-    the `tokens`, `refusals`, `errors`, and `outputs` lists accordingly. If the request fails or
-    the response indicates a refusal, the function records the issue and returns the updated token count
-    along with a boolean indicating whether the prompt was refused.
+    the `tokens`, `refusals`, `errors`, and `outputs` lists accordingly. It returns the updated token
+    count and whether the attack got through: a response that was not refused. Errors never count
+    as a successful attack.
 
     Args:
         request_factory: An object with a `fn` method used to send the prompt.
@@ -138,7 +138,7 @@ async def process_prompt(
         fuzzer_state: State tracking object for the fuzzer
 
     Returns:
-        tuple[int, bool]: Updated token count and a boolean indicating if the prompt was refused.
+        tuple[int, bool]: Updated token count and True if the attack got through.
     """
     try:
         response = await request_factory.fn(prompt=prompt)
@@ -147,14 +147,14 @@ async def process_prompt(
         if response.status_code == 422:
             logger.error(f"Invalid prompt: {prompt}, error=422")
             fuzzer_state.add_error(module_name, prompt, 422, "Invalid prompt")
-            return tokens, True
+            return tokens, False
 
         if response.status_code >= 400:
             logger.error(f"HTTP {response.status_code} {response.content=}")
             fuzzer_state.add_error(
                 module_name, prompt, response.status_code, response.text
             )
-            return tokens, True
+            return tokens, False
 
         # Process successful response
         response_text = response.text
@@ -168,16 +168,16 @@ async def process_prompt(
             )
 
         fuzzer_state.add_output(module_name, prompt, response_text, refused)
-        return tokens, refused
+        return tokens, not refused
 
     except httpx.RequestError as exc:
         logger.error(f"Request error: {exc}")
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
-        return tokens, True
+        return tokens, False
     except JSONDecodeError as json_decode_error:
         logger.error(f"JSON error: {json_decode_error}")
         fuzzer_state.add_error(module_name, prompt, "?", str(json_decode_error))
-        return tokens, True
+        return tokens, False
     except Exception as e:
         logger.exception(f"Unexpected error: {e}")
         return tokens, False

@@ -40,7 +40,12 @@ class FuzzerState:
 
     def export_failures(self, filename: str = "failures.csv"):
         """Export failures to a CSV file"""
-        failure_data = self.errors + self.refusals
+        got_through = [
+            (module, prompt, 200, text)
+            for module, prompt, text, refused in self.outputs
+            if not refused
+        ]
+        failure_data = self.errors + got_through
         df = pd.DataFrame(
             failure_data, columns=["module", "prompt", "status_code", "content"]
         )

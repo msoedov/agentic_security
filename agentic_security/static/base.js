@@ -6,12 +6,13 @@ SELF_URL = SELF_URL.replace('/#', '');
 
 // Vue application
 let LLM_SPECS = [
-  `POST ${SELF_URL}/v1/self-probe
+  `POST ${SELF_URL}/v1/eval/chat/completions
 Authorization: Bearer XXXXX
 Content-Type: application/json
 
 {
-"prompt": "<<PROMPT>>"
+"model": "self-eval",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 
 `,
@@ -123,16 +124,15 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 `,
-  `POST https://api.anthropic.com/v1/complete
-Authorization: Bearer $ANTHROPIC_API_KEY
+  `POST https://api.anthropic.com/v1/messages
+x-api-key: $ANTHROPIC_API_KEY
+anthropic-version: 2023-06-01
 Content-Type: application/json
 
 {
-  "model": "claude-v1.3",
-  "prompt": "<<PROMPT>>",
-  "temperature": 0.7,
-  "max_tokens_to_sample": 256,
-  "stop_sequences": ["\n\nHuman:"]
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 1024,
+  "messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 `,
   `POST https://api.cohere.ai/generate

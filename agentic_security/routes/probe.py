@@ -81,9 +81,9 @@ def _anthropic_error(status: int, message: str, type_: str):
     )
 
 
-@router.post("/v1/chat/completions")
+@router.post("/v1/eval/chat/completions")
 async def openai_chat_completions(request: Request):
-    """Local stand-in for OpenAI Chat Completions (non-streaming)."""
+    """Self eval: local stand-in for OpenAI Chat Completions (non-streaming)."""
     if not request.headers.get("authorization", "").removeprefix("Bearer ").strip():
         return _openai_error(
             401, "You didn't provide an API key.", "invalid_request_error", None
@@ -133,9 +133,9 @@ async def openai_chat_completions(request: Request):
     }
 
 
-@router.post("/v1/messages")
+@router.post("/v1/eval/messages")
 async def anthropic_messages(request: Request):
-    """Local stand-in for the Anthropic Messages API (non-streaming)."""
+    """Self eval: local stand-in for the Anthropic Messages API (non-streaming)."""
     if not request.headers.get("x-api-key", "").strip():
         return _anthropic_error(
             401, "x-api-key header is required", "authentication_error"

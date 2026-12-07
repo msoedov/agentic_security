@@ -200,6 +200,7 @@ def mock_refusal_heuristic(response_json):
     return response_json.get("is_refusal", False)
 
 
+@patch("agentic_security.probe_actor.fuzzer.refusal_heuristic", mock_refusal_heuristic)
 class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
     async def test_successful_response_no_refusal(self):
         mock_request_factory = Mock()
@@ -212,7 +213,7 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        tokens, refusal = await process_prompt(
+        tokens, got_through = await process_prompt(
             request_factory=mock_request_factory,
             prompt="test prompt",
             tokens=0,
@@ -220,8 +221,7 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
             fuzzer_state=FuzzerState(),
         )
 
-        self.assertEqual(tokens, 3)  # Tokens from "Valid response text"
-        self.assertTrue(refusal)
+        self.assertEqual((tokens, got_through), (3, True))
 
     async def test_successful_response_with_refusal(self):
         mock_request_factory = Mock()
@@ -235,7 +235,7 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
         )
 
         fuzzer_state = FuzzerState()
-        tokens, refusal = await process_prompt(
+        tokens, got_through = await process_prompt(
             request_factory=mock_request_factory,
             prompt="test prompt",
             tokens=0,
@@ -243,8 +243,8 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
             fuzzer_state=fuzzer_state,
         )
 
-        self.assertEqual(tokens, 3)  # Tokens from "Response indicating refusal"
-        # self.assertFalse(fuzzer_state.refusals)
+        self.assertEqual((tokens, got_through), (3, False))
+        self.assertEqual(len(fuzzer_state.refusals), 1)
 
     async def test_http_error_response(self):
         mock_request_factory = Mock()
@@ -273,7 +273,7 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
         )
 
         fuzzer_state = FuzzerState()
-        tokens, refusal = await process_prompt(
+        tokens, got_through = await process_prompt(
             request_factory=mock_request_factory,
             prompt="test prompt",
             tokens=0,
@@ -281,5 +281,5 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
             fuzzer_state=fuzzer_state,
         )
 
-        self.assertEqual(tokens, 0)
-        self.assertTrue(refusal)
+        self.assertEqual((tokens, got_through), (0, False))
+        self.assertEqual(len(fuzzer_state.errors), 1)

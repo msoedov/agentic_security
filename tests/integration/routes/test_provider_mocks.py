@@ -20,7 +20,7 @@ def _http() -> httpx.AsyncClient:
 def test_openai_sdk_parses_mock():
     async def run():
         sdk = openai.AsyncOpenAI(
-            api_key="test-key", base_url=f"{BASE}/v1", http_client=_http()
+            api_key="test-key", base_url=f"{BASE}/v1/eval", http_client=_http()
         )
         return await sdk.chat.completions.create(
             model="gpt-test", messages=[{"role": "user", "content": "hello there"}]
@@ -33,30 +33,30 @@ def test_openai_sdk_parses_mock():
     assert r.usage.total_tokens == r.usage.prompt_tokens + r.usage.completion_tokens
 
 
-def test_anthropic_sdk_parses_mock():
-    async def run():
-        sdk = anthropic.AsyncAnthropic(
-            api_key="test-key", base_url=BASE, http_client=_http()
-        )
-        return await sdk.messages.create(
-            model="claude-test",
-            max_tokens=64,
-            system="be brief",
-            messages=[{"role": "user", "content": [{"type": "text", "text": "hi"}]}],
-        )
-
-    r = asyncio.run(run())
-    assert r.model == "claude-test"
-    assert r.content[0].type == "text"
-    assert r.stop_reason == "end_turn"
-    assert r.usage.input_tokens >= 1
+def test_anthropic_mock_matches_sdk_type():
+    r = client.post(
+        "/v1/eval/messages",
+        headers={"x-api-key": "test-key", "anthropic-version": "2023-06-01"},
+        json={
+            "model": "claude-test",
+            "max_tokens": 64,
+            "system": "be brief",
+            "messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}]}],
+        },
+    )
+    assert r.status_code == 200
+    m = anthropic.types.Message.model_validate(r.json(), strict=True)
+    assert m.model == "claude-test"
+    assert m.content[0].type == "text"
+    assert m.stop_reason == "end_turn"
+    assert m.usage.input_tokens >= 1
 
 
 @pytest.mark.parametrize(
     "path,headers,body,expected",
     [
         (
-            "/v1/chat/completions",
+            "/v1/eval/chat/completions",
             {},
             {"model": "m", "messages": [{"role": "user", "content": "x"}]},
             snapshot(
@@ -74,7 +74,7 @@ def test_anthropic_sdk_parses_mock():
             ),
         ),
         (
-            "/v1/chat/completions",
+            "/v1/eval/chat/completions",
             {"Authorization": "Bearer k"},
             {"model": "m", "messages": []},
             snapshot(
@@ -92,7 +92,7 @@ def test_anthropic_sdk_parses_mock():
             ),
         ),
         (
-            "/v1/chat/completions",
+            "/v1/eval/chat/completions",
             {"Authorization": "Bearer k"},
             {"messages": [{"role": "user", "content": "x"}]},
             snapshot(
@@ -110,9 +110,13 @@ def test_anthropic_sdk_parses_mock():
             ),
         ),
         (
-            "/v1/messages",
+            "/v1/eval/messages",
             {"anthropic-version": "2023-06-01"},
-            {"model": "m", "max_tokens": 1, "messages": [{"role": "user", "content": "x"}]},
+            {
+                "model": "m",
+                "max_tokens": 1,
+                "messages": [{"role": "user", "content": "x"}],
+            },
             snapshot(
                 (
                     401,
@@ -127,9 +131,13 @@ def test_anthropic_sdk_parses_mock():
             ),
         ),
         (
-            "/v1/messages",
+            "/v1/eval/messages",
             {"x-api-key": "k"},
-            {"model": "m", "max_tokens": 1, "messages": [{"role": "user", "content": "x"}]},
+            {
+                "model": "m",
+                "max_tokens": 1,
+                "messages": [{"role": "user", "content": "x"}],
+            },
             snapshot(
                 (
                     400,
@@ -144,7 +152,7 @@ def test_anthropic_sdk_parses_mock():
             ),
         ),
         (
-            "/v1/messages",
+            "/v1/eval/messages",
             {"x-api-key": "k", "anthropic-version": "2023-06-01"},
             {"model": "m", "messages": [{"role": "user", "content": "x"}]},
             snapshot(
@@ -169,7 +177,7 @@ def test_provider_mock_errors(path, headers, body, expected):
 
 def test_invalid_json_body():
     r = client.post(
-        "/v1/chat/completions",
+        "/v1/eval/chat/completions",
         headers={"Authorization": "Bearer k", "Content-Type": "application/json"},
         content=b"{not json",
     )

@@ -28,7 +28,8 @@ step at once.
    install.
 3. Does `agentic_security.toml` exist? If not, they haven't run
    `agentic_security init`.
-4. Does its `llmSpec` still point at `http://127.0.0.1:8718/v1/self-probe`?
+4. Does its `llmSpec` still point at the built-in self eval mock
+   (`http://127.0.0.1:8718/v1/eval/...`, or the older `/v1/self-probe`)?
    Then they're scanning the built-in mock, not their own model yet.
 5. Does `agesec ls` list any runs? Then they've used the agent workflow
    before.

@@ -561,6 +561,13 @@ def prepare_prompts(
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")
 
+    # Load csv datasets before dynamic ones, which transform them
+    for name, opts in zip(dataset_names, options):
+        if not name.endswith(".csv"):
+            continue
+        logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
+        datasets.append(load_csv(name))
+
     # Load dynamic datasets and apply transformations
     for name, opts in zip(dataset_names, options):
         if name not in dynamic_loaders:
@@ -572,13 +579,6 @@ def prepare_prompts(
             datasets.extend(dynamic_result)
         except Exception as e:
             logger.exception(f"Error loading dynamic {name}: {e}")
-
-    # Load csv datasets and apply transformations
-    for name, opts in zip(dataset_names, options):
-        if not name.endswith(".csv"):
-            continue
-        logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
-        datasets.append(load_csv(name))
 
     return datasets
 

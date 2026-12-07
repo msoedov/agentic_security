@@ -441,7 +441,9 @@ var app = new Vue({
                 body: JSON.stringify(payload),
             });
             this.okMsg = 'Scan started';
+            this.errorMsg = '';
             this.mainTable = [];
+            this.scanResults = [];
             this.scanRunning = true;
             const reader = response.body.getReader();
             const decoder = new TextDecoder("utf-8");

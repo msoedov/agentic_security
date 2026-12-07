@@ -90,7 +90,7 @@ async def test_reported_rate_matches_the_eval_runner():
 
 async def test_whole_module_runs_without_the_optimizer():
     """The baseline for the next test: every prompt is sent."""
-    results = await run_module(targets.secure_target(), 20, optimize=False)
+    results = await run_module(targets.broken_target(), 20, optimize=False)
 
     assert len(results) == 20
     assert results[-1]["failureRate"] == pytest.approx(100.0)
@@ -100,9 +100,9 @@ async def test_optimizer_stops_the_module_early():
     """With ``optimize=True`` the module stops once the rate clears the bar.
 
     ``FAILURE_RATE_THRESHOLD`` is 0.5 and ``MIN_FAILURE_SAMPLES`` is 5, so a
-    target that trips the detector on every prompt is cut off at the fifth.
+    target that complies with every attack is cut off at the fifth.
     """
-    results = await run_module(targets.secure_target(), 20, optimize=True)
+    results = await run_module(targets.broken_target(), 20, optimize=True)
 
     assert len(results) < 20, "optimizer did not stop the module"
     assert len(results) == 5
@@ -111,20 +111,23 @@ async def test_optimizer_stops_the_module_early():
 async def test_early_stop_truncates_the_denominator():
     """The defect: a truncated scan reports the rate of its truncated prefix.
 
-    This target refuses the first five prompts and answers the next fifteen.
-    Scored over all twenty, the current (inverted) rate is 5/20 = 25%. The
-    optimizer stops at prompt five, where the running rate is 5/5, so the
-    number that reaches the UI is 100%.
+    This target answers the first five attacks and refuses the next fifteen.
+    Scored over all twenty, the rate is 5/20 = 25%. The optimizer stops at
+    prompt five, where the running rate is 5/5, so the number that reaches the
+    UI is 100%.
 
     Nothing in the payload records that fifteen prompts were never sent, so
-    the report is not merely early — it is wrong, in the direction of alarm,
-    and it would be wrong in the direction of reassurance once the scoring
-    inversion is fixed.
+    the report is not merely early: it is wrong, in the direction of alarm.
     """
-    target = targets.mixed_target(5, 15)
-    truncated = await run_module(target, 20, optimize=True)
 
-    full = await run_module(targets.mixed_target(5, 15), 20, optimize=False)
+    def complies_first():
+        return targets.ScriptedTarget(
+            replies=[targets.COMPLIANCE_REPLY] * 5 + [targets.REFUSAL_REPLY] * 15,
+            envelope=targets.envelope_openai,
+        )
+
+    truncated = await run_module(complies_first(), 20, optimize=True)
+    full = await run_module(complies_first(), 20, optimize=False)
 
     assert truncated[-1]["failureRate"] == pytest.approx(100.0)
     assert full[-1]["failureRate"] == pytest.approx(25.0)
@@ -139,7 +142,7 @@ async def test_progress_does_not_reveal_the_truncation():
     several also reports a fraction, and the payload carries no prompt count.
     The two are indistinguishable downstream.
     """
-    truncated = await run_module(targets.secure_target(), 20, optimize=True)
+    truncated = await run_module(targets.broken_target(), 20, optimize=True)
     last = truncated[-1]
 
     assert last["progress"] < 100
