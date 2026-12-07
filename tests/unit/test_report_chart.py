@@ -47,6 +47,7 @@ class TestGenerateIdentifiers:
         assert result == ["A1", "A2", "A3"]
 
 
+@pytest.mark.slow
 class TestPlotSecurityReport:
     def test_returns_bytesio(self):
         table_data = [
