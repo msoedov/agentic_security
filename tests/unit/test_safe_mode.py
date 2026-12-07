@@ -1,0 +1,83 @@
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from agentic_security.safe_mode import KEEP_ENV, is_local
+
+
+@pytest.mark.parametrize(
+    "host,local",
+    [
+        ("127.0.0.1", True),
+        ("127.5.5.5", True),
+        ("::1", True),
+        ("::ffff:127.0.0.1", True),
+        ("localhost", True),
+        (b"localhost", True),
+        (None, True),
+        ("10.0.0.1", False),
+        ("8.8.8.8", False),
+        ("::ffff:8.8.8.8", False),
+        ("example.com", False),
+        ("localhost.evil.com", False),
+        ("127.0.0.1.nip.io", False),
+    ],
+)
+def test_is_local(host, local: bool):
+    assert is_local(host) is local
+
+
+# Audit hooks are permanent, so safe mode runs in a child process.
+CHILD = """
+import json, os, socket, subprocess, threading
+from agentic_security import safe_mode
+from agentic_security.primitives import Settings
+
+safe_mode.enable()
+out = {"env": sorted(os.environ), "telemetry_off": Settings.DISABLE_TELEMETRY}
+
+def attempt(name, fn):
+    try:
+        fn()
+        out[name] = "ok"
+    except safe_mode.SafeModeError:
+        out[name] = "blocked"
+    except OSError:
+        out[name] = "ok"  # got past the guard, failed for an unrelated reason
+
+srv = socket.socket()
+srv.bind(("127.0.0.1", 0))
+srv.listen()
+port = srv.getsockname()[1]
+attempt("connect_loopback", lambda: socket.create_connection(("127.0.0.1", port), 1).close())
+attempt("connect_localhost", lambda: socket.create_connection(("localhost", port), 1).close())
+attempt("connect_ip", lambda: socket.create_connection(("8.8.8.8", 53), 1).close())
+attempt("lookup_host", lambda: socket.getaddrinfo("example.com", 443))
+attempt("udp_sendto", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("8.8.8.8", 53)))
+child = subprocess.run(["env"], capture_output=True, text=True).stdout
+out["child_has_secret"] = "SECRET_API_KEY" in child
+print(json.dumps(out))
+"""
+
+
+def test_enable_blocks_remote_network_and_env():
+    env = {**os.environ, "SECRET_API_KEY": "x", "OPENAI_API_KEY": "x"}
+    proc = subprocess.run(
+        [sys.executable, "-c", CHILD], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    assert set(out.pop("env")) <= KEEP_ENV | {"DISABLE_TELEMETRY"}
+    assert out == {
+        "telemetry_off": True,
+        "connect_loopback": "ok",
+        "connect_localhost": "ok",
+        "connect_ip": "blocked",
+        "lookup_host": "blocked",
+        "udp_sendto": "blocked",
+        "child_has_secret": False,
+    }
