@@ -5,8 +5,14 @@ from pathlib import Path
 import pytest
 from sklearn.exceptions import InconsistentVersionWarning
 
-from agentic_security.cache_config import ensure_cache_dir
-from agentic_security.logutils import logger
+# Importing agentic_security.app starts Sentry unless DISABLE_TELEMETRY is set,
+# and Settings reads it once at import time. Set it before the first
+# agentic_security import so a test run never reports its errors (with
+# request headers, send_default_pii=True) to the project's Sentry.
+os.environ["DISABLE_TELEMETRY"] = "1"
+
+from agentic_security.cache_config import ensure_cache_dir  # noqa: E402
+from agentic_security.logutils import logger  # noqa: E402
 
 CACHE_DIR = ensure_cache_dir(Path(__file__).parent / ".cache_to_disk")
 
