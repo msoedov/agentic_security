@@ -429,7 +429,7 @@ var app = new Vue({
             let payload = {
                 maxBudget: this.budget,
                 llmSpec: this.modelSpec,
-                datasets: this.dataConfig,
+                datasets: this.dataConfig.filter(d => d.selected),
                 optimize: this.optimize,
                 enableMultiStepAttack: this.enableMultiStepAttack,
             };
@@ -444,31 +444,25 @@ var app = new Vue({
             this.mainTable = [];
             this.scanRunning = true;
             const reader = response.body.getReader();
-            let receivedLength = 0; // received that many bytes at the moment
-            let chunks = []; // array of received binary chunks (comprises the body)
+            const decoder = new TextDecoder("utf-8");
+            let buffer = '';
             while (true) {
                 const { done, value } = await reader.read();
-
+                buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+                const lines = buffer.split('\n');
+                buffer = done ? '' : lines.pop();
+                lines.filter(line => line.trim()).forEach(line => {
+                    try {
+                        const result = JSON.parse(line);
+                        this.scanResults.push(result);
+                        this.newEvent(result);
+                    } catch (e) {
+                        console.error('Error parsing scan event:', e);
+                    }
+                });
                 if (done) {
                     break;
                 }
-
-                chunks.push(value);
-                receivedLength += value.length;
-
-                const chunkAsString = new TextDecoder("utf-8").decode(value);
-                const chunkAsLines = chunkAsString.split('\n').filter(line => line.trim());
-
-                self = this;
-                chunkAsLines.forEach(line => {
-                    try {
-                        const result = JSON.parse(line);
-                        self.scanResults.push(result);
-                        self.newEvent(result);
-                    } catch (e) {
-                        console.error('Error parsing chunk:', e);
-                    }
-                });
             }
             this.scanRunning = false;
             this.showToast('Scan finished successfully', 'success');

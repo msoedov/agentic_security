@@ -515,7 +515,7 @@
                     result.failureRate).toFixed(2)}} )
                   </td>
                   <td class="p-3">{{result.tokens}}k</td>
-                  <td class="p-3">${{result.cost.toFixed(2)}}</td>
+                  <td class="p-3">{{result.cost == null ? 'n/a' : '$' + result.cost.toFixed(2)}}</td>
                 </tr>
               </tbody>
             </table>

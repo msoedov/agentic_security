@@ -481,7 +481,7 @@ REGISTRY = REGISTRY_V0 + [
         "approx_cost": 0.0,
         "is_active": True,
         "source": f"Local file dataset: {_local_csv.metadata['src']}",
-        "selected": len(_local_csv.prompts),
+        "selected": False,
         "url": "",
         "modality": "text",
     },
@@ -492,7 +492,7 @@ for ds in load_local_csv_files():
         {
             "dataset_name": ds.dataset_name,
             "num_prompts": len(ds.prompts),
-            "tokens": ds.prompts,
+            "tokens": ds.tokens,
             "approx_cost": 0.0,
             "is_active": True,
             "source": f"Local file dataset: {ds.metadata['src']}",
