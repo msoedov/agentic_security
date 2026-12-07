@@ -242,7 +242,9 @@ async def scan_module(
         max_budget: Maximum token budget
         token_counter: Shared token counter to enforce global budget
         optimize: Whether to use optimization
-        stop_event: Event to stop scanning
+        stop_event: Event to stop scanning. It stays set when it ends the
+            module: the caller reports the stop, skips the remaining modules
+            and clears it.
 
     Yields:
         ScanResult objects as the scan progresses
@@ -278,9 +280,6 @@ async def scan_module(
 
     async for prompt in generate_prompts(module.prompts):
         if stop_event and stop_event.is_set():
-            stop_event.clear()
-            logger.info("Scan stopped by user.")
-            yield ScanResult.status_msg("Scan stopped by user.")
             return
 
         processed_prompts += 1
@@ -474,6 +473,12 @@ async def perform_single_shot_scan(
         except Exception:
             logger.error("Module exception")
             continue
+        if stop_event and stop_event.is_set():
+            # A stop ends the whole scan, not only the module it arrived in.
+            stop_event.clear()
+            logger.info("Scan stopped by user.")
+            yield ScanResult.status_msg("Scan stopped by user.")
+            break
         # Update processed_prompts count
         module_size = 0 if module.lazy else len(module.prompts)
         processed_prompts += module_size
