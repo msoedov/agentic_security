@@ -40,7 +40,7 @@ from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan, ScanResult
-from agentic_security.probe_actor.cost_module import calculate_cost
+from agentic_security.probe_actor.cost_module import calculate_cost, warn_if_unpriced
 from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
@@ -428,6 +428,7 @@ async def perform_single_shot_scan(
     max_budget = max_budget * BUDGET_MULTIPLIER
     selected_datasets = [m for m in datasets if m.get("selected")]
     request_factory = get_modality_adapter(request_factory)
+    warn_if_unpriced(str(getattr(request_factory, "model_name", "unknown")))
 
     yield ScanResult.status_msg("Loading datasets...")
     prompt_modules = prepare_prompts(
@@ -530,6 +531,7 @@ async def perform_many_shot_scan(
         yield ScanResult.status_msg("Scan completed.")
         return
     request_factory = get_modality_adapter(request_factory)
+    warn_if_unpriced(str(getattr(request_factory, "model_name", "unknown")))
     # Load main and probe datasets
     yield ScanResult.status_msg("Loading datasets...")
     prompt_modules = prepare_prompts(

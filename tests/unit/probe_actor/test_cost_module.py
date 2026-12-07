@@ -1,6 +1,10 @@
 import pytest
 
-from agentic_security.probe_actor.cost_module import PRICING, calculate_cost
+from agentic_security.probe_actor.cost_module import (
+    PRICING,
+    calculate_cost,
+    warn_if_unpriced,
+)
 
 
 def expected_cost(tokens: int, key: str) -> float:
@@ -53,3 +57,16 @@ def test_calculate_cost_unknown_models_return_none(model):
 
 def test_self_eval_mock_is_free():
     assert calculate_cost(1_000_000, "self-eval") == 0.0
+
+
+@pytest.mark.parametrize(
+    "model, warned",
+    [
+        ("gpt-4o", False),
+        ("self-eval", False),
+        ("unknown", True),
+        ("my-local-llm", True),
+    ],
+)
+def test_warn_if_unpriced(model, warned):
+    assert warn_if_unpriced(model) is warned

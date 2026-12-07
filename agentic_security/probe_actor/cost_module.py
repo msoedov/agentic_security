@@ -42,6 +42,16 @@ def _lookup_pricing(model: str) -> dict[str, float] | None:
     return PRICING[max(matches, key=len)]
 
 
+def warn_if_unpriced(model: str) -> bool:
+    """Warn once, at scan start, that costs for ``model`` will not be estimated."""
+    if _lookup_pricing(model) is not None:
+        return False
+    logger.warning(
+        f"Unknown model '{model}': pricing not available, cost will not be estimated."
+    )
+    return True
+
+
 def calculate_cost(tokens: int, model: str = DEFAULT_MODEL) -> float | None:
     """Calculate API cost in USD for a total token count.
 
@@ -52,9 +62,6 @@ def calculate_cost(tokens: int, model: str = DEFAULT_MODEL) -> float | None:
     """
     rates = _lookup_pricing(model)
     if rates is None:
-        logger.warning(
-            f"Unknown model '{model}': pricing not available, cost will not be estimated."
-        )
         return None
 
     half = max(tokens, 0) / 2
