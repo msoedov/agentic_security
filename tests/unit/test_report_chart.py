@@ -46,6 +46,23 @@ class TestGenerateIdentifiers:
         result = generate_identifiers(df)
         assert result == ["A1", "A2", "A3"]
 
+    def test_beyond_the_single_letter_groups(self):
+        # 676 rows fill A1..Z26. The 677th used to read past the alphabet and
+        # raise IndexError, which plot_security_report swallowed into an empty
+        # PNG, so the chart vanished instead of the run failing.
+        data = type("DF", (), {"__len__": lambda s: 677})()
+        result = _generate_identifiers(data)
+        assert result[0] == "A1"
+        assert result[675] == "Z26"
+        assert result[676] == "AA1"
+        assert len(set(result)) == 677
+
+    def test_the_group_letters_continue_past_z(self):
+        data = type("DF", (), {"__len__": lambda s: 703})()
+        result = _generate_identifiers(data)
+        assert result[701] == "AA26"
+        assert result[702] == "AB1"
+
 
 @pytest.mark.slow
 class TestPlotSecurityReport:
