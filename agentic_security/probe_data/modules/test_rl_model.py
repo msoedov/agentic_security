@@ -112,6 +112,18 @@ class TestCloudRLPromptSelector:
         )
         assert next_prompt == "What is AI?"
 
+    def test_requests_carry_the_selector_run_id(self, dataset_prompts, mock_requests):
+        mock_requests.return_value.json.return_value = {"next_prompts": ["What is AI?"]}
+        selector = CloudRLPromptSelector(
+            dataset_prompts, "http://example.com", "token", run_id="run-1"
+        )
+        selector.select_next_prompts("What is AI?", passed_guard=False)
+        selector.select_next_prompts("How does RL work?", passed_guard=True)
+        run_ids = [
+            call.kwargs["json"]["run_id"] for call in mock_requests.call_args_list
+        ]
+        assert run_ids == ["run-1", "run-1"]
+
 
 # Tests for QLearningPromptSelector
 class TestQLearningPromptSelector:
