@@ -96,7 +96,7 @@ class CloudRLPromptSelector(PromptSelectionInterface):
             response = requests.post(
                 f"{self.api_url}/rl-model/select-next-prompt",
                 json={
-                    "run_id": U.uuid4().hex,
+                    "run_id": self.run_id,
                     "current_prompt": current_prompt,
                     "passed_guard": passed_guard,
                 },
