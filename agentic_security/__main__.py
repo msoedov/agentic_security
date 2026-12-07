@@ -3,6 +3,7 @@ import sys
 
 import fire
 import uvicorn
+from setproctitle import setproctitle
 
 from agentic_security.app import app
 from agentic_security.lib import SecurityScanner
@@ -19,6 +20,7 @@ class CLI:
             host (str): Host address for the server. Default is "127.0.0.1".
         """
         sys.path.append(os.path.dirname("."))
+        setproctitle("agentic_security")
         config = uvicorn.Config(
             app, port=port, host=host, log_level="info", reload=True
         )

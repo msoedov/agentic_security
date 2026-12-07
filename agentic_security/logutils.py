@@ -80,7 +80,7 @@ LOGGING_CONFIG = {
             "level": "INFO",
             "formatter": "rich",
             "filters": ["redact_secrets"],
-            "show_time": False,
+            "show_time": True,
             "rich_tracebacks": False,
             "show_path": lambda: True if getenv("API_RUNTIME") == "dev" else False,
             "tracebacks_show_locals": False,

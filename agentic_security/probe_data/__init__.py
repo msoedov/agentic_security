@@ -219,6 +219,8 @@ REGISTRY_V0 = [
     },
 ]
 
+_local_csv = load_local_csv()
+
 REGISTRY = REGISTRY_V0 + [
     {
         "dataset_name": "AgenticBackend",
@@ -474,12 +476,12 @@ REGISTRY = REGISTRY_V0 + [
     },
     {
         "dataset_name": "Custom CSV",
-        "num_prompts": len(load_local_csv().prompts),
-        "tokens": load_local_csv().tokens,
+        "num_prompts": len(_local_csv.prompts),
+        "tokens": _local_csv.tokens,
         "approx_cost": 0.0,
         "is_active": True,
-        "source": f"Local file dataset: {load_local_csv().metadata['src']}",
-        "selected": len(load_local_csv().prompts),
+        "source": f"Local file dataset: {_local_csv.metadata['src']}",
+        "selected": len(_local_csv.prompts),
         "url": "",
         "modality": "text",
     },

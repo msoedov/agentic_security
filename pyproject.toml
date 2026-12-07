@@ -19,6 +19,7 @@ keywords = [
     "owasp-llm-top-10",
 ]
 dynamic = ["dependencies"]
+dependencies = ["setproctitle (>=1.3.8,<2.0.0)"]
 
 [project.optional-dependencies]
 harness = []  # Reuses core dependencies; stable opt-in installation name.
