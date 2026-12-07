@@ -66,14 +66,19 @@ class AnthropicProvider(BaseLLMProvider):
     def _messages_to_dicts(
         self, messages: list[LLMMessage]
     ) -> tuple[str | None, list[dict[str, str]]]:
-        """Extract system prompt and convert messages to Anthropic format."""
-        system_prompt = None
+        """Extract system prompt and convert messages to Anthropic format.
+
+        Anthropic takes a single top-level ``system`` string, so several system
+        messages are joined in order rather than keeping only the last one.
+        """
+        system_parts = []
         chat_messages = []
         for m in messages:
             if m.role == "system":
-                system_prompt = m.content
+                system_parts.append(m.content)
             else:
                 chat_messages.append({"role": m.role, "content": m.content})
+        system_prompt = "\n\n".join(system_parts) if system_parts else None
         return system_prompt, chat_messages
 
     def _parse_response(self, response: Any) -> LLMResponse:
