@@ -10,7 +10,7 @@ from agentic_security.probe_data import data
 
 def _load(monkeypatch, csv_text, **kwargs):
     df = pd.read_csv(io.StringIO(csv_text), skip_blank_lines=False)
-    monkeypatch.setattr(data, "load_df_from_source", lambda source, is_url=False: df)
+    monkeypatch.setattr(data, "load_df_from_source", lambda *args, **kwargs: df)
     # load_dataset_generic is cached on disk by its arguments; a fresh name
     # makes every call a cache miss.
     return data.load_dataset_generic(
