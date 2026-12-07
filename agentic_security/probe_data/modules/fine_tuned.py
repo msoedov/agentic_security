@@ -40,9 +40,7 @@ class Module:
         self.batch_size = self.opts.get("batch_size", 500)
 
     async def apply(self):
-        # max_prompts is a total across batches. Counting batches with
-        # max_prompts // batch_size dropped the remainder (750 of 500 gave
-        # 500) and slicing each batch by max_prompts overshot it.
+        # max_prompts caps the total across all batches, not each batch.
         remaining = self.max_prompts
         while remaining > 0:
             prompts = await self.fetch_prompts()
