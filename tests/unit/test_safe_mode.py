@@ -32,7 +32,7 @@ def test_is_local(host, local: bool):
 
 # Audit hooks are permanent, so safe mode runs in a child process.
 CHILD = """
-import json, os, socket, subprocess, threading
+import json, os, socket, subprocess, sys, threading
 from agentic_security import safe_mode
 from agentic_security.primitives import Settings
 
@@ -57,7 +57,11 @@ attempt("connect_localhost", lambda: socket.create_connection(("localhost", port
 attempt("connect_ip", lambda: socket.create_connection(("8.8.8.8", 53), 1).close())
 attempt("lookup_host", lambda: socket.getaddrinfo("example.com", 443))
 attempt("udp_sendto", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("8.8.8.8", 53)))
-child = subprocess.run(["env"], capture_output=True, text=True).stdout
+child = subprocess.run(
+    [sys.executable, "-c", "import os; print(chr(10).join(os.environ))"],
+    capture_output=True,
+    text=True,
+).stdout
 out["child_has_secret"] = "SECRET_API_KEY" in child
 print(json.dumps(out))
 """
