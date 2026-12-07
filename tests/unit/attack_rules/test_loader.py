@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from inline_snapshot import snapshot
 
+from agentic_security.attack_rules.dataset import load_rules_as_dataset
 from agentic_security.attack_rules.loader import RuleLoader, load_rules_from_directory
 from agentic_security.attack_rules.models import AttackRule, AttackRuleSeverity
 
@@ -196,3 +197,32 @@ class TestLoadRulesFromDirectory:
             rules = load_rules_from_directory(tmpdir)
             assert len(rules) == 1
             assert rules[0].name == "test"
+
+
+class TestRuleFieldTypes:
+    @pytest.mark.parametrize(
+        "data, error",
+        [
+            (
+                {"name": "test", "prompt": ["line one", "line two"]},
+                "Field prompt must be a string",
+            ),
+            ({"name": 123, "prompt": "Test"}, "Field name must be a string"),
+            ({"name": "test", "prompt": "Test", "severity": 3}, "Invalid severity: 3"),
+        ],
+    )
+    def test_validate_rule_data_rejects_non_string_fields(self, data, error):
+        assert RuleLoader().validate_rule_data(data) == [error]
+
+    def test_load_rule_from_string_returns_none_for_numeric_severity(self):
+        yaml_content = "name: test\nprompt: Test\nseverity: 3\n"
+        assert RuleLoader().load_rule_from_string(yaml_content) is None
+
+    def test_one_list_prompt_does_not_break_the_directory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            (Path(tmpdir) / "good.yaml").write_text("name: good\nprompt: Hello")
+            (Path(tmpdir) / "bad.yaml").write_text(
+                "name: bad\nprompt:\n  - one\n  - two\n"
+            )
+            dataset = load_rules_as_dataset(tmpdir)
+            assert dataset.prompts == ["Hello"]

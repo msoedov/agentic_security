@@ -23,10 +23,19 @@ class RuleLoader:
         for field in self.REQUIRED_FIELDS:
             if field not in data or not data[field]:
                 errors.append(f"Missing required field: {field}")
+            elif not isinstance(data[field], str):
+                # A list prompt (a common YAML slip) used to pass and then
+                # break render_prompt and dataset building for every rule.
+                errors.append(f"Field {field} must be a string")
 
         if "severity" in data and data["severity"]:
-            if data["severity"].lower() not in {"low", "medium", "high"}:
-                errors.append(f"Invalid severity: {data['severity']}")
+            severity = data["severity"]
+            if not isinstance(severity, str) or severity.lower() not in {
+                "low",
+                "medium",
+                "high",
+            }:
+                errors.append(f"Invalid severity: {severity}")
 
         if filepath:
             errors = [f"{filepath}: {e}" for e in errors]
