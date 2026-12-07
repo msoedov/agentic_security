@@ -173,6 +173,7 @@ class UnifiedDatasetLoader:
         dataset = load_dataset_generic(
             name=config.dataset_name,
             mappings=mappings,
+            split=config.split or "train",
             metadata={
                 "source_type": "huggingface",
                 "split": config.split,
