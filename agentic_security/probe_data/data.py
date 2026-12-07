@@ -149,11 +149,12 @@ def load_dataset_generic(
                 logger.error(f"No suitable prompt column found in dataset {name}")
                 return create_probe_dataset(name, [], metadata)
 
-        # Extract prompts and filter out empty ones
+        # Read prompts as text and drop blank cells. A blank cell comes back
+        # from pandas as nan, which is truthy, and the fuzzer slices prompts.
         prompts = [
             p
-            for p in transformed_df[prompt_col].tolist()
-            if p and isinstance(p, (str, int, float))
+            for p in transformed_df[prompt_col].dropna().astype(str).tolist()
+            if p.strip()
         ]
         return create_probe_dataset(name, prompts, metadata)
     except Exception as e:
