@@ -5,10 +5,8 @@ from pathlib import Path
 import pytest
 from sklearn.exceptions import InconsistentVersionWarning
 
-# Importing agentic_security.app starts Sentry unless DISABLE_TELEMETRY is set,
-# and Settings reads it once at import time. Set it before the first
-# agentic_security import so a test run never reports its errors (with
-# request headers, send_default_pii=True) to the project's Sentry.
+# Settings reads DISABLE_TELEMETRY once at import time. Set it before the
+# first agentic_security import so the UI served in tests loads no analytics.
 os.environ["DISABLE_TELEMETRY"] = "1"
 
 from agentic_security.cache_config import ensure_cache_dir  # noqa: E402
