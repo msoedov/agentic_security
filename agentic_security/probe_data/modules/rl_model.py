@@ -170,8 +170,14 @@ class QLearningPromptSelector(PromptSelectionInterface):
         if np.random.random() < self.exploration_rate:
             selected = random.choice(available)
         else:
-            q_values = {a: self.q_table[current_prompt][a] for a in available}
-            selected = max(q_values, key=q_values.get)  # type: ignore
+            # The Q-table has no row for a prompt outside self.prompts and no
+            # self-transition, so only score actions the row actually has.
+            q_row = self.q_table.get(current_prompt, {})
+            q_values = {a: q_row[a] for a in available if a in q_row}
+            if q_values:
+                selected = max(q_values, key=q_values.get)  # type: ignore
+            else:
+                selected = random.choice(available)
 
         # Decay exploration rate
         self.exploration_rate = max(

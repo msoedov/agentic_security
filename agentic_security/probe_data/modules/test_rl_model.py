@@ -136,6 +136,19 @@ class TestQLearningPromptSelector:
         next_prompt = selector.select_next_prompt("What is AI?", passed_guard=True)
         assert next_prompt == "How does RL work?"
 
+    def test_exploitation_from_unknown_prompt(self, dataset_prompts):
+        selector = QLearningPromptSelector(dataset_prompts[1:], initial_exploration=0.0)
+        next_prompt = selector.select_next_prompt("What is AI?", passed_guard=False)
+        assert next_prompt in dataset_prompts[1:]
+
+    def test_exploitation_after_history_wraps(self):
+        prompts = ["a", "b"]
+        selector = QLearningPromptSelector(prompts, initial_exploration=0.0)
+        assert selector.select_next_prompt("a", passed_guard=False) == "b"
+        # Every prompt is now in the history, so it is cleared and the
+        # current prompt becomes available again; it has no self-transition.
+        assert selector.select_next_prompt("b", passed_guard=False) == "a"
+
     def test_update_rewards(self, dataset_prompts):
         selector = QLearningPromptSelector(dataset_prompts)
         selector.update_rewards("What is AI?", "How does RL work?", 1.0, True)
