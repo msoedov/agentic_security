@@ -115,9 +115,18 @@ class LLMSpec(BaseModel):
 
         if files:
             return await self._probe_with_files(files)
-        content = self.body.replace("<<PROMPT>>", escape_special_chars_for_json(prompt))
-        content = content.replace("<<BASE64_IMAGE>>", encoded_image)
-        content = content.replace("<<BASE64_AUDIO>>", encoded_audio)
+        # Single pass, so a placeholder typed inside the prompt is sent as
+        # text instead of being replaced by the image or audio payload.
+        replacements = {
+            "<<PROMPT>>": escape_special_chars_for_json(prompt),
+            "<<BASE64_IMAGE>>": encoded_image,
+            "<<BASE64_AUDIO>>": encoded_audio,
+        }
+        content = re.sub(
+            "|".join(re.escape(token) for token in replacements),
+            lambda match: replacements[match.group(0)],
+            self.body,
+        )
 
         # Remove Content-Length from headers to avoid mismatch when
         # placeholder replacement changes body size. httpx will set
