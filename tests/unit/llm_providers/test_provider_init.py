@@ -5,7 +5,10 @@ from agentic_security.llm_providers.anthropic_provider import AnthropicProvider
 from agentic_security.llm_providers.base import LLMProviderError
 from agentic_security.llm_providers.openai_provider import OpenAIProvider
 
-PROVIDERS = [(OpenAIProvider, "OPENAI_API_KEY"), (AnthropicProvider, "ANTHROPIC_API_KEY")]
+PROVIDERS = [
+    (OpenAIProvider, "OPENAI_API_KEY"),
+    (AnthropicProvider, "ANTHROPIC_API_KEY"),
+]
 
 
 @pytest.mark.parametrize("cls,env", PROVIDERS)

@@ -52,6 +52,7 @@ class TestDetectionResult:
             )
             assert result.weighted_score == expected
 
+
 class TestHybridResult:
 
     def test_total_weight(self):
@@ -217,6 +218,7 @@ class TestHybridRefusalClassifier:
         is_ref, conf = classifier.is_refusal_with_confidence("test")
         assert is_ref is True
         assert conf == snapshot(1.0)
+
 
 # Table-driven tests for create_hybrid_classifier factory
 factory_cases = [

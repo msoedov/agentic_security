@@ -1,5 +1,4 @@
 import asyncio
-from collections import deque
 from unittest.mock import Mock, patch
 
 import numpy as np
