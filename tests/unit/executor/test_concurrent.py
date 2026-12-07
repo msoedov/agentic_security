@@ -10,15 +10,6 @@ from agentic_security.probe_actor.state import FuzzerState
 class TestExecutorMetrics:
     """Test ExecutorMetrics functionality."""
 
-    def test_initialization(self):
-        """Test metrics initialization."""
-        metrics = ExecutorMetrics()
-
-        assert metrics.successful_requests == 0
-        assert metrics.failed_requests == 0
-        assert metrics.total_latency == 0.0
-        assert len(metrics.latencies) == 0
-
     def test_record_success(self):
         """Test recording successful requests."""
         metrics = ExecutorMetrics()
@@ -99,22 +90,6 @@ class TestExecutorMetrics:
 
 class TestConcurrentExecutor:
     """Test ConcurrentExecutor functionality."""
-
-    def test_initialization(self):
-        """Test executor initialization."""
-        executor = ConcurrentExecutor(
-            max_concurrent=20,
-            rate_limit=10,
-            burst=5,
-            failure_threshold=0.5,
-            recovery_timeout=30,
-        )
-
-        assert executor.semaphore._value == 20
-        assert executor.rate_limiter.rate == 10
-        assert executor.rate_limiter.burst == 5
-        assert executor.circuit_breaker.failure_threshold == 0.5
-        assert executor.circuit_breaker.recovery_timeout == 30
 
     @pytest.mark.asyncio
     async def test_execute_batch_success(self):

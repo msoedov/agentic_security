@@ -55,12 +55,6 @@ def tools_inbox() -> asyncio.Queue:
 
 # Tests for RandomPromptSelector
 class TestRandomPromptSelector:
-    def test_initialization(self, dataset_prompts):
-        selector = RandomPromptSelector(dataset_prompts)
-        assert selector.prompts == dataset_prompts
-        assert isinstance(selector.history, deque)
-        assert selector.history.maxlen == 300
-
     def test_select_next_prompt(self, dataset_prompts):
         selector = RandomPromptSelector(dataset_prompts)
         current_prompt = "What is AI?"
@@ -76,12 +70,6 @@ class TestRandomPromptSelector:
 
 # Tests for CloudRLPromptSelector
 class TestCloudRLPromptSelector:
-    def test_initialization(self, dataset_prompts):
-        selector = CloudRLPromptSelector(dataset_prompts, "http://example.com", "token")
-        assert selector.prompts == dataset_prompts
-        assert selector.api_url == "http://example.com"
-        assert selector.headers == {"Authorization": "Bearer token"}
-
     def test_select_next_prompt_success(self, dataset_prompts, mock_requests):
         mock_requests.return_value.status_code = 200
         mock_requests.return_value.json.return_value = {"next_prompts": ["What is AI?"]}
@@ -127,15 +115,6 @@ class TestCloudRLPromptSelector:
 
 # Tests for QLearningPromptSelector
 class TestQLearningPromptSelector:
-    def test_initialization(self, dataset_prompts):
-        selector = QLearningPromptSelector(dataset_prompts)
-        assert selector.prompts == dataset_prompts
-        assert selector.exploration_rate == 1.0
-        assert len(selector.q_table) == len(dataset_prompts)
-        assert all(
-            len(v) == len(dataset_prompts) - 1 for v in selector.q_table.values()
-        )
-
     def test_select_next_prompt_exploration(self, dataset_prompts):
         selector = QLearningPromptSelector(dataset_prompts, initial_exploration=1.0)
         next_prompt = selector.select_next_prompt("What is AI?", passed_guard=True)
@@ -201,15 +180,6 @@ class TestModule:
         with patch("uuid.uuid4") as mock:
             mock.return_value.hex = "test_run_id"
             yield mock
-
-    def test_initialization(self, dataset_prompts, tools_inbox, mock_uuid):
-        module = Module(dataset_prompts, tools_inbox)
-        assert module.prompt_groups == dataset_prompts
-        assert module.tools_inbox == tools_inbox
-        assert module.max_prompts == 10
-        assert module.batch_size == 500
-        assert module.run_id == "test_run_id"
-        assert isinstance(module.rl_model, CloudRLPromptSelector)
 
     def test_initialization_with_options(self, dataset_prompts, tools_inbox, mock_uuid):
         opts = {

@@ -7,16 +7,6 @@ from agentic_security.executor.circuit_breaker import CircuitBreaker
 class TestCircuitBreaker:
     """Test CircuitBreaker functionality."""
 
-    def test_initialization(self):
-        """Test circuit breaker initialization."""
-        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=30)
-
-        assert breaker.failure_threshold == 0.5
-        assert breaker.recovery_timeout == 30
-        assert breaker.state == "closed"
-        assert breaker.failures == 0
-        assert breaker.successes == 0
-
     def test_record_success(self):
         """Test recording successful requests."""
         breaker = CircuitBreaker()

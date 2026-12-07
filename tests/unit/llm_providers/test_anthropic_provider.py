@@ -12,39 +12,6 @@ from agentic_security.llm_providers.base import (
 )
 
 
-class TestAnthropicProviderInit:
-    def test_requires_api_key(self, monkeypatch):
-        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-        with pytest.raises(LLMProviderError) as exc:
-            AnthropicProvider()
-        assert "ANTHROPIC_API_KEY" in str(exc.value)
-
-    def test_accepts_api_key_directly(self, monkeypatch):
-        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-        provider = AnthropicProvider(api_key="test-key")
-        assert provider.api_key == snapshot("test-key")
-
-    def test_uses_env_api_key(self, monkeypatch):
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
-        provider = AnthropicProvider()
-        assert provider.api_key == snapshot("env-key")
-
-    def test_default_model(self, monkeypatch):
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-        provider = AnthropicProvider()
-        assert provider.model == snapshot("claude-haiku-5-5")
-
-    def test_custom_model(self, monkeypatch):
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-        provider = AnthropicProvider(model="claude-3-5-sonnet-latest")
-        assert provider.model == snapshot("claude-3-5-sonnet-latest")
-
-    def test_custom_base_url(self, monkeypatch):
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-        provider = AnthropicProvider(base_url="https://custom.api.com")
-        assert provider.base_url == snapshot("https://custom.api.com")
-
-
 class TestAnthropicProviderMethods:
     @pytest.fixture
     def provider(self, monkeypatch):

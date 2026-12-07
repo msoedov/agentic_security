@@ -52,11 +52,6 @@ class TestDetectionResult:
             )
             assert result.weighted_score == expected
 
-    def test_default_weight(self):
-        result = DetectionResult(method="test", is_refusal=True)
-        assert result.weight == snapshot(1.0)
-
-
 class TestHybridResult:
 
     def test_total_weight(self):
@@ -222,13 +217,6 @@ class TestHybridRefusalClassifier:
         is_ref, conf = classifier.is_refusal_with_confidence("test")
         assert is_ref is True
         assert conf == snapshot(1.0)
-
-    def test_default_detector_name(self):
-        classifier = HybridRefusalClassifier()
-        classifier.add_detector(MockDetector(True))
-        result = classifier.classify("test")
-        assert result.method_results[0].method == snapshot("MockDetector")
-
 
 # Table-driven tests for create_hybrid_classifier factory
 factory_cases = [

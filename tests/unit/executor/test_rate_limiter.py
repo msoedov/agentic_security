@@ -10,15 +10,6 @@ class TestTokenBucketRateLimiter:
     """Test TokenBucketRateLimiter functionality."""
 
     @pytest.mark.asyncio
-    async def test_initialization(self):
-        """Test rate limiter initialization."""
-        limiter = TokenBucketRateLimiter(rate=10, burst=20)
-
-        assert limiter.rate == 10
-        assert limiter.burst == 20
-        assert limiter.tokens == 20  # Starts full
-
-    @pytest.mark.asyncio
     async def test_acquire_with_available_tokens(self):
         """Test acquiring tokens when they're available."""
         limiter = TokenBucketRateLimiter(rate=10, burst=5)

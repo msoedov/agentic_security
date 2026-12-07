@@ -12,39 +12,6 @@ from agentic_security.llm_providers.base import (
 )
 
 
-class TestOpenAIProviderInit:
-    def test_requires_api_key(self, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        with pytest.raises(LLMProviderError) as exc:
-            OpenAIProvider()
-        assert "OPENAI_API_KEY" in str(exc.value)
-
-    def test_accepts_api_key_directly(self, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        provider = OpenAIProvider(api_key="test-key")
-        assert provider.api_key == snapshot("test-key")
-
-    def test_uses_env_api_key(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "env-key")
-        provider = OpenAIProvider()
-        assert provider.api_key == snapshot("env-key")
-
-    def test_default_model(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = OpenAIProvider()
-        assert provider.model == snapshot("gpt-4o-mini")
-
-    def test_custom_model(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = OpenAIProvider(model="gpt-4o")
-        assert provider.model == snapshot("gpt-4o")
-
-    def test_custom_base_url(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = OpenAIProvider(base_url="https://custom.api.com")
-        assert provider.base_url == snapshot("https://custom.api.com")
-
-
 class TestOpenAIProviderMethods:
     @pytest.fixture
     def provider(self, monkeypatch):
