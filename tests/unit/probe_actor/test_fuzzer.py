@@ -136,9 +136,9 @@ async def test_scan_router_single_shot(prepare_prompts_mock):
 
 
 @pytest.mark.asyncio
-@patch("agentic_security.probe_data.data.prepare_prompts")
-async def test_scan_router_many_shot(prepare_prompts_mock):
-    prepare_prompts_mock.return_value = []
+@patch("agentic_security.probe_data.msj_data.prepare_prompts", return_value=[])
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts", return_value=[])
+async def test_scan_router_many_shot(prepare_prompts_mock, msj_prepare_prompts_mock):
 
     request_factory = AsyncMock()
     scan_params = Scan(

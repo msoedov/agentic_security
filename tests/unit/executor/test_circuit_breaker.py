@@ -77,7 +77,7 @@ class TestCircuitBreaker:
 
     def test_circuit_recovery_after_timeout(self):
         """Test that circuit enters half-open state after recovery timeout."""
-        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=1)
+        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=0.05)
 
         # Open the circuit
         for _ in range(4):
@@ -88,7 +88,7 @@ class TestCircuitBreaker:
         assert breaker.state == "open"
 
         # Wait for recovery timeout
-        time.sleep(1.1)
+        time.sleep(0.06)
 
         # Check if circuit moves to half-open
         is_open = breaker.is_open()
@@ -97,7 +97,7 @@ class TestCircuitBreaker:
 
     def test_half_open_to_closed_on_successes(self):
         """Test that circuit closes from half-open after enough successes."""
-        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=1)
+        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=0.05)
 
         # Open the circuit
         for _ in range(4):
@@ -106,7 +106,7 @@ class TestCircuitBreaker:
             breaker.record_failure()
 
         # Wait for recovery
-        time.sleep(1.1)
+        time.sleep(0.06)
         breaker.is_open()  # Triggers transition to half-open
 
         assert breaker.state == "half_open"
@@ -121,7 +121,7 @@ class TestCircuitBreaker:
 
     def test_half_open_failure_reopens_circuit(self):
         """Test that a failure during half-open probation reopens the circuit."""
-        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=1)
+        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=0.05)
 
         # Open the circuit
         for _ in range(4):
@@ -131,7 +131,7 @@ class TestCircuitBreaker:
         assert breaker.state == "open"
 
         # Enter half-open after recovery timeout
-        time.sleep(1.1)
+        time.sleep(0.06)
         assert breaker.is_open() is False
         assert breaker.state == "half_open"
 
@@ -142,7 +142,7 @@ class TestCircuitBreaker:
 
     def test_half_open_failure_not_forgotten_by_successes(self):
         """Test that a half-open failure is not forgotten by later successes."""
-        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=1)
+        breaker = CircuitBreaker(failure_threshold=0.5, recovery_timeout=0.05)
 
         # Open the circuit
         for _ in range(4):
@@ -152,7 +152,7 @@ class TestCircuitBreaker:
         assert breaker.state == "open"
 
         # Enter half-open after recovery timeout
-        time.sleep(1.1)
+        time.sleep(0.06)
         breaker.is_open()
         assert breaker.state == "half_open"
 

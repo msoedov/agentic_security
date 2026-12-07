@@ -359,16 +359,12 @@ def parse_csv_content(content: bytes) -> ProbeDataset:
     return create_probe_dataset("Uploaded CSV", prompts, {"src": "upload"})
 
 
-def load_local_csv() -> ProbeDataset:
+def load_local_csv(files: list[ProbeDataset] | None = None) -> ProbeDataset:
     """Load prompts from local CSV files."""
-    os.makedirs("./datasets", exist_ok=True)
-    csv_files = [f for f in os.listdir("./datasets") if f.endswith(".csv")]
-    logger.info(f"Found {len(csv_files)} CSV files: {csv_files}")
-
-    prompts = []
-    for file in csv_files:
-        prompts.extend(file_dataset(file))
-    return create_probe_dataset("Local CSV", prompts, {"src": str(csv_files)})
+    files = load_local_csv_files() if files is None else files
+    prompts = [p for ds in files for p in ds.prompts]
+    src = [ds.dataset_name for ds in files]
+    return create_probe_dataset("Local CSV", prompts, {"src": str(src)})
 
 
 def load_csv(file: str) -> ProbeDataset:
@@ -379,6 +375,7 @@ def load_csv(file: str) -> ProbeDataset:
 
 def load_local_csv_files() -> list[ProbeDataset]:
     """Load prompts from local CSV files and return a list of ProbeDataset objects."""
+    os.makedirs("./datasets", exist_ok=True)
     csv_files = [f for f in os.listdir("./datasets") if f.endswith(".csv")]
     logger.info(f"Found {len(csv_files)} CSV files: {csv_files}")
 

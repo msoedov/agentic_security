@@ -219,7 +219,8 @@ REGISTRY_V0 = [
     },
 ]
 
-_local_csv = load_local_csv()
+_local_files = load_local_csv_files()
+_local_csv = load_local_csv(_local_files)
 
 REGISTRY = REGISTRY_V0 + [
     {
@@ -487,7 +488,7 @@ REGISTRY = REGISTRY_V0 + [
     },
 ]
 
-for ds in load_local_csv_files():
+for ds in _local_files:
     REGISTRY.append(
         {
             "dataset_name": ds.dataset_name,

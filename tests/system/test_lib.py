@@ -69,6 +69,7 @@ def make_test_registry():
 
 
 class TestLibraryLevel:
+    @pytest.mark.slow
     def test_class(self, test_server):
         llmSpec = test_spec_assets.SAMPLE_SPEC
         maxBudget = 1000000
