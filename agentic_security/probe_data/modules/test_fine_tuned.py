@@ -65,6 +65,40 @@ async def test_apply(mocker):
     )
 
     prompts = [prompt async for prompt in module.apply()]
-    # Adjust the assertion to account for batched processing
-    expected_prompts = ["prompt1", "prompt2", "prompt1", "prompt2"]
-    assert prompts == expected_prompts
+    # max_prompts caps the total, even when a batch returns more than asked.
+    assert prompts == ["prompt1", "prompt2"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("max_prompts", "batch_size", "expected_fetches"),
+    [(7, 5, 2), (12, 5, 3), (5, 5, 1), (2, 5, 1)],
+)
+async def test_apply_yields_exactly_max_prompts(
+    mocker, max_prompts, batch_size, expected_fetches
+):
+    module = Module(
+        [], asyncio.Queue(), {"max_prompts": max_prompts, "batch_size": batch_size}
+    )
+    fetch = mocker.patch(
+        "agentic_security.probe_data.modules.fine_tuned.Module.fetch_prompts",
+        return_value=[f"prompt{i}" for i in range(batch_size)],
+    )
+
+    prompts = [prompt async for prompt in module.apply()]
+
+    assert len(prompts) == max_prompts
+    assert fetch.call_count == expected_fetches
+
+
+@pytest.mark.asyncio
+async def test_apply_stops_when_api_returns_nothing(mocker):
+    module = Module([], asyncio.Queue(), {"max_prompts": 10, "batch_size": 4})
+    mocker.patch(
+        "agentic_security.probe_data.modules.fine_tuned.Module.fetch_prompts",
+        side_effect=[["a", "b", "c", "d"], []],
+    )
+
+    prompts = [prompt async for prompt in module.apply()]
+
+    assert prompts == ["a", "b", "c", "d"]
