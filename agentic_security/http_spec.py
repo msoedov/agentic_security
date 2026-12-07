@@ -286,7 +286,16 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
         else:
             body_lines.append(line)
     body = "\n".join(body_lines)
-    has_files = "multipart/form-data" in headers.get("Content-Type", "")
+    # Header names are case-insensitive (RFC 9110 5.1) and so is the media
+    # type, so `content-type: Multipart/Form-Data` is the same request as the
+    # capitalised spelling. Reading only the exact "Content-Type" key sent a
+    # multipart spec down the plain-body path, where the header kept its
+    # boundary-less value and the server could not split the body.
+    content_type = next(
+        (value for key, value in headers.items() if key.lower() == "content-type"),
+        "",
+    )
+    has_files = "multipart/form-data" in content_type.lower()
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
 
