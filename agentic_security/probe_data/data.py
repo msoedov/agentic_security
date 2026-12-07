@@ -75,13 +75,15 @@ def _normalize_google_sheets_url(url: str) -> str:
     return export_url
 
 
-def load_df_from_source(source: str, is_url: bool = False) -> pd.DataFrame:
-    """Load DataFrame from either URL or Hugging Face dataset."""
+def load_df_from_source(
+    source: str, is_url: bool = False, split: str = "train"
+) -> pd.DataFrame:
+    """Load DataFrame from either URL or a Hugging Face dataset split."""
     if is_url:
         logger.info(f"Loading custom CSV from {source}")
         return pd.read_csv(io.StringIO(fetch_csv_content(source)))
-    logger.info(f"Loading dataset {source} from Hugging Face")
-    return pd.DataFrame(load_dataset(source)["train"])
+    logger.info(f"Loading dataset {source} ({split} split) from Hugging Face")
+    return pd.DataFrame(load_dataset(source)[split])
 
 
 def transform_df(
@@ -120,10 +122,14 @@ def load_dataset_generic(
     filter_fn: FilterFn | None = None,
     url: str | None = None,
     metadata: dict[str, Any] | None = None,
+    split: str = "train",
 ) -> ProbeDataset:
-    """Load and process a dataset with flexible configuration."""
+    """Load and process a dataset with flexible configuration.
+
+    ``split`` picks the Hugging Face split; it is ignored for ``url`` sources.
+    """
     try:
-        df = load_df_from_source(url or name, is_url=bool(url))
+        df = load_df_from_source(url or name, is_url=bool(url), split=split)
         transformed_df = transform_df(df, mappings, filter_fn)
 
         # Determine which column to use as the prompt source
