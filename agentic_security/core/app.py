@@ -3,7 +3,6 @@ from asyncio import Event, Queue
 from typing import TypedDict
 
 from fastapi import FastAPI
-from fastapi.responses import ORJSONResponse
 
 from agentic_security.http_spec import LLMSpec
 
@@ -21,7 +20,7 @@ _secrets: dict[str, str] = {}
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
-    app = FastAPI(default_response_class=ORJSONResponse)
+    app = FastAPI()
     return app
 
 

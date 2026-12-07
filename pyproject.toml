@@ -19,7 +19,6 @@ keywords = [
     "owasp-llm-top-10",
 ]
 dynamic = ["dependencies"]
-dependencies = ["setproctitle (>=1.3.8,<2.0.0)"]
 
 [project.optional-dependencies]
 harness = []  # Reuses core dependencies; stable opt-in installation name.
@@ -59,9 +58,9 @@ tomli = "^2.3.0"
 rich = "^14.2.0"
 gTTS = "^2.5.4"
 sentry_sdk = "^2.46.0"
-orjson = "^3.11.4"
 pyfiglet = "^1.0.4"
 termcolor = "^3.2.0"
+setproctitle = "^1.3.8"
 # garak = { version = "*", optional = true }
 pytest-xdist = "^3.8.0"
 anthropic = "^0.102.0"
