@@ -25,6 +25,11 @@ agentic_security server --host=127.0.0.1 --port=8718
 | --- | --- | --- |
 | `--host` | `127.0.0.1` | The address that the server listens on. |
 | `--port` | `8718` | The port that the server listens on. |
+| `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. |
+
+```bash
+agentic_security server --origin=https://app.example.com,https://admin.example.com
+```
 
 The short name is `s`.
 

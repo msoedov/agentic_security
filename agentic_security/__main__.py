@@ -8,19 +8,23 @@ from setproctitle import setproctitle
 from agentic_security.app import app
 from agentic_security.lib import SecurityScanner
 from agentic_security.misc.banner import init_banner
+from agentic_security.middleware.cors import setup_cors
 
 
 class CLI:
-    def server(self, port: int = 8718, host: str = "127.0.0.1"):
+    def server(self, port: int = 8718, host: str = "127.0.0.1", origin: str = ""):
         """
         Launch the Agentic Security server.
 
         Args:
             port (int): Port number for the server to listen on. Default is 8718.
             host (str): Host address for the server. Default is "127.0.0.1".
+            origin (str): Comma-separated extra origins allowed to call the API
+                cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
         """
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
+        setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
         config = uvicorn.Config(
             app, port=port, host=host, log_level="info", reload=True
         )
