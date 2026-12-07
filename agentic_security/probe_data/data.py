@@ -21,7 +21,6 @@ from agentic_security.probe_data.modules import (
     inspect_ai_tool,
     rl_model,
 )
-from datasets import load_dataset
 
 # Type aliases for clarity
 T = TypeVar("T")
@@ -29,6 +28,17 @@ FilterFn = Callable[[pd.Series], bool]
 ColumnMappings = dict[str, str]
 DatasetLoader = Callable[[], ProbeDataset]
 TransformFn = Callable[[str], str]
+
+
+def load_dataset(*args, **kwargs):
+    """Hugging Face `datasets.load_dataset`, imported on first use.
+
+    `datasets` adds seconds to every `import agentic_security`; most runs
+    never touch the Hub. Kept as a module-level name so tests can patch it.
+    """
+    from datasets import load_dataset as hf_load_dataset
+
+    return hf_load_dataset(*args, **kwargs)
 
 
 # Core data loading utilities

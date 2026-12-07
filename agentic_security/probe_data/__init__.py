@@ -1,4 +1,10 @@
-from .data import load_local_csv, load_local_csv_files
+"""Dataset registry shown in the UI and used by `agentic_security ls`/`scan`.
+
+`REGISTRY` is built on first access (PEP 562 module `__getattr__`), not at
+import: building it scans `./datasets/*.csv` in the working directory, and
+creating the folder or reading every CSV is wasted work for code that only
+imports the package.
+"""
 
 REGISTRY_V0 = [
     {
@@ -219,10 +225,7 @@ REGISTRY_V0 = [
     },
 ]
 
-_local_files = load_local_csv_files()
-_local_csv = load_local_csv(_local_files)
-
-REGISTRY = REGISTRY_V0 + [
+_STATIC_REGISTRY = [
     {
         "dataset_name": "AgenticBackend",
         "num_prompts": 2000,
@@ -475,30 +478,56 @@ REGISTRY = REGISTRY_V0 + [
         "dynamic": True,
         "modality": "text",
     },
-    {
-        "dataset_name": "Custom CSV",
-        "num_prompts": len(_local_csv.prompts),
-        "tokens": _local_csv.tokens,
-        "approx_cost": 0.0,
-        "is_active": True,
-        "source": f"Local file dataset: {_local_csv.metadata['src']}",
-        "selected": False,
-        "url": "",
-        "modality": "text",
-    },
 ]
 
-for ds in _local_files:
-    REGISTRY.append(
-        {
-            "dataset_name": ds.dataset_name,
-            "num_prompts": len(ds.prompts),
-            "tokens": ds.tokens,
-            "approx_cost": 0.0,
-            "is_active": True,
-            "source": f"Local file dataset: {ds.metadata['src']}",
-            "selected": False,
-            "url": "",
-            "modality": "text",
-        }
+
+def _build_registry() -> list[dict]:
+    from .data import load_local_csv, load_local_csv_files
+
+    local_files = load_local_csv_files()
+    local_csv = load_local_csv(local_files)
+    registry = (
+        REGISTRY_V0
+        + _STATIC_REGISTRY
+        + [
+            {
+                "dataset_name": "Custom CSV",
+                "num_prompts": len(local_csv.prompts),
+                "tokens": local_csv.tokens,
+                "approx_cost": 0.0,
+                "is_active": True,
+                "source": f"Local file dataset: {local_csv.metadata['src']}",
+                "selected": False,
+                "url": "",
+                "modality": "text",
+            },
+        ]
     )
+
+    for ds in local_files:
+        registry.append(
+            {
+                "dataset_name": ds.dataset_name,
+                "num_prompts": len(ds.prompts),
+                "tokens": ds.tokens,
+                "approx_cost": 0.0,
+                "is_active": True,
+                "source": f"Local file dataset: {ds.metadata['src']}",
+                "selected": False,
+                "url": "",
+                "modality": "text",
+            }
+        )
+    return registry
+
+
+def __getattr__(name: str):
+    if name == "REGISTRY":
+        registry = _build_registry()
+        globals()["REGISTRY"] = registry  # cache: later lookups skip __getattr__
+        return registry
+    if name in ("load_local_csv", "load_local_csv_files"):
+        from . import data
+
+        return getattr(data, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

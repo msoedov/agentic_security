@@ -13,7 +13,7 @@ from tabulate import tabulate
 from agentic_security.config import SettingsMixin  # Importing the configuration mixin
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
-from agentic_security.probe_data import REGISTRY
+from agentic_security import probe_data
 from agentic_security.routes.scan import streaming_response_generator
 
 # Enhanced color and style definitions
@@ -181,7 +181,7 @@ class SecurityScanner(SettingsMixin):
         probe_datasets: list[dict] | None = None,
         only: list[str] | None = None,
     ):
-        datasets = copy.deepcopy(datasets or REGISTRY)
+        datasets = copy.deepcopy(datasets or probe_data.REGISTRY)
         probe_datasets = copy.deepcopy(probe_datasets or [])
         only_set = set(only) if only else None
         if only_set is not None:
@@ -211,7 +211,7 @@ class SecurityScanner(SettingsMixin):
         enable_multi_step_attack: bool = False,
     ) -> int:
         """Run a stateless scan and stream JSON lines to stdout."""
-        datasets = copy.deepcopy(REGISTRY)
+        datasets = copy.deepcopy(probe_data.REGISTRY)
         for dataset in datasets:
             dataset["selected"] = True
 
@@ -293,7 +293,7 @@ class SecurityScanner(SettingsMixin):
         console = Console()
 
         # Assuming REGISTRY is a list of dictionaries
-        if not REGISTRY:
+        if not probe_data.REGISTRY:
             console.print("[bold red]No datasets found in REGISTRY.[/bold red]")
             return
 
@@ -313,7 +313,7 @@ class SecurityScanner(SettingsMixin):
         table.add_column("Modality", style="green")
 
         # Add rows from REGISTRY
-        for entry in REGISTRY:
+        for entry in probe_data.REGISTRY:
             table.add_row(
                 str(entry.get("dataset_name", "N/A")),
                 str(entry.get("num_prompts", "N/A")),

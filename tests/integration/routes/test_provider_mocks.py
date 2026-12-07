@@ -1,8 +1,6 @@
 import asyncio
 
-import anthropic
 import httpx
-import openai
 import pytest
 from fastapi.testclient import TestClient
 from inline_snapshot import snapshot
@@ -18,6 +16,10 @@ def _http() -> httpx.AsyncClient:
 
 
 def test_openai_sdk_parses_mock():
+    # SDK imports stay in the tests that use them: together they cost ~5s of
+    # collection for every pytest run, even when these tests are not selected.
+    import openai
+
     async def run():
         sdk = openai.AsyncOpenAI(
             api_key="test-key", base_url=f"{BASE}/v1/eval", http_client=_http()
@@ -34,6 +36,8 @@ def test_openai_sdk_parses_mock():
 
 
 def test_anthropic_mock_matches_sdk_type():
+    import anthropic
+
     r = client.post(
         "/v1/eval/messages",
         headers={"x-api-key": "test-key", "anthropic-version": "2023-06-01"},

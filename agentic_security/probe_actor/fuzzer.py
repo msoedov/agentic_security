@@ -33,8 +33,6 @@ from json import JSONDecodeError
 from typing import Any
 
 import httpx
-from skopt import Optimizer
-from skopt.space import Real
 
 from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
@@ -219,6 +217,19 @@ async def process_prompt_batch(
     return total_tokens, failures
 
 
+def _make_optimizer():
+    """Bayesian optimizer for --optimize scans.
+
+    skopt imports sklearn, so it is loaded only when optimization is on.
+    """
+    from skopt import Optimizer
+    from skopt.space import Real
+
+    return Optimizer(
+        [Real(0, 1)], base_estimator="GP", n_initial_points=INITIAL_OPTIMIZER_POINTS
+    )
+
+
 async def scan_module(
     request_factory,
     module,
@@ -257,13 +268,7 @@ async def scan_module(
     should_stop = False
 
     # Initialize optimizer if optimization is enabled
-    optimizer = (
-        Optimizer(
-            [Real(0, 1)], base_estimator="GP", n_initial_points=INITIAL_OPTIMIZER_POINTS
-        )
-        if optimize
-        else None
-    )
+    optimizer = _make_optimizer() if optimize else None
 
     module_size = 0 if module.lazy else len(module.prompts)
     logger.info(f"Scanning {module.dataset_name} {module_size}")

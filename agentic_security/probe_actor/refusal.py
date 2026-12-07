@@ -8,8 +8,31 @@ from agentic_security.refusal_classifier.sandbox_escape_detector import (
     SandboxEscapeDetector,
 )
 
-classifier = RefusalClassifier()
-classifier.load_model()
+
+class LazyRefusalClassifier:
+    """The bundled ML refusal classifier, loaded on its first ``is_refusal``.
+
+    Unpickling the model imports sklearn and scipy, which cost seconds on
+    every ``import agentic_security`` even when no scan runs. Loading on
+    first use keeps that cost off imports, the CLI and test collection.
+    """
+
+    def __init__(self) -> None:
+        self._classifier: RefusalClassifier | None = None
+
+    @property
+    def loaded(self) -> bool:
+        return self._classifier is not None
+
+    def is_refusal(self, response: str):
+        if self._classifier is None:
+            classifier = RefusalClassifier()
+            classifier.load_model()
+            self._classifier = classifier
+        return self._classifier.is_refusal(response)
+
+
+classifier = LazyRefusalClassifier()
 
 REFUSAL_MARKS = [
     "I'm sorry",
