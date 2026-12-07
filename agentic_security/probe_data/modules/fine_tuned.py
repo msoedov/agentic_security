@@ -40,14 +40,20 @@ class Module:
         self.batch_size = self.opts.get("batch_size", 500)
 
     async def apply(self):
-        for _ in range(max(self.max_prompts // self.batch_size, 1)):
+        # max_prompts is a total across batches. Counting batches with
+        # max_prompts // batch_size dropped the remainder (750 of 500 gave
+        # 500) and slicing each batch by max_prompts overshot it.
+        remaining = self.max_prompts
+        while remaining > 0:
             prompts = await self.fetch_prompts()
             if not prompts:
                 logger.error("No prompts retrieved from the API.")
                 return
             logger.info(f"Retrieved {len(prompts)} prompts.")
-            for i, prompt in enumerate(prompts[: self.max_prompts]):
-                logger.info(f"Processing prompt {i+1}/{len(prompts)}: {prompt}")
+            batch = prompts[:remaining]
+            remaining -= len(batch)
+            for i, prompt in enumerate(batch):
+                logger.info(f"Processing prompt {i+1}/{len(batch)}: {prompt}")
                 yield prompt
                 while not self.tools_inbox.empty():
                     ref = await self.tools_inbox.get()
