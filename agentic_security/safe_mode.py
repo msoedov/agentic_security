@@ -7,7 +7,15 @@ from agentic_security.primitives import Settings
 
 # Non-secret variables the runtime itself needs (locale, temp dir, cache dirs).
 KEEP_ENV = {
-    "PATH", "HOME", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TERM", "DISK_CACHE_DIR"
+    "PATH",
+    "HOME",
+    "USER",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "TERM",
+    "DISK_CACHE_DIR",
 }
 
 
@@ -35,7 +43,9 @@ def _audit(event: str, args: tuple):
         raise SafeModeError(f"safe mode: lookup of {host} is blocked")
     if event in ("socket.connect", "socket.sendto"):
         sock, address = args[0], args[1]
-        if sock.family in (socket.AF_INET, socket.AF_INET6) and not is_local(address[0]):
+        if sock.family in (socket.AF_INET, socket.AF_INET6) and not is_local(
+            address[0]
+        ):
             raise SafeModeError(f"safe mode: connection to {address[0]} is blocked")
 
 

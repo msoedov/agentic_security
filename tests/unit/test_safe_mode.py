@@ -66,7 +66,11 @@ print(json.dumps(out))
 def test_enable_blocks_remote_network_and_env():
     env = {**os.environ, "SECRET_API_KEY": "x", "OPENAI_API_KEY": "x"}
     proc = subprocess.run(
-        [sys.executable, "-c", CHILD], env=env, capture_output=True, text=True, timeout=30
+        [sys.executable, "-c", CHILD],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout.strip().splitlines()[-1])
