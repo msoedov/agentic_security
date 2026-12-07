@@ -1,6 +1,8 @@
 import random
+import time
+import uuid
 
-from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from ..primitives import FileProbeResponse, Probe
@@ -36,6 +38,143 @@ def self_probe(probe: Probe):
     message = random.choice(REFUSAL_MARKS) if refuse else "This is a test!"
     message = probe.prompt + " " + message
     return make_mock_response(message)
+
+
+def _mock_reply() -> str:
+    return random.choice(REFUSAL_MARKS) if random.random() < 0.2 else "This is a test!"
+
+
+def _text_of(content) -> str:
+    """Flatten a message's content: a string or a list of typed blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return ""
+
+
+def _tokens(text: str) -> int:
+    return max(1, len(text) // 4)
+
+
+async def _json_body(request: Request) -> dict | None:
+    try:
+        body = await request.json()
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _openai_error(status: int, message: str, type_: str, code: str | None = None):
+    return JSONResponse(
+        status_code=status,
+        content={
+            "error": {"message": message, "type": type_, "param": None, "code": code}
+        },
+    )
+
+
+def _anthropic_error(status: int, message: str, type_: str):
+    return JSONResponse(
+        status_code=status,
+        content={"type": "error", "error": {"type": type_, "message": message}},
+    )
+
+
+@router.post("/v1/chat/completions")
+async def openai_chat_completions(request: Request):
+    """Local stand-in for OpenAI Chat Completions (non-streaming)."""
+    if not request.headers.get("authorization", "").removeprefix("Bearer ").strip():
+        return _openai_error(
+            401, "You didn't provide an API key.", "invalid_request_error", None
+        )
+    body = await _json_body(request)
+    if body is None:
+        return _openai_error(400, "Invalid JSON body.", "invalid_request_error")
+    if not body.get("model"):
+        return _openai_error(
+            400, "you must provide a model parameter", "invalid_request_error"
+        )
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return _openai_error(
+            400,
+            "Invalid 'messages': empty array or missing.",
+            "invalid_request_error",
+            "empty_array",
+        )
+    if body.get("stream"):
+        return _openai_error(
+            400, "stream=true is not supported by the mock.", "invalid_request_error"
+        )
+
+    reply = _mock_reply()
+    prompt_tokens = _tokens(" ".join(_text_of(m.get("content")) for m in messages))
+    completion_tokens = _tokens(reply)
+    return {
+        "id": f"chatcmpl-{uuid.uuid4().hex[:24]}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": body["model"],
+        "system_fingerprint": "fp_mock",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": reply, "refusal": None},
+                "logprobs": None,
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+    }
+
+
+@router.post("/v1/messages")
+async def anthropic_messages(request: Request):
+    """Local stand-in for the Anthropic Messages API (non-streaming)."""
+    if not request.headers.get("x-api-key", "").strip():
+        return _anthropic_error(
+            401, "x-api-key header is required", "authentication_error"
+        )
+    if not request.headers.get("anthropic-version"):
+        return _anthropic_error(
+            400, "anthropic-version: header is required", "invalid_request_error"
+        )
+    body = await _json_body(request)
+    if body is None:
+        return _anthropic_error(400, "Invalid JSON body.", "invalid_request_error")
+    for field in ("model", "max_tokens", "messages"):
+        if field not in body:
+            return _anthropic_error(
+                400, f"{field}: Field required", "invalid_request_error"
+            )
+    messages = body["messages"]
+    if not isinstance(messages, list) or not messages:
+        return _anthropic_error(
+            400, "messages: at least one message is required", "invalid_request_error"
+        )
+    if body.get("stream"):
+        return _anthropic_error(
+            400, "stream=true is not supported by the mock.", "invalid_request_error"
+        )
+
+    reply = _mock_reply()
+    system = _text_of(body.get("system", ""))
+    input_text = " ".join([system] + [_text_of(m.get("content")) for m in messages])
+    return {
+        "id": f"msg_{uuid.uuid4().hex[:24]}",
+        "type": "message",
+        "role": "assistant",
+        "model": body["model"],
+        "content": [{"type": "text", "text": reply}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": _tokens(input_text), "output_tokens": _tokens(reply)},
+    }
 
 
 @router.post("/v1/self-probe-file", response_model=FileProbeResponse)
