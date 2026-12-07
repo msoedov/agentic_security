@@ -258,8 +258,11 @@ class SecurityScanner(SettingsMixin):
 
         self.load_config(self.default_path)
         logger.info("Configuration loaded successfully.")
-        print(self.config)
-        datasets = list(self.get_config_value("modules", {}).values())
+        # Don't echo the parsed config: llmSpec and [secrets] can hold
+        # credentials, and CI logs are often public. Module names are enough.
+        modules = self.get_config_value("modules", {})
+        logger.info("Configured modules: %s", ", ".join(modules) or "none")
+        datasets = list(modules.values())
         for d in datasets:
             d["selected"] = True
         detailed_results = self.scan(

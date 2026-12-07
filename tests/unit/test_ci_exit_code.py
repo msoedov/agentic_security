@@ -75,3 +75,37 @@ def test_ci_exits_zero_when_every_module_passes(scanner):
         CLI().ci()
 
     assert excinfo.value.code == 0
+
+
+FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"
+
+
+def test_entrypoint_does_not_print_the_config(scanner, monkeypatch, capsys):
+    """CI logs are often public; the parsed config can hold credentials."""
+    config = {
+        **CONFIG,
+        "general": {
+            **CONFIG["general"],
+            "llmSpec": (
+                "POST http://localhost\n" f"Authorization: Bearer {FAKE_KEY}\n\n{{}}"
+            ),
+        },
+        "secrets": {"OPENAI_API_KEY": FAKE_KEY},
+    }
+    scanner(PASSING)
+    monkeypatch.setattr(SecurityScanner, "config", config)
+
+    SecurityScanner().entrypoint()
+
+    captured = capsys.readouterr()
+    assert FAKE_KEY not in captured.out
+    assert FAKE_KEY not in captured.err
+
+
+def test_entrypoint_logs_the_configured_module_names(scanner, caplog):
+    scanner(PASSING)
+
+    with caplog.at_level("INFO"):
+        SecurityScanner().entrypoint()
+
+    assert "Configured modules: demo" in caplog.text
