@@ -30,6 +30,34 @@ class TestNormalizeGoogleSheetsUrl:
         url = "https://docs.google.com/spreadsheets/d/ABC123/pub?output=csv"
         assert _normalize_google_sheets_url(url) == url
 
+    def test_export_url_with_gid_first_unchanged(self):
+        url = "https://docs.google.com/spreadsheets/d/ABC123/export?gid=5&format=csv"
+        assert _normalize_google_sheets_url(url) == url
+
+    def test_published_csv_url_unchanged(self):
+        # The link Google's "Publish to web" dialog hands out for CSV.
+        url = (
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/"
+            "pub?gid=0&single=true&output=csv"
+        )
+        assert _normalize_google_sheets_url(url) == url
+
+    def test_published_html_url_converted_to_pub_csv(self):
+        url = "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/pubhtml"
+        assert (
+            _normalize_google_sheets_url(url)
+            == "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/pub?output=csv"
+        )
+
+    def test_published_html_url_keeps_gid(self):
+        url = (
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/"
+            "pubhtml?gid=7&single=true"
+        )
+        assert _normalize_google_sheets_url(url) == (
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/pub?output=csv&gid=7"
+        )
+
 
 class TestPreparePrompts:
     # Empty dataset_names input returns an empty list

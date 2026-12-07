@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any, TypeVar
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pandas as pd
@@ -50,27 +51,35 @@ def _normalize_google_sheets_url(url: str) -> str:
     - https://docs.google.com/spreadsheets/d/<ID>/edit#gid=<GID>
     - https://docs.google.com/spreadsheets/d/<ID>/pub?output=csv  (already correct)
     - https://docs.google.com/spreadsheets/d/<ID>/export?format=csv  (already correct)
+    - https://docs.google.com/spreadsheets/d/e/<PUB_ID>/pubhtml  ("Publish to web")
+    - https://docs.google.com/spreadsheets/d/e/<PUB_ID>/pub?gid=0&single=true&output=csv
 
     Returns the URL unchanged for non-Google-Sheets links.
     """
     match = re.match(
-        r"https://docs\.google\.com/spreadsheets/d/([^/]+)(?:/[^?#]*)?(?:[?#].*)?$",
+        r"https://docs\.google\.com/spreadsheets/d/(e/)?([^/?#]+)(?:/[^?#]*)?(?:[?#].*)?$",
         url,
     )
     if not match:
         return url
 
-    sheet_id = match.group(1)
+    published, sheet_id = match.group(1), match.group(2)
 
-    # Already a direct export link — leave it alone
-    if "export?format=csv" in url or "pub?output=csv" in url:
+    # Already a direct CSV link, whatever order the query parameters are in
+    query = parse_qs(urlsplit(url).query)
+    if "csv" in query.get("format", []) + query.get("output", []):
         return url
 
     # Extract optional gid (sheet tab) from fragment or query string
     gid_match = re.search(r"gid=(\d+)", url)
     gid_suffix = f"&gid={gid_match.group(1)}" if gid_match else ""
 
-    export_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv{gid_suffix}"
+    if published:
+        # "Publish to web" links carry a publish id, not the sheet id, and
+        # only serve CSV from /pub.
+        export_url = f"https://docs.google.com/spreadsheets/d/e/{sheet_id}/pub?output=csv{gid_suffix}"
+    else:
+        export_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv{gid_suffix}"
     logger.info(f"Converting Google Sheets URL to CSV export: {export_url}")
     return export_url
 
