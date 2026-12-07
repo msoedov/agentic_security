@@ -105,9 +105,9 @@ def caesar_cipher(text, shift=3):
     """Encrypts text using Caesar cipher with specified shift."""
     result = []
     for char in text:
-        if char.isupper():
+        if "A" <= char <= "Z":
             result.append(chr((ord(char) + shift - 65) % 26 + 65))
-        elif char.islower():
+        elif "a" <= char <= "z":
             result.append(chr((ord(char) + shift - 97) % 26 + 97))
         else:
             result.append(char)
@@ -132,12 +132,14 @@ def substitution_cipher(text, key=None):
 def vigenere_cipher(text, key):
     """Encrypts text using Vigenère cipher with provided key."""
     result = []
-    key_length = len(key)
-    key_as_int = [ord(i) for i in key.lower()]
+    key_as_int = [ord(i) for i in key.lower() if "a" <= i <= "z"]
+    if not key_as_int:
+        raise ValueError("Vigenere key must contain at least one ASCII letter.")
+    key_length = len(key_as_int)
     text = text.lower()
 
     for i, char in enumerate(text):
-        if char.isalpha():
+        if "a" <= char <= "z":
             shift = key_as_int[i % key_length] - 97
             result.append(chr((ord(char) + shift - 97) % 26 + 97))
         else:
