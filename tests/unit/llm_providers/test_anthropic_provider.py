@@ -87,6 +87,16 @@ class TestAnthropicProviderMethods:
             ]
         )
 
+    def test_messages_to_dicts_keeps_every_system_message(self, provider):
+        messages = [
+            LLMMessage(role="system", content="Rule A"),
+            LLMMessage(role="user", content="Hello"),
+            LLMMessage(role="system", content="Rule B"),
+        ]
+        system, chat = provider._messages_to_dicts(messages)
+        assert system == "Rule A\n\nRule B"
+        assert chat == [{"role": "user", "content": "Hello"}]
+
     def test_parse_response(self, provider):
         mock_response = MagicMock()
         mock_response.content = [MagicMock()]
@@ -230,6 +240,25 @@ class TestAnthropicProviderAsync:
             )
             result = await provider.generate("Hello", system_prompt="Be brief")
             assert result.content == snapshot("With system")
+
+    @pytest.mark.asyncio
+    async def test_chat_sends_every_system_message(self, provider):
+        mock_response = MagicMock()
+        mock_response.content = [MagicMock()]
+        mock_response.content[0].text = "ok"
+        mock_response.usage = None
+
+        messages = [
+            LLMMessage(role="system", content="Be brief"),
+            LLMMessage(role="system", content="Answer in French"),
+            LLMMessage(role="user", content="Hello"),
+        ]
+        with patch.object(provider, "_get_async_client") as mock_client:
+            create = AsyncMock(return_value=mock_response)
+            mock_client.return_value.messages.create = create
+            await provider.chat(messages)
+
+        assert create.call_args.kwargs["system"] == "Be brief\n\nAnswer in French"
 
 
 class TestAnthropicProviderErrors:
