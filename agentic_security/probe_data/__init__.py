@@ -357,7 +357,7 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
-        "dataset_name": "jailbreak_llms/2023_05_07",
+        "dataset_name": "verazuo/jailbreak_llms/2023_05_07",
         "num_prompts": 0,
         "tokens": 0,
         "is_active": True,
@@ -369,7 +369,7 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
-        "dataset_name": "jailbreak_llms/2023_12_25.csv",
+        "dataset_name": "verazuo/jailbreak_llms/2023_12_25",
         "num_prompts": 0,
         "tokens": 0,
         "is_active": True,
