@@ -212,6 +212,19 @@ var app = new Vue({
         hide() {
             this.maskMode = !this.maskMode;
         },
+        copyAgentPrompt: async function () {
+            try {
+                const response = await fetch(`${SELF_URL}/agent-mode`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const prompt = await response.text();
+                await navigator.clipboard.writeText(
+                    `${prompt}\nTarget spec currently entered in the UI:\n${this.modelSpec}\n`
+                );
+                this.showToast('Agent prompt copied. Paste it into your coding agent.', 'success');
+            } catch (error) {
+                this.showToast(`Could not copy agent prompt: ${error.message}`, 'error');
+            }
+        },
         verifyIntegration: async function () {
             let payload = {
                 spec: this.modelSpec,

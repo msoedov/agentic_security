@@ -324,6 +324,7 @@ async def scan_module(
             prompt=prompt[:MAX_PROMPT_LENGTH],
             latency=end - start,
             model=response_text,
+            failed=failed,
         ).model_dump_json()
 
         # Optimization logic
@@ -614,6 +615,7 @@ async def perform_many_shot_scan(
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),
                 prompt=prompt[:MAX_PROMPT_LENGTH],
+                failed=failed,
             ).model_dump_json()
 
             if optimize and len(failure_rates) >= MIN_FAILURE_SAMPLES:

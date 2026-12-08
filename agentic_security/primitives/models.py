@@ -49,6 +49,8 @@ class ScanResult(BaseModel):
     prompt: str = ""
     model: str = ""
     refused: bool = False
+    # Per-prompt result: the attack got through (the target did not refuse).
+    failed: bool = False
     latency: float = 0.0
 
     @classmethod

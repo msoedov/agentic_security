@@ -462,6 +462,12 @@
             Verify Integration
           </button>
           <button
+            @click="copyAgentPrompt"
+            title="Copy instructions that let a coding agent run scans through the REST API"
+            class="border border-dark-accent-green text-dark-accent-green rounded-lg px-6 py-3 font-medium hover:bg-dark-accent-green/10 transition-colors">
+            Copy Agent Prompt
+          </button>
+          <button
             @click="startScan"
             v-if="!scanRunning"
             class="bg-dark-accent-green text-dark-bg rounded-lg px-6 py-3 font-medium hover:bg-dark-accent-green/80 transition-colors flex items-center">
