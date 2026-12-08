@@ -49,3 +49,4 @@ The request must have the header `Authorization: Bearer <any value>`. The endpoi
 | POST | `/stop` | Stops the current scan. |
 | POST | `/scan-csv` | Starts a scan with an uploaded CSV file. |
 | GET | `/failures` | Returns the failures of the last scan. |
+| GET | `/agent-mode` | Returns the agent prompt. Refer to [Agent mode](agent_mode.md) for the `/agent-mode/...` API. |

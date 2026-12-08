@@ -10,6 +10,8 @@ pip install 'agentic_security[harness]'
 
 The `harness` extra does not add dependencies.
 
+To run whole scans through the web server instead, refer to [Agent mode](agent_mode.md).
+
 > **WARNING:** Use the harness only on targets that you have permission to test.
 
 ## Commands

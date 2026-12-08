@@ -32,6 +32,7 @@ nav:
     - Stenography Functions: stenography.md
     - Reinforcement Learning Optimization: rl_model.md
     - Agent Harness: harness.md
+    - Agent Mode: agent_mode.md
   - WIP:
     - Agent Operator: operator.md
   - Reference:
