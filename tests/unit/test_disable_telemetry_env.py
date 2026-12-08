@@ -6,8 +6,6 @@ truthy and turned the switch ON, the opposite of what the operator asked for,
 and `routes/static.py` served `telemetry_disabled.js` for both.
 """
 
-from __future__ import annotations
-
 import os
 import subprocess
 import sys
