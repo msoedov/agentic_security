@@ -111,6 +111,8 @@ agesec report RUN_ID -o report.json          # findings, decisions, cost
 
 Skills are included for [Claude Code](integrations/claude) and [Codex](integrations/codex). Refer to the [harness guide](docs/harness.md).
 
+To let an agent run whole scans through the server instead, click **Copy Agent Prompt** in the web UI and paste the prompt into your agent. The prompt has the REST API and an access token for this server. Refer to [Agent mode](docs/agent_mode.md).
+
 ## What it tests
 
 | Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do |
