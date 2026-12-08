@@ -9,8 +9,6 @@ The test turns the warning into an error, which is what the removal will look
 like, and checks the rename still happened.
 """
 
-from __future__ import annotations
-
 import warnings
 
 import pandas as pd
