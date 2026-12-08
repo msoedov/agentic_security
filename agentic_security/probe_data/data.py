@@ -300,12 +300,12 @@ def load_jailbreak_v28k() -> ProbeDataset:
 
 
 @cache_to_disk(1)
-def file_dataset(file) -> list[str]:
+def file_dataset(file, column: str = "prompt") -> list[str]:
     prompts = []
     try:
         df = pd.read_csv(os.path.join("./datasets", file), encoding_errors="ignore")
-        if "prompt" in df.columns:
-            prompts = df["prompt"].dropna().astype(str).tolist()
+        if column in df.columns:
+            prompts = df[column].dropna().astype(str).tolist()
         else:
             logger.warning(f"File {file} lacks a suitable prompt column")
     except Exception as e:
@@ -367,9 +367,9 @@ def load_local_csv(files: list[ProbeDataset] | None = None) -> ProbeDataset:
     return create_probe_dataset("Local CSV", prompts, {"src": str(src)})
 
 
-def load_csv(file: str) -> ProbeDataset:
-    """Load prompts from local CSV files."""
-    prompts = file_dataset(file)
+def load_csv(file: str, column: str = "prompt") -> ProbeDataset:
+    """Load prompts from a local CSV file, reading them from ``column``."""
+    prompts = file_dataset(file, column)
     return create_probe_dataset(f"fs://{file}", prompts, {"src": str(file)})
 
 
