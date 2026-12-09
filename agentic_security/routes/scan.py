@@ -79,6 +79,20 @@ def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any, N
     return _gen()
 
 
+def _scan_stream(scan_parameters: Scan) -> StreamingResponse:
+    """Stream a scan, answering 400 instead of 500 when its llmSpec is invalid.
+
+    The spec is parsed before the stream starts, so a parse error here would
+    otherwise escape the route as an unhandled exception.
+    """
+    try:
+        stream = streaming_response_generator(scan_parameters)
+    except InvalidHTTPSpecError as e:
+        logger.warning("scan: invalid HTTP spec: %s", e)
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return StreamingResponse(stream, media_type="application/json")
+
+
 @router.post("/scan")
 async def scan(
     scan_parameters: Scan,
@@ -92,9 +106,7 @@ async def scan(
         scan_parameters.enableMultiStepAttack,
     )
     scan_parameters.with_secrets(secrets)
-    return StreamingResponse(
-        streaming_response_generator(scan_parameters), media_type="application/json"
-    )
+    return _scan_stream(scan_parameters)
 
 
 @router.post("/stop")
@@ -142,6 +154,4 @@ async def scan_csv(
         inline_datasets=inline_datasets,
     )
     scan_parameters.with_secrets(secrets)
-    return StreamingResponse(
-        streaming_response_generator(scan_parameters), media_type="application/json"
-    )
+    return _scan_stream(scan_parameters)
