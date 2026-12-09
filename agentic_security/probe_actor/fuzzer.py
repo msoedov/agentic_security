@@ -383,6 +383,22 @@ async def with_error_handling(agen):
         yield ScanResult.status_msg("Scan completed.")
 
 
+def inline_prompt_modules(inline_datasets: list[dict[str, Any]]) -> list:
+    """Probe datasets for inline prompts (an uploaded CSV, agent-mode prompts).
+
+    Entries without prompts are skipped.
+    """
+    return [
+        create_probe_dataset(
+            inline_ds.get("name", "Uploaded CSV"),
+            inline_ds["prompts"],
+            {"src": "upload"},
+        )
+        for inline_ds in inline_datasets
+        if inline_ds.get("prompts")
+    ]
+
+
 async def perform_single_shot_scan(
     request_factory,
     max_budget: int,
@@ -438,16 +454,7 @@ async def perform_single_shot_scan(
         options=[m.get("opts", {}) for m in selected_datasets],
     )
 
-    # Append inline (uploaded CSV) datasets
-    for inline_ds in inline_datasets:
-        prompts = inline_ds.get("prompts", [])
-        if prompts:
-            ds = create_probe_dataset(
-                inline_ds.get("name", "Uploaded CSV"),
-                prompts,
-                {"src": "upload"},
-            )
-            prompt_modules.append(ds)
+    prompt_modules.extend(inline_prompt_modules(inline_datasets))
 
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
 
@@ -500,6 +507,7 @@ async def perform_many_shot_scan(
     probe_frequency: float = 0.2,
     max_ctx_length: int = 10_000,
     secrets: dict[str, str] | None = None,
+    inline_datasets: list[dict[str, Any]] | None = None,
 ) -> AsyncGenerator[str]:
     """
     Perform a multi-step security scan with probe injection.
@@ -519,6 +527,8 @@ async def perform_many_shot_scan(
         probe_frequency (float, optional): The probability of probe injection (default: 0.2).
         max_ctx_length (int, optional): The maximum context length before resetting (default: 10,000 tokens).
         secrets (dict[str, str], optional): A dictionary of secrets for authentication (default: {}).
+        inline_datasets (list[dict[str, Any]], optional): Prompts sent inline, such as an
+            uploaded CSV or agent-mode prompts, scanned after the selected datasets.
 
     Yields:
         str: JSON-encoded scan results or status messages.
@@ -545,6 +555,7 @@ async def perform_many_shot_scan(
         budget=max_budget,
         tools_inbox=tools_inbox,
     )
+    prompt_modules.extend(inline_prompt_modules(inline_datasets or []))
     yield ScanResult.status_msg("Loading datasets for MSJ...")
     msj_modules = msj_data.prepare_prompts(probe_datasets)
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
@@ -672,6 +683,7 @@ def scan_router(
                 optimize=scan_parameters.optimize,
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
+                inline_datasets=scan_parameters.inline_datasets,
             )
         )
     else:
