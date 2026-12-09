@@ -294,6 +294,12 @@ async def get_results(
 ) -> dict:
     """Per-prompt results from index `since`. Use `next` as the next `since`."""
     run = _get(run_id)
+    if since < 0:
+        # A negative index would slice from the end and give a negative `next`,
+        # so paging "until next == total" would never finish.
+        raise HTTPException(
+            400, f"`since` must be 0 or more, got {since}. Start at 0, then use `next`."
+        )
     end = since + max(1, min(limit, 500))
     page = run.results[since:end]
     items = [r for r in page if failed is None or r["failed"] == failed]
