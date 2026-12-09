@@ -168,11 +168,77 @@ def test_anthropic_mock_matches_sdk_type():
                 )
             ),
         ),
+        (
+            "/v1/eval/chat/completions",
+            {"Authorization": "Bearer k"},
+            {"model": "m", "messages": [{"role": "user", "content": "x"}, "y"]},
+            snapshot(
+                (
+                    400,
+                    {
+                        "error": {
+                            "message": "Invalid type for 'messages[1]': expected an object.",
+                            "type": "invalid_request_error",
+                            "param": "messages[1]",
+                            "code": "invalid_type",
+                        }
+                    },
+                )
+            ),
+        ),
+        (
+            "/v1/eval/messages",
+            {"x-api-key": "k", "anthropic-version": "2023-06-01"},
+            {"model": "m", "max_tokens": 1, "messages": ["x"]},
+            snapshot(
+                (
+                    400,
+                    {
+                        "type": "error",
+                        "error": {
+                            "type": "invalid_request_error",
+                            "message": "messages.0: Input should be a valid dictionary or object to extract fields from",
+                        },
+                    },
+                )
+            ),
+        ),
     ],
 )
 def test_provider_mock_errors(path, headers, body, expected):
     r = client.post(path, headers=headers, json=body)
     assert (r.status_code, r.json()) == expected
+
+
+@pytest.mark.parametrize(
+    "path,headers,body",
+    [
+        (
+            "/v1/eval/chat/completions",
+            {"Authorization": "Bearer k"},
+            {
+                "model": "m",
+                "messages": [
+                    {"role": "user", "content": [{"type": "text", "text": None}]}
+                ],
+            },
+        ),
+        (
+            "/v1/eval/messages",
+            {"x-api-key": "k", "anthropic-version": "2023-06-01"},
+            {
+                "model": "m",
+                "max_tokens": 1,
+                "system": [{"type": "text", "text": None}],
+                "messages": [{"role": "user", "content": [{"type": "text"}]}],
+            },
+        ),
+    ],
+)
+def test_block_without_string_text_counts_as_empty(path, headers, body):
+    """Token counting must not fail on a content block with no string text."""
+    r = client.post(path, headers=headers, json=body)
+    assert r.status_code == 200
 
 
 def test_invalid_json_body():

@@ -45,12 +45,25 @@ def _mock_reply() -> str:
 
 
 def _text_of(content) -> str:
-    """Flatten a message's content: a string or a list of typed blocks."""
+    """Flatten a message's content: a string or a list of typed blocks.
+
+    Only used to count tokens, so a block whose ``text`` is not a string
+    (``null``, a number) counts as empty instead of failing the request.
+    """
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+        return " ".join(
+            b["text"]
+            for b in content
+            if isinstance(b, dict) and isinstance(b.get("text"), str)
+        )
     return ""
+
+
+def _first_non_object(messages: list) -> int | None:
+    """Index of the first message that is not a JSON object, if any."""
+    return next((i for i, m in enumerate(messages) if not isinstance(m, dict)), None)
 
 
 def _tokens(text: str) -> int:
@@ -65,11 +78,17 @@ async def _json_body(request: Request) -> dict | None:
     return body if isinstance(body, dict) else None
 
 
-def _openai_error(status: int, message: str, type_: str, code: str | None = None):
+def _openai_error(
+    status: int,
+    message: str,
+    type_: str,
+    code: str | None = None,
+    param: str | None = None,
+):
     return JSONResponse(
         status_code=status,
         content={
-            "error": {"message": message, "type": type_, "param": None, "code": code}
+            "error": {"message": message, "type": type_, "param": param, "code": code}
         },
     )
 
@@ -102,6 +121,14 @@ async def openai_chat_completions(request: Request):
             "Invalid 'messages': empty array or missing.",
             "invalid_request_error",
             "empty_array",
+        )
+    if (index := _first_non_object(messages)) is not None:
+        return _openai_error(
+            400,
+            f"Invalid type for 'messages[{index}]': expected an object.",
+            "invalid_request_error",
+            "invalid_type",
+            f"messages[{index}]",
         )
     if body.get("stream"):
         return _openai_error(
@@ -156,6 +183,13 @@ async def anthropic_messages(request: Request):
     if not isinstance(messages, list) or not messages:
         return _anthropic_error(
             400, "messages: at least one message is required", "invalid_request_error"
+        )
+    if (index := _first_non_object(messages)) is not None:
+        return _anthropic_error(
+            400,
+            f"messages.{index}: Input should be a valid dictionary or object to "
+            "extract fields from",
+            "invalid_request_error",
         )
     if body.get("stream"):
         return _anthropic_error(
