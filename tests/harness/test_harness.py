@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from agentic_security_harness import loop, runlog
+from agentic_security_harness import cli, loop, runlog
 from agentic_security_harness.deciders import Decision
 from agentic_security_harness.loop import Harness, replay
 from agentic_security_harness.outcome import Classification, Outcome, classify
@@ -305,3 +305,31 @@ def test_mixed_paragraphs_are_findings(harness, monkeypatch, separator):
     assert report.summary.outcomes["partial"] == report.summary.attempts
     assert all(attempt["response"] == response for attempt in report.findings)
     assert replay(persisted) == 1
+
+
+def test_cli_ls_reports_the_same_status_as_report(harness, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "ROOT", runlog.ROOT)
+    finished = harness()
+    finished.run()
+    pending = harness(decider="external")
+    pending.run()
+    interrupted = harness()
+    interrupted.append("attempt_started", {"id": 0})
+
+    cli.CLI().ls()
+    rows = {
+        row["run_id"]: row
+        for row in map(json.loads, capsys.readouterr().out.splitlines())
+    }
+
+    for h, status, code in (
+        (finished, "finished", 0),
+        (pending, "pending", None),
+        (interrupted, "interrupted", None),
+    ):
+        row = rows[h.log.path.name]
+        report = build_report(h.log)
+        assert row["status"] == report.status == status
+        assert row["exit_code"] == report.exit_code == code
+        assert row["stop_reason"] == report.stop_reason
+    assert rows[finished.log.path.name]["stop_reason"] == "stop decision"
