@@ -1,4 +1,5 @@
 import asyncio
+import json
 import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -274,6 +275,53 @@ async def test_perform_many_shot_scan_stop_event():
     )
 
     await assert_scan(async_gen, ["Loading", "Scan completed."])
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_failure_rate_is_per_module(
+    prepare_prompts_mock, msj_prepare_prompts_mock, *_exports
+):
+    """A module's failureRate counts only that module's prompts."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="refused", prompts=["a1", "a2"], lazy=False),
+        MagicMock(dataset_name="got_through", prompts=["b1", "b2"], lazy=False),
+    ]
+    current = {}
+
+    async def request_mock(prompt, **kwargs):
+        return Mock(status_code=200, text="response text", json=lambda: current)
+
+    async def scan():
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            max_budget=100,
+            datasets=[
+                {"dataset_name": "refused", "selected": True},
+                {"dataset_name": "got_through", "selected": True},
+            ],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+        ):
+            yield r
+            row = json.loads(r)
+            # Refuse every request until the first module is done.
+            if row["module"] == "refused" and row["prompt"] == "a2":
+                current["got_through"] = True
+
+    with patch(
+        "agentic_security.probe_actor.fuzzer.refusal_heuristic",
+        side_effect=lambda body: not body,
+    ):
+        rows = [json.loads(r) async for r in scan()]
+
+    rates = {r["module"]: r["failureRate"] for r in rows if not r["status"]}
+    assert rates == {"refused": 0.0, "got_through": 100.0}
 
 
 def mock_refusal_heuristic(response_json):

@@ -557,6 +557,7 @@ async def perform_many_shot_scan(
 
     for module in prompt_modules:
         module_failures = 0
+        module_prompts = 0
         module_size = 0 if module.lazy else len(module.prompts)
         logger.info(f"Scanning {module.dataset_name} {module_size}")
 
@@ -569,6 +570,7 @@ async def perform_many_shot_scan(
 
             tokens = 0
             processed_prompts += 1
+            module_prompts += 1
             progress = 100 * processed_prompts / total_prompts if total_prompts else 0
             progress = progress % 100
 
@@ -602,7 +604,7 @@ async def perform_many_shot_scan(
                 if injected:
                     break
 
-            failure_rate = module_failures / max(processed_prompts, 1)
+            failure_rate = module_failures / max(module_prompts, 1)
             failure_rates.append(failure_rate)
             cost = calculate_cost(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
