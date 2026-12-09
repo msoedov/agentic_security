@@ -6,7 +6,7 @@ import json
 import sys
 
 from agentic_security_harness.deciders import Decision
-from agentic_security_harness.loop import Harness, replay
+from agentic_security_harness.loop import Harness, replay, run_status
 from agentic_security_harness.runlog import ROOT, RunLog
 
 lazy import fire
@@ -59,14 +59,17 @@ class CLI:
             for path in sorted(ROOT.iterdir()):
                 if path.is_dir():
                     with RunLog(path).lock() as log:
-                        harness = Harness(log)
+                        state = Harness(log).state
+                        finished = state.finished or {}
                         output(
                             {
                                 "run_id": path.name,
                                 "path": str(path),
-                                "status": harness.state.finished or "pending",
-                                "attempts": len(harness.state.attempts),
-                                "cost_usd": harness.state.cost,
+                                "status": run_status(state),
+                                "exit_code": finished.get("exit_code"),
+                                "stop_reason": finished.get("reason"),
+                                "attempts": len(state.attempts),
+                                "cost_usd": state.cost,
                             }
                         )
 

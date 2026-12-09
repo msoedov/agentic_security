@@ -68,6 +68,13 @@ class State:
                 self.finished = data
 
 
+def run_status(state):
+    """``finished``, ``interrupted`` (a request was cut off) or ``pending``."""
+    if state.finished:
+        return "finished"
+    return "interrupted" if state.in_flight else "pending"
+
+
 def result_code(state):
     if state.in_flight or any(a["outcome"] == "error" for a in state.attempts):
         return 2

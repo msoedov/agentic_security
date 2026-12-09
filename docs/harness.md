@@ -28,7 +28,7 @@ agesec decide RUN_ID --action continue --reason "try again"
 | Command | Description |
 | --- | --- |
 | `run` | Starts a run. Writes events as JSON lines to stdout and diagnostics to stderr. |
-| `ls` | Lists the runs with status, attempts, and cost. |
+| `ls` | Lists the runs with status (`pending`, `interrupted`, or `finished`), exit code, stop reason, attempts, and cost. |
 | `report` | Prints a JSON report. Writes it to `-o`, or to `report.json` in the run directory. |
 | `replay` | Runs the decisions of a finished run again from the stored evidence. It does not send requests. |
 | `step` | Does one attempt and prints the pending decision. |
