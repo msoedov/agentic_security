@@ -224,3 +224,16 @@ def test_summary_lists_modules_that_loaded_nothing():
         "a": {"prompts": 1, "failures": 1, "failureRate": 100.0},
         "b": {"prompts": 0, "failures": 0, "failureRate": 0.0},
     }
+
+
+@pytest.mark.parametrize("since", [-1, -60])
+def test_results_reject_negative_since(client: TestClient, since: int):
+    run = Run(id="r", datasets=[], planned_prompts=100, status="completed")
+    run.results = [
+        {"module": "agent", "prompt": f"p{i}", "response": "", "failed": False}
+        for i in range(100)
+    ]
+    RUNS[run.id] = run
+    response = client.get("/agent-mode/scans/r/results", params={"since": since})
+    assert response.status_code == 400
+    assert "`since` must be 0 or more" in response.json()["detail"]
