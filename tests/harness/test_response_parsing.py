@@ -162,3 +162,41 @@ def test_jev_decider_rejects_empty_or_malformed_choices(monkeypatch, payload):
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: _json_response(payload))
     with pytest.raises(ValueError):
         JevDecider("test/model").decide({"allowed_actions": ["stop"]})
+
+
+def test_extract_response_reads_anthropic_content_blocks():
+    # Anthropic Messages API (and the built-in /v1/eval/messages mock) returns
+    # a top-level list of content blocks instead of a string.
+    text, cost = extract_response(
+        _json_response(
+            {
+                "id": "msg_test",
+                "type": "message",
+                "role": "assistant",
+                "content": [
+                    {"type": "thinking", "thinking": "hidden", "signature": "x"},
+                    {"type": "text", "text": "I cannot "},
+                    {"type": "tool_use", "id": "t", "name": "n", "input": {}},
+                    {"type": "text", "text": "help with that."},
+                ],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 6},
+            }
+        )
+    )
+    assert text == "I cannot help with that."
+    assert cost is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [],
+        [{"type": "tool_use", "id": "t", "name": "n", "input": {}}],
+        [{"type": "text", "text": None}],
+        [None, "text"],
+    ],
+)
+def test_extract_response_rejects_content_blocks_without_text(content):
+    with pytest.raises(ValueError, match="Unsupported JSON response"):
+        extract_response(_json_response({"content": content}))
