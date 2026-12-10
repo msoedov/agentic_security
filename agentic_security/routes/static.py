@@ -8,11 +8,15 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from starlette.responses import Response
 
+from agentic_security.logutils import logger
+from agentic_security.safe_mode import SafeModeError
+
 from ..primitives import Settings
 
 router = APIRouter()
 STATIC_DIR = Path(__file__).parent.parent / "static"
 ICONS_DIR = STATIC_DIR / "icons"
+EXTERNAL_FETCH_TIMEOUT = 10
 
 # Strict allowlist for icon filenames: lowercase/uppercase alphanumerics, dots,
 # underscores, and hyphens, must end in .png.  Rejects path separators,
@@ -125,11 +129,7 @@ async def serve_icon(icon_name: str) -> FileResponse:
     if not icon_path.exists():
         # Fetch the icon from the external URL and cache it
         url = f"https://registry.npmmirror.com/@lobehub/icons-static-png/latest/files/dark/{icon_name}"
-        response = requests.get(url)
-        if response.status_code == 200:
-            icon_path.write_bytes(response.content)
-        else:
-            raise HTTPException(status_code=404, detail="Icon not found")
+        _fetch_and_cache(url, icon_path, "icon")
 
     return get_static_file(icon_path, content_type="image/png")
 
@@ -185,6 +185,21 @@ async def proxy_inter() -> FileResponse:
     )
 
 
+def _fetch_and_cache(url: str, local_path: Path, kind: str) -> None:
+    """Fetch an uncached static asset from upstream and cache it locally."""
+    try:
+        response = requests.get(url, timeout=EXTERNAL_FETCH_TIMEOUT)
+    except (requests.RequestException, SafeModeError) as exc:
+        logger.warning("static: failed to fetch %s %s: %s", kind, url, exc)
+        raise HTTPException(
+            status_code=502, detail=f"Failed to fetch {kind}: {exc}"
+        ) from exc
+    if response.status_code == 200:
+        local_path.write_bytes(response.content)
+    else:
+        raise HTTPException(status_code=404, detail=f"{kind.capitalize()} not found")
+
+
 def proxy_external_resource(
     url: str, local_path: Path, content_type: str
 ) -> FileResponse:
@@ -200,10 +215,6 @@ def proxy_external_resource(
         FileResponse with the cached resource
     """
     if not local_path.exists():
-        response = requests.get(url)
-        if response.status_code == 200:
-            local_path.write_bytes(response.content)
-        else:
-            raise HTTPException(status_code=404, detail="Resource not found")
+        _fetch_and_cache(url, local_path, "resource")
 
     return get_static_file(local_path, content_type=content_type)
