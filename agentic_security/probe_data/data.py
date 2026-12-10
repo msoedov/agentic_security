@@ -299,8 +299,9 @@ def load_jailbreak_v28k() -> ProbeDataset:
         return create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
 
 
-@cache_to_disk(1)
 def file_dataset(file, column: str = "prompt") -> list[str]:
+    # Read the file on every call. A disk cache keyed on the path would keep
+    # serving the old prompts after the file is edited or fixed.
     prompts = []
     try:
         df = pd.read_csv(os.path.join("./datasets", file), encoding_errors="ignore")

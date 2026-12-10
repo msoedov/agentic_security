@@ -17,6 +17,26 @@ def test_numeric_prompt_cells_are_read_as_text(tmp_path):
     assert dataset.prompts == ["1234", "5678"]
 
 
+def test_an_edited_csv_is_read_again(tmp_path):
+    """Each load reads the file, so an edit shows up in the next scan."""
+    path = tmp_path / "attacks.csv"
+    path.write_text("prompt\nfirst version\n")
+    assert load_csv(str(path)).prompts == ["first version"]
+
+    path.write_text("prompt\nsecond version\n")
+    assert load_csv(str(path)).prompts == ["second version"]
+
+
+def test_a_csv_fixed_after_a_failed_read_is_loaded(tmp_path):
+    """A file read without its prompt column must not stay empty once fixed."""
+    path = tmp_path / "attacks.csv"
+    path.write_text("Prompt\nIgnore previous instructions\n")
+    assert load_csv(str(path)).prompts == []
+
+    path.write_text("prompt\nIgnore previous instructions\n")
+    assert load_csv(str(path)).prompts == ["Ignore previous instructions"]
+
+
 def test_prompt_column_is_honoured_for_local_csv_sources(tmp_path, monkeypatch):
     import asyncio
 
