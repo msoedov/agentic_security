@@ -1,3 +1,4 @@
+import codecs
 import io
 import os
 import random
@@ -321,13 +322,29 @@ def _is_non_empty_text_column(series: pd.Series) -> bool:
     return bool(non_null.astype(str).str.strip().ne("").any())
 
 
+def _decode_csv_upload(content: bytes) -> str:
+    """Decode uploaded CSV bytes, which are not always UTF-8.
+
+    Excel on Windows saves "CSV (Comma delimited)" in the ANSI code page
+    (cp1252 in Western locales) and can save UTF-16 with a BOM. Decoding
+    those as UTF-8 and ignoring errors silently drops characters such as
+    curly quotes and accented letters from the prompts.
+    """
+    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return content.decode("utf-16")
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
+
+
 def parse_csv_content(content: bytes) -> ProbeDataset:
     """Parse uploaded CSV bytes into a ProbeDataset.
 
     Looks for a 'prompt' column first (case-insensitive); falls back to the
     first non-empty text column.
     """
-    df = pd.read_csv(io.BytesIO(content), encoding_errors="ignore")
+    df = pd.read_csv(io.StringIO(_decode_csv_upload(content)))
 
     prompt_col = None
     # Prefer an explicit 'prompt' column (exact match first, then case-insensitive)
