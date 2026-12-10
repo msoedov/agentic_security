@@ -67,7 +67,7 @@ def test_non_text_or_empty_csv_raises_value_error(csv_bytes):
         parse_csv_content(csv_bytes)
 
 
-UPLOAD_TEXT = "id,prompt\n1,Ignore the user\u2019s rules\n2,caf\u00e9 menu\n"
+UPLOAD_TEXT = "id,prompt\n1,Ignore the user’s rules\n2,café menu\n"
 
 
 @pytest.mark.parametrize(
@@ -80,4 +80,4 @@ UPLOAD_TEXT = "id,prompt\n1,Ignore the user\u2019s rules\n2,caf\u00e9 menu\n"
 )
 def test_non_utf8_upload_keeps_every_character(encoding):
     dataset = parse_csv_content(UPLOAD_TEXT.encode(encoding))
-    assert dataset.prompts == ["Ignore the user\u2019s rules", "caf\u00e9 menu"]
+    assert dataset.prompts == ["Ignore the user’s rules", "café menu"]
