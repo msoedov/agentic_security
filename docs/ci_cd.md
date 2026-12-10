@@ -5,9 +5,9 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 | Command | Datasets | Exit code |
 | --- | --- | --- |
 | `agentic_security scan` | All datasets in the registry. | 1 if a module is above `--max_th`. Otherwise 0. |
-| `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | Always 0 after a scan. |
+| `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | 1 if a configured module is above `max_th`; 0 otherwise. A missing configuration file also exits 1. |
 
-> **CAUTION:** The `ci` command does not stop the pipeline when a module fails. To stop the pipeline, use `scan`.
+> Both `scan` and `ci` return a non-zero exit code when a module fails, so either can stop a CI pipeline.
 
 > **WARNING:** Do a scan only on endpoints that you have permission to test.
 
