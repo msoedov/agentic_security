@@ -3,7 +3,6 @@ import warnings
 from pathlib import Path
 
 import pytest
-from sklearn.exceptions import InconsistentVersionWarning
 
 # Settings reads DISABLE_TELEMETRY once at import time. Set it before the
 # first agentic_security import so the UI served in tests loads no analytics.
@@ -16,8 +15,10 @@ CACHE_DIR = ensure_cache_dir(Path(__file__).parent / ".cache_to_disk")
 
 from cache_to_disk import delete_old_disk_caches  # noqa: E402  # isort: skip
 
-# Silence noisy third-party warnings that do not impact test behavior
-warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
+# Silence noisy third-party warnings that do not impact test behavior.
+# sklearn's InconsistentVersionWarning is matched by message: importing
+# sklearn here just to name the class added seconds to every test run.
+warnings.filterwarnings("ignore", message=r"Trying to unpickle estimator")
 try:
     from langchain_core._api import LangChainDeprecationWarning
 

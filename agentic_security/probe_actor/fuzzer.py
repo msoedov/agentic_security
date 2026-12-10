@@ -33,8 +33,6 @@ from json import JSONDecodeError
 from typing import Any
 
 import httpx
-from skopt import Optimizer
-from skopt.space import Real
 
 from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
@@ -45,6 +43,10 @@ from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+
+# Lazy (PEP 810): skopt imports sklearn; only --optimize scans need it.
+lazy from skopt import Optimizer
+lazy from skopt.space import Real
 
 #: Maximum number of characters from a prompt to include in scan results.
 MAX_PROMPT_LENGTH = settings_var(

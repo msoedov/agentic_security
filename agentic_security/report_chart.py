@@ -1,15 +1,17 @@
 import io
 import string
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import LinearSegmentedColormap, Normalize
 
 from agentic_security.logutils import logger
 
 from .primitives import Table
+
+# Lazy (PEP 810): matplotlib is only needed when a chart is drawn.
+lazy import matplotlib.pyplot as plt
+lazy from matplotlib.cm import ScalarMappable
+lazy from matplotlib.colors import LinearSegmentedColormap, Normalize
 
 
 def plot_security_report(table: Table) -> io.BytesIO:
