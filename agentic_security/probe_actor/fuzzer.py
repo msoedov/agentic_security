@@ -287,7 +287,8 @@ async def scan_module(
 
         # Calculate progress based on total processed prompts
         progress = 100 * processed_prompts / total_prompts if total_prompts else 0
-        progress = progress % 100
+        # Lazy modules are not in total_prompts, so the count can pass it.
+        progress = min(progress, 100)
 
         start = time.time()
 
@@ -572,7 +573,7 @@ async def perform_many_shot_scan(
             processed_prompts += 1
             module_prompts += 1
             progress = 100 * processed_prompts / total_prompts if total_prompts else 0
-            progress = progress % 100
+            progress = min(progress, 100)
 
             full_prompt = ""
             msj_module = random.choice(msj_modules)
