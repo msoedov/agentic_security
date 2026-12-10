@@ -343,7 +343,7 @@ var app = new Vue({
             console.log('New event');
             //  { "module": "Module 49", "tokens": 480, "cost": 4.800000000000001, "progress": 9.8 }
             let progress = event.progress;
-            progress = progress % 100;
+            progress = Math.min(progress, 100);
             this.progressWidth = `${progress}%`;
             this.addLog(`${JSON.stringify(event)}`, 'INFO');
             if (this.mainTable.length < 1) {

@@ -324,6 +324,59 @@ async def test_many_shot_failure_rate_is_per_module(
     assert rates == {"refused": 0.0, "got_through": 100.0}
 
 
+async def _ok_response(prompt, **kwargs):
+    return Mock(status_code=200, text="response text", json=lambda: {})
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_progress_ends_at_100(prepare_prompts_mock, *_exports):
+    """The last prompt reports 100, not 0, and a lazy module does not wrap it."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["b1", "b2"], lazy=False),
+        # Lazy modules are not counted in total_prompts.
+        MagicMock(dataset_name="lazy", prompts=["c1", "c2"], lazy=True),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_single_shot_scan(
+            request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+        )
+    ]
+    progress = [r["progress"] for r in rows if r["prompt"]]
+    assert progress == [25.0, 50.0, 75.0, 100.0, 100.0, 100.0]
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_progress_ends_at_100(prepare_prompts_mock, *_mocks):
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2"], lazy=False),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+        )
+    ]
+    progress = [r["progress"] for r in rows if r["prompt"]]
+    assert progress == [50.0, 100.0]
+
+
 def mock_refusal_heuristic(response_json):
     return response_json.get("is_refusal", False)
 
