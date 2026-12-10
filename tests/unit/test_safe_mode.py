@@ -16,8 +16,13 @@ from agentic_security.safe_mode import KEEP_ENV, is_local
         ("::1", True),
         ("::ffff:127.0.0.1", True),
         ("localhost", True),
+        ("LOCALHOST", True),
+        ("localhost.", True),
+        ("LOCALHOST.", True),
         (b"localhost", True),
         (None, True),
+        (".", False),
+        (b"\xff", False),
         ("10.0.0.1", False),
         ("8.8.8.8", False),
         ("::ffff:8.8.8.8", False),
@@ -85,3 +90,65 @@ def test_enable_blocks_remote_network_and_env():
         "udp_sendto": "blocked",
         "child_has_secret": False,
     }
+
+
+CHILD_EXTRA_SOCKETS = """
+import json, socket
+from agentic_security import safe_mode
+
+safe_mode.enable()
+out = {}
+
+def attempt(name, fn):
+    try:
+        fn()
+        out[name] = "ok"
+    except safe_mode.SafeModeError:
+        out[name] = "blocked"
+    except OSError:
+        out[name] = "ok"
+
+attempt("gethostbyname_remote", lambda: socket.gethostbyname("example.com"))
+attempt("gethostbyname_ex_remote", lambda: socket.gethostbyname_ex("example.com"))
+attempt("gethostbyaddr_remote", lambda: socket.gethostbyaddr("8.8.8.8"))
+attempt("getnameinfo_remote", lambda: socket.getnameinfo(("8.8.8.8", 80), 0))
+attempt("gethostbyname_local", lambda: socket.gethostbyname("localhost"))
+attempt("getaddrinfo_localhost_dot", lambda: socket.getaddrinfo("localhost.", 80))
+attempt("getnameinfo_local", lambda: socket.getnameinfo(("127.0.0.1", 80), 0))
+
+if hasattr(socket.socket, "sendmsg"):
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        attempt("sendmsg_remote", lambda: udp.sendmsg([b"x"], [], 0, ("8.8.8.8", 53)))
+        attempt("sendmsg_local", lambda: udp.sendmsg([b"x"], [], 0, ("127.0.0.1", 9)))
+    finally:
+        udp.close()
+
+print(json.dumps(out))
+"""
+
+
+def test_enable_blocks_legacy_dns_and_sendmsg():
+    proc = subprocess.run(
+        [sys.executable, "-c", CHILD_EXTRA_SOCKETS],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    expected = {
+        "gethostbyname_remote": "blocked",
+        "gethostbyname_ex_remote": "blocked",
+        "gethostbyaddr_remote": "blocked",
+        "getnameinfo_remote": "blocked",
+        "gethostbyname_local": "ok",
+        "getaddrinfo_localhost_dot": "ok",
+        "getnameinfo_local": "ok",
+    }
+    if "sendmsg_remote" in out:
+        expected["sendmsg_remote"] = "blocked"
+        expected["sendmsg_local"] = "ok"
+
+    assert out == expected

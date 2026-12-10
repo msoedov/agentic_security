@@ -23,10 +23,21 @@ class SafeModeError(PermissionError):
     pass
 
 
+def _decode_host(host: str | bytes | None) -> str | None:
+    if isinstance(host, bytes):
+        return host.decode(errors="replace")
+    return host
+
+
 def is_local(host: str | bytes | None) -> bool:
     if isinstance(host, bytes):
-        host = host.decode()
-    if host in (None, "", "localhost"):
+        try:
+            host = host.decode()
+        except UnicodeDecodeError:
+            return False
+    if host in (None, ""):
+        return True
+    if host.removesuffix(".").lower() == "localhost":
         return True
     try:
         ip = ipaddress.ip_address(str(host).split("%")[0])
@@ -38,13 +49,21 @@ def is_local(host: str | bytes | None) -> bool:
 
 
 def _audit(event: str, args: tuple):
-    if event == "socket.getaddrinfo" and not is_local(args[0]):
-        host = args[0].decode() if isinstance(args[0], bytes) else args[0]
-        raise SafeModeError(f"safe mode: lookup of {host} is blocked")
-    if event in ("socket.connect", "socket.sendto"):
+    if event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
+        if not is_local(args[0]):
+            raise SafeModeError(
+                f"safe mode: lookup of {_decode_host(args[0])} is blocked"
+            )
+    elif event == "socket.getnameinfo":
+        host = args[0][0] if args[0] else None
+        if not is_local(host):
+            raise SafeModeError(f"safe mode: lookup of {_decode_host(host)} is blocked")
+    elif event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
         sock, address = args[0], args[1]
-        if sock.family in (socket.AF_INET, socket.AF_INET6) and not is_local(
-            address[0]
+        if (
+            address is not None
+            and sock.family in (socket.AF_INET, socket.AF_INET6)
+            and not is_local(address[0])
         ):
             raise SafeModeError(f"safe mode: connection to {address[0]} is blocked")
 
