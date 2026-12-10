@@ -275,6 +275,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.atlara.ai/v1/chat/completions
+Authorization: Bearer $ATLARA_API_KEY
+Content-Type: application/json
+
+{
+"model": "DeepSeek-V4.1-Flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -500,6 +511,7 @@ LLM_CONFIGS = [
     {"name": "Morse", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "UncensoredLabs", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "onomeo", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Atlara", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
