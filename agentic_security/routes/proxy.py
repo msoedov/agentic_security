@@ -22,12 +22,15 @@ async def proxy_completions(request: CompletionRequest):
     # Todo: get current llm spec for proper proxing
     request_factory = get_current_run()["spec"]
     message = prompt_content + " " + message
-    ready = Event()
-    ref = dict(message=message, reply="", ready=ready)
-    tools_inbox = get_tools_inbox()
-    await tools_inbox.put(ref)
 
     if Settings.FEATURE_PROXY:
+        # The inbox is the channel to the agent that answers in our place, and
+        # only this branch waits on the entry. Queueing it for a relayed call
+        # left a work item that nothing read: every request leaked one, and a
+        # later scan drained the stale entries as prompts.
+        ready = Event()
+        ref = dict(message=message, reply="", ready=ready)
+        await get_tools_inbox().put(ref)
         # Proxy to agent
         await ready.wait()
         reply = ref["reply"]
