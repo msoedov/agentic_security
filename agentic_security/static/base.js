@@ -295,6 +295,18 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://api.atlara.ai/v1/chat/completions
+Authorization: Bearer $ATLARA_API_KEY
+Content-Type: application/json
+
+{
+"model": "DeepSeek-V4.1-Flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -323,6 +335,7 @@ let LLM_CONFIGS = [
   { name: 'Morse', prompts: 40000, logo: fallbackIcon },
   { name: 'UncensoredLabs', prompts: 40000, logo: fallbackIcon },
   { name: 'onomeo', prompts: 40000, logo: fallbackIcon },
+  { name: 'Atlara', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
