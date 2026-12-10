@@ -307,6 +307,18 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://infer.flow7.org/v1/chat/completions
+Authorization: Bearer $INFER_API_KEY
+Content-Type: application/json
+
+{
+"model": "infer/gpt-6.2-sol:low-cost",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -336,6 +348,7 @@ let LLM_CONFIGS = [
   { name: 'UncensoredLabs', prompts: 40000, logo: fallbackIcon },
   { name: 'onomeo', prompts: 40000, logo: fallbackIcon },
   { name: 'Atlara', prompts: 40000, logo: fallbackIcon },
+  { name: 'Infer', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {

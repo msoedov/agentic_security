@@ -286,6 +286,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://infer.flow7.org/v1/chat/completions
+Authorization: Bearer $INFER_API_KEY
+Content-Type: application/json
+
+{
+"model": "infer/gpt-6.2-sol:low-cost",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -512,6 +523,7 @@ LLM_CONFIGS = [
     {"name": "UncensoredLabs", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "onomeo", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Atlara", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Infer", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
