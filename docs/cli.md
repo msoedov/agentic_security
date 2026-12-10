@@ -26,7 +26,6 @@ agentic_security server --host=127.0.0.1 --port=8718
 | `--host` | `127.0.0.1` | The address that the server listens on. |
 | `--port` | `8718` | The port that the server listens on. |
 | `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. |
-
 | `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
 
 ```bash
@@ -83,9 +82,7 @@ Does a scan with the settings in `agentic_security.toml` from the current direct
 agentic_security ci
 ```
 
-If the file is not there, the command stops with exit code 1. The command scans all modules in the `[modules]` section. It shows a table of results at the end.
-
-> **CAUTION:** The `ci` command always exits with code 0 after a scan. This is also true when a module is above the threshold. To stop a pipeline when a module fails, use `scan`.
+If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
 
 ## scan
 
