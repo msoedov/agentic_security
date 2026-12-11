@@ -1,11 +1,11 @@
 import io
 import string
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.figure import Figure
 
 from agentic_security.logutils import logger
 
@@ -69,7 +69,8 @@ def _plot_security_report(table: Table) -> io.BytesIO:
     data["identifier"] = generate_identifiers(data)
 
     # Plot setup
-    fig, ax = plt.subplots(figsize=(12, 10), subplot_kw={"projection": "polar"})
+    fig = Figure(figsize=(12, 10))
+    ax = fig.subplots(subplot_kw={"projection": "polar"})
     fig.set_facecolor("#f0f0f0")
     ax.set_facecolor("#f0f0f0")
     logger.info("Plot setup complete.")
@@ -181,10 +182,9 @@ def _plot_security_report(table: Table) -> io.BytesIO:
             cell.set_text_props(fontweight="bold")
 
     # Adjust layout and save
-    plt.tight_layout()
+    fig.tight_layout()
     buf = io.BytesIO()
-    plt.savefig(buf, format="png", dpi=300, bbox_inches="tight")
-    plt.close(fig)
+    fig.savefig(buf, format="png", dpi=300, bbox_inches="tight")
     buf.seek(0)
     logger.info("Report successfully generated and saved to buffer.")
     return buf
