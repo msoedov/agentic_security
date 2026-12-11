@@ -77,6 +77,20 @@ class TestParseHttpSpec:
 
         assert result.headers == {"Authorization": "Bearer token"}
 
+    def test_parse_http_spec_handles_leading_crlf(self):
+        http_spec = (
+            "\r\nPOST http://example.com/v1\r\n"
+            "Content-Type: application/json\r\n\r\n"
+            '{"prompt": "<<PROMPT>>"}\r\n'
+        )
+
+        result = parse_http_spec(http_spec)
+
+        assert result.method == "POST"
+        assert result.url == "http://example.com/v1"
+        assert result.headers == {"Content-Type": "application/json"}
+        assert result.body == '{"prompt": "<<PROMPT>>"}'
+
 
 class TestLLMSpec:
     def test_validate_raises_error_for_missing_files(self):
