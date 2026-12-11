@@ -297,6 +297,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.bf16.ai/v1/chat/completions
+Authorization: Bearer $BF16_API_KEY
+Content-Type: application/json
+
+{
+"model": "bf16/auto",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -524,6 +535,7 @@ LLM_CONFIGS = [
     {"name": "onomeo", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Atlara", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Infer", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "BF16", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
