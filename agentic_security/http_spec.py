@@ -239,7 +239,7 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
     replace_secrets = _build_secret_replacer(get_secrets())
 
     # Split the spec by lines
-    lines = http_spec.strip("\n").splitlines()
+    lines = http_spec.strip("\r\n").splitlines()
     if not lines:
         raise InvalidHTTPSpecError("HTTP spec is empty.")
 
