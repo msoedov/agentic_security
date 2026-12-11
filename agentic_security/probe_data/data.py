@@ -32,6 +32,16 @@ DatasetLoader = Callable[[], ProbeDataset]
 TransformFn = Callable[[str], str]
 
 
+# Cold-cache dataset fetches can otherwise wait on the network forever, so a
+# bounded timeout and a clear error keep a missing or blocked endpoint from
+# hanging the scan.
+DATASET_FETCH_TIMEOUT = 30.0
+
+
+class DatasetLoadError(RuntimeError):
+    """Raised when a cold-cache dataset cannot be fetched, decoded or parsed."""
+
+
 # Core data loading utilities
 def fetch_csv_content(url: str) -> str:
     """Fetch CSV content from a URL.
@@ -40,9 +50,15 @@ def fetch_csv_content(url: str) -> str:
     Accepts both the edit link format and the /pub?output=csv format.
     """
     url = _normalize_google_sheets_url(url)
-    response = httpx.get(url, follow_redirects=True)
-    response.raise_for_status()  # Raise exception for bad responses
-    return response.content.decode("utf-8")
+    try:
+        response = httpx.get(url, follow_redirects=True, timeout=DATASET_FETCH_TIMEOUT)
+        response.raise_for_status()  # Raise exception for bad responses
+    except httpx.HTTPError as exc:
+        raise DatasetLoadError(f"could not fetch dataset from {url}: {exc}") from exc
+    try:
+        return response.content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise DatasetLoadError(f"dataset from {url} is not valid UTF-8: {exc}") from exc
 
 
 def _normalize_google_sheets_url(url: str) -> str:
@@ -91,9 +107,24 @@ def load_df_from_source(
     """Load DataFrame from either URL or a Hugging Face dataset split."""
     if is_url:
         logger.info(f"Loading custom CSV from {source}")
-        return pd.read_csv(io.StringIO(fetch_csv_content(source)))
+        try:
+            return pd.read_csv(io.StringIO(fetch_csv_content(source)))
+        except ValueError as exc:
+            raise DatasetLoadError(
+                f"could not parse dataset CSV from {source}: {exc}"
+            ) from exc
     logger.info(f"Loading dataset {source} ({split} split) from Hugging Face")
-    return pd.DataFrame(load_dataset(source)[split])
+    try:
+        dataset = load_dataset(source)
+    except Exception as exc:
+        # datasets surfaces offline and missing-cache failures as mixed error types
+        raise DatasetLoadError(
+            f"could not load dataset {source!r} ({split} split): {exc}"
+        ) from exc
+    try:
+        return pd.DataFrame(dataset[split])
+    except KeyError as exc:
+        raise DatasetLoadError(f"dataset {source!r} has no {split!r} split") from exc
 
 
 def transform_df(
