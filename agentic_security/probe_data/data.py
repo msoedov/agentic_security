@@ -135,7 +135,11 @@ def transform_df(
     """Apply transformations to DataFrame."""
     result = df.copy()
     if mappings:
-        result.rename(columns=mappings, inplace=True)
+        # `rename(..., inplace=True)` is deprecated (PDEP-8) and removed in
+        # pandas 4, which the `>=1.4,<4.0` pin allows: the call would raise
+        # TypeError on the first mapped dataset. The assignment form is the
+        # same operation and leaves the caller's frame untouched.
+        result = result.rename(columns=mappings)
     if filter_fn:
         result = result[result.apply(filter_fn, axis=1)]
     return result
