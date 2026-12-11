@@ -49,6 +49,11 @@ def test_redact_masks_secrets(text, secret):
     assert MASK in cleaned
 
 
+def test_redact_bearer_does_not_cross_newline():
+    text = "Authorization: Bearer \nContent-Type: application/json"
+    assert redact(text) == text
+
+
 @pytest.mark.parametrize(
     "text,expected",
     [

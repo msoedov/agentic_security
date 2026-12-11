@@ -27,7 +27,7 @@ _SECRET_PATTERNS = (
     re.compile(
         r"\b([a-zA-Z][a-zA-Z0-9+.-]{0,15}://)[^\s/?#\"'<>,]+(?=@[^\s/?#\"'<>,@])"
     ),
-    re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
+    re.compile(r"(\bBearer[ \t]+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
     re.compile(
         r"(\b(?:x-api-key|api-key|authorization)[\"']?\s*[:=]\s*[\"']?"
         r"(?!Bearer\b)(?:(?:Basic|Token|ApiKey|Api-Key)[ \t]+)?)"
