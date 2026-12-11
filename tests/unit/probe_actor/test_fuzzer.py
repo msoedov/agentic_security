@@ -161,6 +161,42 @@ async def test_scan_router_many_shot(prepare_prompts_mock, msj_prepare_prompts_m
 
 
 @pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts", return_value=[])
+async def test_scan_router_many_shot_scans_inline_datasets(
+    prepare_prompts_mock, msj_prepare_prompts_mock, *_exports
+):
+    """Uploaded CSV / agent-mode prompts are scanned in multi-step mode too."""
+
+    async def request_mock(prompt, **kwargs):
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    scan_params = Scan(
+        maxBudget=100,
+        llmSpec="test",
+        enableMultiStepAttack=True,
+        inline_datasets=[{"name": "Uploaded CSV", "prompts": ["csv prompt"]}],
+    )
+
+    results = await assert_scan(
+        scan_router(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            scan_parameters=scan_params,
+        ),
+        ["Scan completed."],
+    )
+
+    csv_rows = [r for r in results if '"module":"Uploaded CSV"' in r]
+    assert len(csv_rows) == 1
+    assert '"prompt":"csv prompt"' in csv_rows[0]
+
+
+@pytest.mark.asyncio
 async def test_perform_single_shot_scan_stop_event():
     stop_event = asyncio.Event()
     stop_event.set()  # Pre-set to simulate user stopping the scan
