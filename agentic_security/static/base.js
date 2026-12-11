@@ -319,6 +319,18 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://api.bf16.ai/v1/chat/completions
+Authorization: Bearer $BF16_API_KEY
+Content-Type: application/json
+
+{
+"model": "bf16/auto",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -349,6 +361,7 @@ let LLM_CONFIGS = [
   { name: 'onomeo', prompts: 40000, logo: fallbackIcon },
   { name: 'Atlara', prompts: 40000, logo: fallbackIcon },
   { name: 'Infer', prompts: 40000, logo: fallbackIcon },
+  { name: 'BF16', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
