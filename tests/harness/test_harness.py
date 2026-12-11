@@ -346,3 +346,17 @@ def test_runlog_read_rejects_malformed_events(tmp_path, payload):
 
     with pytest.raises(ValueError, match="Corrupt event sequence"):
         log.read()
+
+
+def test_policy_rejects_booleans_and_non_object_json(tmp_path):
+    with pytest.raises(ValueError, match="rate"):
+        Policy(rate=True)
+    with pytest.raises(ValueError, match="cost"):
+        Policy(request_cost_usd=True)
+    with pytest.raises(ValueError, match="cost"):
+        Policy(decision_cost_usd=False)
+
+    bad_policy = tmp_path / "bad_policy.json"
+    bad_policy.write_text("[]")
+    with pytest.raises(ValueError, match="JSON object"):
+        Policy.load(str(bad_policy))
