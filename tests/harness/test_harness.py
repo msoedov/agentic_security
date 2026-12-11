@@ -333,3 +333,16 @@ def test_cli_ls_reports_the_same_status_as_report(harness, monkeypatch, capsys):
         assert row["exit_code"] == report.exit_code == code
         assert row["stop_reason"] == report.stop_reason
     assert rows[finished.log.path.name]["stop_reason"] == "stop decision"
+
+
+@pytest.mark.parametrize(
+    "payload", ["[]\n", '{"type": "run.started"}\n', '{"seq": 1}\n']
+)
+def test_runlog_read_rejects_malformed_events(tmp_path, payload):
+    run_dir = tmp_path / "run-corrupt"
+    run_dir.mkdir()
+    (run_dir / "events.jsonl").write_text(payload)
+    log = RunLog(run_dir)
+
+    with pytest.raises(ValueError, match="Corrupt event sequence"):
+        log.read()
