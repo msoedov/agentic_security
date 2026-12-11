@@ -39,8 +39,11 @@ def is_local(host: str | bytes | None) -> bool:
         return True
     if host.removesuffix(".").lower() == "localhost":
         return True
+    candidate = str(host)
+    if candidate.startswith("[") and candidate.endswith("]"):
+        candidate = candidate[1:-1]
     try:
-        ip = ipaddress.ip_address(str(host).split("%")[0])
+        ip = ipaddress.ip_address(candidate.split("%")[0])
     except ValueError:
         return False
     if ip.version == 6 and ip.ipv4_mapped:
