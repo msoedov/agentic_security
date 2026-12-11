@@ -54,7 +54,7 @@ class RunLog:
             return []
         events = [json.loads(line) for line in path.read_text().splitlines()]
         for i, event in enumerate(events):
-            if event["seq"] != i:
+            if not isinstance(event, dict) or event.get("seq") != i:
                 raise ValueError("Corrupt event sequence")
         return events
 
