@@ -9,6 +9,7 @@ that ``yield`` inbox messages as prompts.
 
 import asyncio
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -38,4 +39,23 @@ def test_a_relayed_call_leaves_the_agent_inbox_empty(inbox):
 
     assert response.status_code == 200
     assert response.json()["choices"][0]["message"]["content"].startswith("hello")
+    assert inbox.qsize() == 0
+
+
+class FakeSpec:
+    async def fn(self, prompt):
+        return httpx.Response(
+            418, json={"echo": prompt}, headers={"content-type": "application/json"}
+        )
+
+
+def test_a_call_during_a_scan_relays_the_target_reply(inbox, monkeypatch):
+    monkeypatch.setattr(proxy, "get_current_run", lambda: {"spec": FakeSpec(), "id": 1})
+    app = FastAPI()
+    app.include_router(proxy.router)
+    client = TestClient(app)
+
+    response = client.post("/proxy/chat/completions", json=BODY)
+
+    assert (response.status_code, response.json()) == (418, {"echo": "hello"})
     assert inbox.qsize() == 0

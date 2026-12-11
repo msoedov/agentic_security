@@ -6037,4 +6037,4 @@ harness = []
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.15,<4.0"
-content-hash = "f45b9bc6483e4cd5a4843385ba37e7c9498e5d0ab16ddbb066878dbb0822189d"
+content-hash = "92112b2563fa7d0b6372bb60e44f7a8424527e99c1e155c4cbf171032ff83091"

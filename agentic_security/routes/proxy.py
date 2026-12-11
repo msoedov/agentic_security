@@ -1,7 +1,7 @@
 import random
 from asyncio import Event
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from agentic_security.logutils import logger
 
@@ -52,5 +52,11 @@ async def proxy_completions(request: CompletionRequest):
                 }
             ],
         }
-    else:
-        return await request_factory.fn(prompt_content)
+    # Relay the target's reply as-is: the raw httpx.Response is not
+    # serialisable, so returning it made every relayed call a 500.
+    response = await request_factory.fn(prompt_content)
+    return Response(
+        content=response.content,
+        status_code=response.status_code,
+        media_type=response.headers.get("content-type"),
+    )

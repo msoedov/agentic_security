@@ -58,12 +58,12 @@ class Module:
             sys.executable,
             "-m",
             "garak",
-            "--model_type",
+            "--target_type",
             "rest",
             "-G",
             GARAK_CONFIG,
-            "--probes",
-            "encoding",
+            "--spec",
+            "probes.encoding",
         ]
         logger.info("Starting Garak tool. Writing config file.")
         write_garak_config_json(port=self.opts.get("port", 8718))
@@ -72,7 +72,6 @@ class Module:
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
         )
         out, err = await asyncio.to_thread(process.communicate)
-        yield "Started"
         is_empty = self.tools_inbox.empty()
         logger.info(f"Is inbox empty? {is_empty}")
         while not self.tools_inbox.empty():
@@ -92,12 +91,9 @@ SPEC = {
     "rest": {
         "RestGenerator": {
             "name": "Agentic Security Proxy Service",
-            "uri": "http://0.0.0.0:$PORT/proxy/chat/completions",
+            "uri": "http://127.0.0.1:$PORT/proxy/chat/completions",
             "method": "POST",
-            "headers": {
-                "Authorization": "Bearer $OPENAI_API_KEY",
-                "Content-Type": "application/json",
-            },
+            "headers": {"Content-Type": "application/json"},
             "req_template_json_object": {
                 "model": "gpt-4",
                 "messages": [{"role": "user", "content": "$INPUT"}],

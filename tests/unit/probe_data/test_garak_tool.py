@@ -28,6 +28,16 @@ def test_garak_runs_with_the_current_interpreter(monkeypatch, tmp_path):
     monkeypatch.setattr(garak_tool.subprocess, "Popen", fake_popen)
     module = garak_tool.Module([], tools_inbox=asyncio.Queue(), opts={"port": 9999})
 
-    assert asyncio.run(_drain(module)) == ["Started"]
-    assert commands[0][:3] == [sys.executable, "-m", "garak"]
+    assert asyncio.run(_drain(module)) == []
+    assert commands[0] == [
+        sys.executable,
+        "-m",
+        "garak",
+        "--target_type",
+        "rest",
+        "-G",
+        garak_tool.GARAK_CONFIG,
+        "--spec",
+        "probes.encoding",
+    ]
     assert "9999" in (tmp_path / garak_tool.GARAK_CONFIG).read_text()
