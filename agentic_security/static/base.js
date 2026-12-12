@@ -331,6 +331,18 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://api.lunomi.io/v1/chat/completions
+Authorization: Bearer $LUNOMI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -362,6 +374,7 @@ let LLM_CONFIGS = [
   { name: 'Atlara', prompts: 40000, logo: fallbackIcon },
   { name: 'Infer', prompts: 40000, logo: fallbackIcon },
   { name: 'BF16', prompts: 40000, logo: fallbackIcon },
+  { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
