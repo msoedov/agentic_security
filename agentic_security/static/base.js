@@ -331,6 +331,18 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://api.airub.ru/v1/chat/completions
+Authorization: Bearer $AIRUB_API_KEY
+Content-Type: application/json
+
+{
+"model": "claude-sonnet-5-5",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -362,6 +374,7 @@ let LLM_CONFIGS = [
   { name: 'Atlara', prompts: 40000, logo: fallbackIcon },
   { name: 'Infer', prompts: 40000, logo: fallbackIcon },
   { name: 'BF16', prompts: 40000, logo: fallbackIcon },
+  { name: 'airub', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
