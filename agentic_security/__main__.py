@@ -44,10 +44,16 @@ class CLI:
 
     s = server
 
-    def ci(self):
+    def ci(self, safe: bool = False):
         """
         Run Agentic Security in CI mode.
+
+        Args:
+            safe (bool): Block outgoing connections to non-loopback hosts and
+                env vars other than a few system ones.
         """
+        if safe:
+            safe_mode.enable()
         sys.path.append(os.path.dirname("."))
         raise SystemExit(SecurityScanner().entrypoint())
 
@@ -74,6 +80,7 @@ class CLI:
         max_th: float = 0.3,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
+        safe: bool = False,
     ):
         """
         Run a stateless security scan from an HTTP LLM spec.
@@ -82,7 +89,11 @@ class CLI:
             spec: File path, inline HTTP spec text, or '-' to read from stdin.
             max_budget: Maximum probe budget for the scan.
             max_th: Failure-rate threshold (0-1); modules above it fail the run.
+            safe (bool): Block outgoing connections to non-loopback hosts and
+                env vars other than a few system ones.
         """
+        if safe:
+            safe_mode.enable()
         if spec == "-":
             llm_spec = sys.stdin.read()
         elif os.path.isfile(spec):
