@@ -35,6 +35,7 @@ var app = new Vue({
         maxDisplayedLogs: 50, // Maximum number of logs to display
         configs: LLM_CONFIGS,
         dataConfig: [],
+        safeMode: false,
     },
     created() {
         // Check if consent is already given in local storage
@@ -48,7 +49,12 @@ var app = new Vue({
         this.adjustHeight({ target: document.getElementById('llm-spec') });
         // this.startScan();
         this.loadConfigs();
-
+        fetch(`${SELF_URL}/health`)
+            .then((response) => response.json())
+            .then((data) => {
+                this.safeMode = !!(data && data.safe_mode);
+            })
+            .catch(() => {});
     },
     computed: {
         selectedDS: function () {

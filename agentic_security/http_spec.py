@@ -225,6 +225,14 @@ def _build_secret_replacer(
     return replace
 
 
+_SECRET_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _unresolved_placeholders(spec: str, secrets: dict[str, str]) -> set[str]:
+    """Return the ``$VAR`` names in a spec that would resolve to an empty value."""
+    return {name for name in _SECRET_PLACEHOLDER.findall(spec) if not secrets.get(name)}
+
+
 def parse_http_spec(http_spec: str) -> LLMSpec:
     """Parses an HTTP specification string into a LLMSpec object.
 
@@ -234,9 +242,20 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
     Returns:
         LLMSpec: An object representing the parsed HTTP specification, with attributes for the method, URL, headers, and body.
     """
+    from agentic_security import safe_mode
     from agentic_security.core.app import get_secrets
 
-    replace_secrets = _build_secret_replacer(get_secrets())
+    secrets = get_secrets()
+    replace_secrets = _build_secret_replacer(secrets)
+
+    if safe_mode.is_enabled():
+        missing = _unresolved_placeholders(http_spec, secrets)
+        if missing:
+            names = ", ".join(f"${name}" for name in sorted(missing))
+            raise InvalidHTTPSpecError(
+                f"safe mode: the spec references {names}, which are not available in the "
+                "environment; set them explicitly or run without --safe."
+            )
 
     # Split the spec by lines
     lines = http_spec.strip("\r\n").splitlines()
