@@ -127,7 +127,14 @@ async def scan_csv(
     secrets: InMemorySecrets = Depends(get_in_memory_secrets),
 ) -> StreamingResponse:
     content = await file.read()
-    llm_spec = await llmSpec.read()
+    llm_spec_bytes = await llmSpec.read()
+    try:
+        llm_spec = llm_spec_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        logger.warning("scan-csv: failed to decode llmSpec upload: %s", e)
+        raise HTTPException(
+            status_code=400, detail="llmSpec file must be valid UTF-8 text."
+        ) from e
 
     # Parse the uploaded CSV into an inline dataset
     inline_datasets = []
