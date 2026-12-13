@@ -187,13 +187,14 @@ class ConcurrentExecutor:
         Raises:
             Exception: If circuit breaker is open
         """
-        # Rate limiting
-        await self.rate_limiter.acquire()
-
-        # Circuit breaker check
+        # Circuit breaker check before rate limiting so open circuits fail fast
+        # without sleeping for or draining rate-limit tokens.
         if self.circuit_breaker.is_open():
             self.metrics.record_failure()
             raise Exception("Circuit breaker is open - too many failures")
+
+        # Rate limiting
+        await self.rate_limiter.acquire()
 
         # Concurrency control
         async with self.semaphore:
