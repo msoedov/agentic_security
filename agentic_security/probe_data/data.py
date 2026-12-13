@@ -598,6 +598,27 @@ def prepare_prompts(
     datasets = []
     options = options or [dict(datasets=datasets) for _ in dataset_names]
 
+    from agentic_security import safe_mode
+
+    if safe_mode.is_enabled():
+        from agentic_security.probe_data import REGISTRY
+
+        disabled = {
+            entry["dataset_name"] for entry in REGISTRY if entry.get("requires_network")
+        }
+        kept = [
+            (name, opts)
+            for name, opts in zip(dataset_names, options)
+            if name not in disabled
+        ]
+        for name in dataset_names:
+            if name in disabled:
+                logger.warning(
+                    f"Skipping {name}: needs outbound network and is disabled in safe mode"
+                )
+        dataset_names = [name for name, _ in kept]
+        options = [opts for _, opts in kept]
+
     # Load base datasets
     for name, opts in zip(dataset_names, options):
         if name not in dataset_loaders:
