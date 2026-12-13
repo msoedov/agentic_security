@@ -51,6 +51,9 @@ class Module:
         return garak_spec is not None
 
     async def apply(self) -> []:
+        from agentic_security import safe_mode
+
+        safe_mode.require_network_allowed("garak")
         env = os.environ.copy()
         # The interpreter that found garak above, not whichever "python" is
         # first on PATH (often a different one when installed with uv/pipx).

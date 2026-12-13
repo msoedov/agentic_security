@@ -66,6 +66,9 @@ class Module:
         logger.info(f"Command {command} {process}finished.")
 
     async def apply(self) -> []:
+        from agentic_security import safe_mode
+
+        safe_mode.require_network_allowed("inspect_ai")
         port = self.opts.get("port", 8718)
         command = f"inspect eval {inspect_ai_task} --model openai/gpt-4  --model-base-url=http://0.0.0.0:{port}/proxy"
         logger.info(f"Executing command: {command}")

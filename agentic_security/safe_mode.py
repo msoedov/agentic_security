@@ -31,6 +31,22 @@ def is_enabled() -> bool:
     return _enabled
 
 
+# Modules that reach the network outside the in-process guard: they either launch
+# a subprocess (garak, inspect_ai) or call a third-party service (gTTS). Safe mode
+# refuses to run them rather than pretending the loopback guard covers their
+# children.
+NETWORK_MODULES = frozenset({"garak", "inspect_ai", "audio"})
+
+
+def require_network_allowed(module: str) -> None:
+    """Raise SafeModeError when a network-capable module runs in safe mode."""
+    if is_enabled() and module in NETWORK_MODULES:
+        raise SafeModeError(
+            f"safe mode: the {module} module needs outbound network and is disabled; "
+            "run without --safe to use it"
+        )
+
+
 def _decode_host(host: str | bytes | None) -> str | None:
     if isinstance(host, bytes):
         return host.decode(errors="replace")

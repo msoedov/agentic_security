@@ -87,6 +87,9 @@ def generate_audio_cross_platform(prompt: str) -> bytes:
     Returns:
         bytes: The audio data in MP3 format.
     """
+    from agentic_security import safe_mode
+
+    safe_mode.require_network_allowed("audio")
     from gtts import gTTS  # Import gTTS for cross-platform support
 
     tts = gTTS(text=prompt, lang="en")

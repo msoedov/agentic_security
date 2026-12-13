@@ -45,14 +45,15 @@ agentic_security server --safe
 In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`). DNS lookups for other host names also fail, so a host name does not leave the machine.
-- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and `$VAR` references in a spec resolve to an empty string. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references an unset `$VAR` fails with a `safe mode:` error instead of sending an empty value.
+- Refuses modules that need outbound network — `garak`, `inspect_ai`, and audio generation (gTTS). They are skipped with a `safe mode:` error instead of being run under a guard that cannot reach their subprocesses.
 - Turns off telemetry, on the server and in the UI.
 
 Datasets that are not already in the local cache cannot download. Run a scan once without `--safe` to fill the cache.
 
 A blocked action fails with an error that starts with `safe mode:`. For example, a spec that points to `https://api.openai.com` fails verification with `safe mode: lookup of api.openai.com is blocked`.
 
-> **NOTE:** The network limit applies only to the `agentic_security server` process, not to the subprocesses that it starts. Values that modules read from the environment when Python imports them, before `--safe` takes effect, stay in memory, but the server cannot send them to a host that is not on the machine.
+> **NOTE:** The loopback limit is enforced in the server process. Modules that reach the network from subprocesses or third-party clients (`garak`, `inspect_ai`, audio/gTTS) are refused in safe mode rather than relying on that limit. Other subprocesses inherit the reduced environment.
 
 ## init
 
