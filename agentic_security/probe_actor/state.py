@@ -96,5 +96,15 @@ class FuzzerState:
                     }
                 )
 
-        df = pd.DataFrame(log_data)
+        df = pd.DataFrame(
+            log_data,
+            columns=[
+                "event_type",
+                "module",
+                "prompt",
+                "status_code",
+                "content",
+                "refused",
+            ],
+        )
         df.to_csv(filename, index=False)
