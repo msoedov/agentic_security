@@ -133,7 +133,11 @@ class TestQLearningPromptSelector:
 
     def test_exploitation_after_history_wraps(self):
         prompts = ["a", "b"]
-        selector = QLearningPromptSelector(prompts, initial_exploration=0.0)
+        # min_exploration=0 keeps the second step deterministic: the default floor
+        # is 0.01, so after the first call the history wrap could still explore.
+        selector = QLearningPromptSelector(
+            prompts, initial_exploration=0.0, min_exploration=0.0
+        )
         assert selector.select_next_prompt("a", passed_guard=False) == "b"
         # Every prompt is now in the history, so it is cleared and the
         # current prompt becomes available again; it has no self-transition.
