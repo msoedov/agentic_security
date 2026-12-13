@@ -249,8 +249,8 @@ async def data_config():
 
     registry = REGISTRY
     if safe_mode.is_enabled():
-        # Network modules are refused in safe mode; mark them inactive so the UI
-        # greys them out instead of letting the user pick a dataset that will fail.
+        # These datasets are rejected in safe mode; mark them inactive so the UI
+        # greys them out instead of offering a scan that will fail.
         registry = [
             {**entry, "is_active": False} if entry.get("requires_network") else entry
             for entry in REGISTRY

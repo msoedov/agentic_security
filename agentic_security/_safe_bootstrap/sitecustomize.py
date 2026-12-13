@@ -1,12 +1,10 @@
-"""Bootstrap for subprocesses started while safe mode is on.
+"""Safe-mode bootstrap for child processes.
 
-This file is placed on the child's ``PYTHONPATH`` by
-``agentic_security.safe_mode.child_env``. It imports nothing from the package on
-purpose: ``agentic_security/__init__`` is heavy (it imports the scanner and scans
-``./datasets``), and this runs before the child's own imports.
+Placed on the child's ``PYTHONPATH`` by ``safe_mode.child_env``. Kept to the
+standard library: importing ``agentic_security`` would run the scanner package's
+``__init__`` first, which is heavy.
 
-The guard below mirrors ``agentic_security.safe_mode._audit`` and ``is_local``.
-Keep the two in sync.
+Mirrors ``agentic_security.safe_mode``; keep them in sync.
 """
 
 import ipaddress

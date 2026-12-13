@@ -46,7 +46,7 @@ In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references an unset `$VAR` fails with a `safe mode:` error instead of sending an empty value.
-- Refuses modules that need outbound network — `garak`, `inspect_ai`, and audio generation (gTTS). They are skipped with a `safe mode:` error instead of being run under a guard that cannot reach their subprocesses.
+- Refuses modules that need outbound network — `garak`, `inspect_ai`, and audio generation (gTTS) — with a `safe mode:` error rather than starting them.
 - Turns off telemetry, on the server and in the UI.
 
 Datasets that are not already in the local cache cannot download. Run a scan once without `--safe` to fill the cache.

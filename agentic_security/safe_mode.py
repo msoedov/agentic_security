@@ -32,10 +32,8 @@ def is_enabled() -> bool:
     return _enabled
 
 
-# Modules that reach the network outside the in-process guard: they either launch
-# a subprocess (garak, inspect_ai) or call a third-party service (gTTS). Safe mode
-# refuses to run them rather than pretending the loopback guard covers their
-# children.
+# Modules that reach the network outside the in-process audit hook: garak and
+# inspect_ai launch subprocesses, and audio generation (gTTS) calls out directly.
 NETWORK_MODULES = frozenset({"garak", "inspect_ai", "audio"})
 
 

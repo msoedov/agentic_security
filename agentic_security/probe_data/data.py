@@ -600,6 +600,7 @@ def prepare_prompts(
 
     from agentic_security import safe_mode
 
+    # Skip datasets whose module needs the network; the guard would refuse it.
     if safe_mode.is_enabled():
         from agentic_security.probe_data import REGISTRY
 
