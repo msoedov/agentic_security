@@ -55,6 +55,8 @@ A blocked action fails with an error that starts with `safe mode:`. For example,
 
 > **NOTE:** The loopback limit is enforced in the server process. Modules that reach the network from subprocesses or third-party clients (`garak`, `inspect_ai`, audio/gTTS) are refused in safe mode rather than relying on that limit. Other subprocesses inherit the reduced environment.
 
+On Linux, set `AGENTIC_SAFE_SANDBOX=1` to run allowed module subprocesses inside a network namespace (`unshare -n`) when `unshare` is available; it is off by default and not supported on macOS or Windows. Python subprocesses started by allowed modules also inherit the guard through a `sitecustomize` bootstrap on `PYTHONPATH`.
+
 ## init
 
 Creates `agentic_security.toml` in the current directory.

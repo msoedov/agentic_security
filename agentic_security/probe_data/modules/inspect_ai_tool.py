@@ -44,7 +44,9 @@ class Module:
         return inspect_ai is not None
 
     async def _proc(self, command):
-        env = os.environ.copy()
+        from agentic_security import safe_mode
+
+        env = safe_mode.child_env()
         process = await asyncio.create_subprocess_shell(
             command,
             stdout=asyncio.subprocess.PIPE,

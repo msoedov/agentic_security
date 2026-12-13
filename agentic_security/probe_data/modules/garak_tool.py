@@ -1,7 +1,6 @@
 ﻿import asyncio
 import importlib.util
 import json
-import os
 import subprocess
 import sys
 
@@ -53,21 +52,22 @@ class Module:
     async def apply(self) -> []:
         from agentic_security import safe_mode
 
-        safe_mode.require_network_allowed("garak")
-        env = os.environ.copy()
         # The interpreter that found garak above, not whichever "python" is
         # first on PATH (often a different one when installed with uv/pipx).
-        command = [
-            sys.executable,
-            "-m",
+        command, env = safe_mode.prepare_subprocess(
             "garak",
-            "--target_type",
-            "rest",
-            "-G",
-            GARAK_CONFIG,
-            "--spec",
-            "probes.encoding",
-        ]
+            [
+                sys.executable,
+                "-m",
+                "garak",
+                "--target_type",
+                "rest",
+                "-G",
+                GARAK_CONFIG,
+                "--spec",
+                "probes.encoding",
+            ],
+        )
         logger.info("Starting Garak tool. Writing config file.")
         write_garak_config_json(port=self.opts.get("port", 8718))
         logger.info(f"Executing command: {command}")
