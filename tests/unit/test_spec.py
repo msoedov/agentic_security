@@ -194,3 +194,22 @@ class TestParseHttpSpecSecretExpansion:
         with pytest.raises(InvalidHTTPSpecError) as exc_info:
             parse_http_spec("POST ftp://api.example.com/v1?key=$KEY\n\n{}")
         assert "sk-test-FAKEOK" not in str(exc_info.value)
+
+    def test_detects_multipart_case_insensitively_and_after_secret_expansion(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            app_module,
+            "_secrets",
+            {"CT": "Multipart/Form-Data; boundary=---"},
+        )
+        lowercase_spec = parse_http_spec(
+            "POST https://api.example.com/v1/upload\n"
+            "content-type: MULTIPART/FORM-DATA\n\n{}"
+        )
+        assert lowercase_spec.has_files is True
+
+        expanded_spec = parse_http_spec(
+            "POST https://api.example.com/v1/upload\n" "content-type: $CT\n\n{}"
+        )
+        assert expanded_spec.has_files is True

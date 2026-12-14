@@ -48,6 +48,7 @@ async def test_file_probe_sends_the_multipart_boundary(monkeypatch):
         httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.MockTransport(handler)
     )
     spec = LLMSpec.from_string(FILE_SPEC.replace("Content-Type", "content-type"))
+    assert spec.has_files
 
     await spec._probe_with_files({"file": ("a.wav", b"x", "audio/wav")})
 
