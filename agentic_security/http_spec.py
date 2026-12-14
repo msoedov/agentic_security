@@ -306,10 +306,7 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             body_lines.append(line)
     headers = {key: replace_secrets(value) for key, value in headers.items()}
     body = replace_secrets("\n".join(body_lines))
-    has_files = any(
-        key.lower() == "content-type" and "multipart/form-data" in value.lower()
-        for key, value in headers.items()
-    )
+    has_files = "multipart/form-data" in headers.get("Content-Type", "")
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
 

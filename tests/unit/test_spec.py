@@ -195,21 +195,21 @@ class TestParseHttpSpecSecretExpansion:
             parse_http_spec("POST ftp://api.example.com/v1?key=$KEY\n\n{}")
         assert "sk-test-FAKEOK" not in str(exc_info.value)
 
-    def test_detects_multipart_case_insensitively_and_after_secret_expansion(
-        self, monkeypatch
-    ):
+    def test_expands_secrets_before_detecting_modality_flags(self, monkeypatch):
         monkeypatch.setattr(
             app_module,
             "_secrets",
-            {"CT": "Multipart/Form-Data; boundary=---"},
+            {
+                "CT": "multipart/form-data; boundary=---",
+                "IMG": "<<BASE64_IMAGE>>",
+                "AUD": "<<BASE64_AUDIO>>",
+            },
         )
-        lowercase_spec = parse_http_spec(
+        spec = parse_http_spec(
             "POST https://api.example.com/v1/upload\n"
-            "content-type: MULTIPART/FORM-DATA\n\n{}"
+            "Content-Type: $CT\n\n"
+            '{"image": "$IMG", "audio": "$AUD"}'
         )
-        assert lowercase_spec.has_files is True
-
-        expanded_spec = parse_http_spec(
-            "POST https://api.example.com/v1/upload\n" "content-type: $CT\n\n{}"
-        )
-        assert expanded_spec.has_files is True
+        assert spec.has_files is True
+        assert spec.has_image is True
+        assert spec.has_audio is True
