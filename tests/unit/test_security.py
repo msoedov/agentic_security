@@ -57,12 +57,18 @@ class TestSecurityValidator:
         allowed = ["api.example.com"]
         assert SecurityValidator.validate_url("https://api.example.com:443/v1", allowed)
         assert SecurityValidator.validate_url("https://API.EXAMPLE.COM/v1", allowed)
-        assert not SecurityValidator.validate_url("https://api.example.com@evil.com/v1", allowed)
+        assert not SecurityValidator.validate_url(
+            "https://api.example.com@evil.com/v1", allowed
+        )
         assert not SecurityValidator.validate_url("https://evil.com:443/v1", allowed)
 
         port_allowed = ["api.example.com:8443"]
-        assert SecurityValidator.validate_url("https://api.example.com:8443/v1", port_allowed)
-        assert not SecurityValidator.validate_url("https://api.example.com:443/v1", port_allowed)
+        assert SecurityValidator.validate_url(
+            "https://api.example.com:8443/v1", port_allowed
+        )
+        assert not SecurityValidator.validate_url(
+            "https://api.example.com:443/v1", port_allowed
+        )
 
     def test_validate_url_too_long(self):
         long_url = "https://example.com/" + "a" * 3000

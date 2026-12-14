@@ -58,12 +58,23 @@ class SecurityValidator:
                         return False
 
             if allowed_hosts:
-                normalized_allowed = {h.strip().rstrip(".").lower() for h in allowed_hosts if isinstance(h, str)}
+                normalized_allowed = {
+                    h.strip().rstrip(".").lower()
+                    for h in allowed_hosts
+                    if isinstance(h, str)
+                }
                 if port is not None:
-                    host_port = f"[{hostname}]:{port}" if ":" in hostname else f"{hostname}:{port}"
+                    host_port = (
+                        f"[{hostname}]:{port}"
+                        if ":" in hostname
+                        else f"{hostname}:{port}"
+                    )
                 else:
                     host_port = hostname
-                if hostname not in normalized_allowed and host_port not in normalized_allowed:
+                if (
+                    hostname not in normalized_allowed
+                    and host_port not in normalized_allowed
+                ):
                     return False
 
             return True
