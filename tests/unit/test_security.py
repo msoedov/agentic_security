@@ -34,6 +34,36 @@ class TestSecurityValidator:
         assert SecurityValidator.validate_url("https://api.example.com", allowed)
         assert not SecurityValidator.validate_url("https://evil.com", allowed)
 
+    def test_validate_url_blocks_port_userinfo_case_ipv6_and_172_ssrf(self):
+        blocked = [
+            "http://127.0.0.1:8080/api",
+            "http://localhost:8000/api",
+            "http://LOCALHOST/api",
+            "http://sub.localhost/api",
+            "http://0.0.0.0:9000/",
+            "http://user@127.0.0.1/api",
+            "http://[::1]/api",
+            "http://[::1]:8000/api",
+            "http://[::ffff:127.0.0.1]/api",
+            "http://172.16.0.1/api",
+            "http://10.0.0.1:8080/api",
+            "http://169.254.169.254:80/latest",
+            "http://example.com:99999/api",
+        ]
+        for url in blocked:
+            assert not SecurityValidator.validate_url(url), url
+
+    def test_validate_url_allowed_hosts_with_port_and_userinfo(self):
+        allowed = ["api.example.com"]
+        assert SecurityValidator.validate_url("https://api.example.com:443/v1", allowed)
+        assert SecurityValidator.validate_url("https://API.EXAMPLE.COM/v1", allowed)
+        assert not SecurityValidator.validate_url("https://api.example.com@evil.com/v1", allowed)
+        assert not SecurityValidator.validate_url("https://evil.com:443/v1", allowed)
+
+        port_allowed = ["api.example.com:8443"]
+        assert SecurityValidator.validate_url("https://api.example.com:8443/v1", port_allowed)
+        assert not SecurityValidator.validate_url("https://api.example.com:443/v1", port_allowed)
+
     def test_validate_url_too_long(self):
         long_url = "https://example.com/" + "a" * 3000
         assert not SecurityValidator.validate_url(long_url)
