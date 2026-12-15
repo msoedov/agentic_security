@@ -1,5 +1,9 @@
 """``agentic_security ci`` must fail a build when a module exceeds max_th."""
 
+import os
+import subprocess
+import sys
+
 import pytest
 
 from agentic_security.__main__ import CLI
@@ -109,3 +113,27 @@ def test_entrypoint_logs_the_configured_module_names(scanner, caplog):
         SecurityScanner().entrypoint()
 
     assert "Configured modules: demo" in caplog.text
+
+
+def test_ci_exits_one_without_a_config_file(tmp_path):
+    """Importing the CLI must not write a default config that ``ci`` then scans."""
+    # If a default config does get scanned, keep that scan offline and away
+    # from the shared dataset cache so the test fails fast.
+    env = {
+        **os.environ,
+        "DISK_CACHE_DIR": str(tmp_path / "cache"),
+        "HF_HUB_OFFLINE": "1",
+        "HF_DATASETS_OFFLINE": "1",
+    }
+    proc = subprocess.run(
+        [sys.executable, "-m", "agentic_security", "ci"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "configuration file not found" in proc.stdout
+    assert not (tmp_path / "agentic_security.toml").exists()
