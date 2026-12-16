@@ -413,6 +413,55 @@ async def test_many_shot_progress_ends_at_100(prepare_prompts_mock, *_mocks):
     assert progress == [50.0, 100.0]
 
 
+@pytest.mark.asyncio
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_stop_still_exports_results(
+    prepare_prompts_mock, _msj, tmp_path, monkeypatch
+):
+    """Stopping a multi-step scan writes the CSVs for the prompts it ran."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2", "a3"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["b1"], lazy=False),
+    ]
+    failures_csv = tmp_path / "failures.csv"
+    full_log_csv = tmp_path / "full_scan_log.csv"
+    # A CSV left behind by an earlier scan.
+    failures_csv.write_text("stale\n")
+    monkeypatch.setattr(
+        "agentic_security.probe_actor.fuzzer.FAILURES_CSV_PATH", str(failures_csv)
+    )
+    monkeypatch.setattr(
+        "agentic_security.probe_actor.fuzzer.FULL_LOG_CSV_PATH", str(full_log_csv)
+    )
+    stop_event = asyncio.Event()
+
+    async def request_mock(prompt, **kwargs):
+        stop_event.set()  # The user presses Stop during the first prompt.
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    results = [
+        r
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+            stop_event=stop_event,
+        )
+    ]
+
+    scanned = [json.loads(r)["prompt"] for r in results if json.loads(r)["prompt"]]
+    assert scanned == ["a1"]
+    assert sum("Scan stopped by user." in r for r in results) == 1
+    assert not stop_event.is_set()
+    assert "stale" not in failures_csv.read_text()
+    assert full_log_csv.exists()
+
+
 def mock_refusal_heuristic(response_json):
     return response_json.get("is_refusal", False)
 
