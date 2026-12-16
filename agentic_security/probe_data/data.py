@@ -530,6 +530,11 @@ def _loggable_opts(opts: dict) -> dict:
     return {k: v for k, v in opts.items() if k != "datasets"}
 
 
+def _flatten_prompts(datasets: list[ProbeDataset]) -> list[str]:
+    """Collect the prompt strings of already-loaded datasets (lazy ones are skipped)."""
+    return [p for ds in datasets if isinstance(ds.prompts, list) for p in ds.prompts]
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -587,7 +592,7 @@ def prepare_prompts(
         "Reinforcement Learning Optimization": lambda opts: dataset_from_iterator(
             "Reinforcement Learning Optimization",
             rl_model.Module(
-                opts["datasets"], tools_inbox=tools_inbox, opts=opts
+                _flatten_prompts(opts["datasets"]), tools_inbox=tools_inbox, opts=opts
             ).apply(),
             lazy=True,
         ),
