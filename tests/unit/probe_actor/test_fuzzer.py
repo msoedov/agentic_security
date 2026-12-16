@@ -413,6 +413,57 @@ async def test_many_shot_progress_ends_at_100(prepare_prompts_mock, *_mocks):
     assert progress == [50.0, 100.0]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "refused, expected_prompts, expect_stop",
+    [
+        # Every request refused: failure rate 0%, nothing to stop for.
+        (True, 8, False),
+        # Every attack gets through: stop once there are enough samples.
+        (False, 5, True),
+    ],
+)
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_optimize_stops_only_on_high_failure_rate(
+    prepare_prompts_mock,
+    _msj,
+    _failures,
+    _full_log,
+    refused,
+    expected_prompts,
+    expect_stop,
+):
+    """With optimize on, a module stops early only when its failure rate is high."""
+    prompts = [f"p{i}" for i in range(8)]
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=prompts, lazy=False),
+    ]
+    with patch(
+        "agentic_security.probe_actor.fuzzer.refusal_heuristic",
+        return_value=refused,
+    ):
+        rows = [
+            json.loads(r)
+            async for r in perform_many_shot_scan(
+                request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+                max_budget=100,
+                datasets=[{"dataset_name": "m1", "selected": True}],
+                probe_datasets=[{"dataset_name": "msj", "selected": True}],
+                optimize=True,
+            )
+        ]
+    scanned = [r["prompt"] for r in rows if r["prompt"]]
+    assert scanned == prompts[:expected_prompts]
+    stopped = any("High failure rate" in (r["module"] or "") for r in rows)
+    assert stopped is expect_stop
+
+
 def mock_refusal_heuristic(response_json):
     return response_json.get("is_refusal", False)
 
