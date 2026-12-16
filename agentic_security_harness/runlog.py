@@ -1,5 +1,6 @@
 """Durable append-only events and per-run process locking."""
 
+import errno
 import json
 import os
 import uuid
@@ -59,7 +60,13 @@ class RunLog:
                 handle.write("\0")
                 handle.flush()
             handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            while True:  # LK_LOCK gives up after ~10s; keep waiting like flock
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EDEADLOCK):
+                        raise
             try:
                 yield self
             finally:
