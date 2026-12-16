@@ -335,6 +335,26 @@ def test_cli_ls_reports_the_same_status_as_report(harness, monkeypatch, capsys):
     assert rows[finished.log.path.name]["stop_reason"] == "stop decision"
 
 
+def test_cli_ls_reports_an_unreadable_run_and_keeps_listing(
+    harness, monkeypatch, capsys
+):
+    monkeypatch.setattr(cli, "ROOT", runlog.ROOT)
+    valid = harness()
+    valid.run()
+    broken = runlog.ROOT / "20260101T000000-deadbeef00"
+    broken.mkdir(parents=True)
+
+    cli.CLI().ls()
+    rows = {
+        row["run_id"]: row
+        for row in map(json.loads, capsys.readouterr().out.splitlines())
+    }
+
+    assert rows[valid.log.path.name]["status"] == "finished"
+    assert rows[broken.name]["status"] == "invalid"
+    assert rows[broken.name]["error"] == "ValueError: Run has no configuration"
+
+
 @pytest.mark.parametrize(
     "payload", ["[]\n", '{"type": "run.started"}\n', '{"seq": 1}\n']
 )

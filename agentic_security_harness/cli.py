@@ -58,20 +58,34 @@ class CLI:
         if ROOT.exists():
             for path in sorted(ROOT.iterdir()):
                 if path.is_dir():
-                    with RunLog(path).lock() as log:
-                        state = Harness(log).state
-                        finished = state.finished or {}
-                        output(
-                            {
-                                "run_id": path.name,
-                                "path": str(path),
-                                "status": run_status(state),
-                                "exit_code": finished.get("exit_code"),
-                                "stop_reason": finished.get("reason"),
-                                "attempts": len(state.attempts),
-                                "cost_usd": state.cost,
-                            }
-                        )
+                    output(self._ls_row(path))
+
+    @staticmethod
+    def _ls_row(path):
+        try:
+            with RunLog(path).lock() as log:
+                state = Harness(log).state
+        except (ValueError, KeyError) as exc:
+            return {
+                "run_id": path.name,
+                "path": str(path),
+                "status": "invalid",
+                "exit_code": None,
+                "stop_reason": None,
+                "attempts": 0,
+                "cost_usd": 0,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        finished = state.finished or {}
+        return {
+            "run_id": path.name,
+            "path": str(path),
+            "status": run_status(state),
+            "exit_code": finished.get("exit_code"),
+            "stop_reason": finished.get("reason"),
+            "attempts": len(state.attempts),
+            "cost_usd": state.cost,
+        }
 
 
 def main():
