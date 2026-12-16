@@ -39,14 +39,32 @@ class RunLog:
 
     @contextmanager
     def lock(self):
-        import fcntl
+        try:
+            import fcntl
+        except ImportError:  # Windows has no fcntl
+            fcntl = None
 
-        with (self.path / ".lock").open("a") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
+        with (self.path / ".lock").open("a+") as handle:
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                try:
+                    yield self
+                finally:
+                    fcntl.flock(handle, fcntl.LOCK_UN)
+                return
+
+            import msvcrt
+
+            if handle.tell() == 0:
+                handle.write("\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
             try:
                 yield self
             finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
     def read(self):
         path = self.path / "events.jsonl"
