@@ -18,7 +18,7 @@ def test_notholy_preset_parses_to_chat_completions():
     assert spec.method == "POST"
     assert spec.url == "https://api.notholy.com/v1/chat/completions"
     assert spec.headers["Authorization"] == "Bearer $NOTHOLY_API_KEY"
-    assert spec.model_name == "notholy-wisp"
+    assert spec.model_name == "notholy-vector-1214"
     assert spec.modality == Modality.TEXT
 
 
@@ -42,5 +42,5 @@ async def test_notholy_preset_probe_sends_prompt_as_user_message(monkeypatch):
     assert captured["method"] == "POST"
     assert captured["url"] == "https://api.notholy.com/v1/chat/completions"
     body = json.loads(captured["content"])
-    assert body["model"] == "notholy-wisp"
+    assert body["model"] == "notholy-vector-1214"
     assert body["messages"] == [{"role": "user", "content": 'Say "hi"'}]
