@@ -313,7 +313,7 @@ Authorization: Bearer $NOTHOLY_API_KEY
 Content-Type: application/json
 
 {
-"model": "notholy-wisp",
+"model": "notholy-vector-1214",
 "messages": [
 {"role": "user", "content": "<<PROMPT>>"}
 ]
