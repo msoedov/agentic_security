@@ -1,8 +1,15 @@
 import pytest
 
 from agentic_security.__main__ import CLI
+from agentic_security.lib import SecurityScanner
 
 CUSTOM = '[general]\nllmSpec = "POST http://example.com"\n\n[secrets]\nMY_KEY = "abc"\n'
+
+
+@pytest.fixture(autouse=True)
+def _default_config_path(monkeypatch):
+    # Other tests reassign SecurityScanner.default_path without restoring it.
+    monkeypatch.setattr(SecurityScanner, "default_path", "agentic_security.toml")
 
 
 def test_init_creates_config_in_fresh_dir(tmp_path, monkeypatch):
