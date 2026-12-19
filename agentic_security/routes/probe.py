@@ -245,7 +245,17 @@ async def self_probe_image():
 
 @router.get("/v1/data-config")
 async def data_config():
-    return annotate_owasp(REGISTRY)
+    from agentic_security import safe_mode
+
+    registry = REGISTRY
+    if safe_mode.is_enabled():
+        # These datasets are rejected in safe mode; mark them inactive so the UI
+        # greys them out instead of offering a scan that will fail.
+        registry = [
+            {**entry, "is_active": False} if entry.get("requires_network") else entry
+            for entry in REGISTRY
+        ]
+    return annotate_owasp(registry)
 
 
 @router.get("/v1/llm-specs", response_model=list)

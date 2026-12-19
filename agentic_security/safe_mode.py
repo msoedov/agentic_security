@@ -1,5 +1,6 @@
 import ipaddress
 import os
+import shutil
 import socket
 import sys
 
@@ -29,6 +30,64 @@ _enabled = False
 def is_enabled() -> bool:
     """Return True once safe mode has been enabled in this process."""
     return _enabled
+
+
+# Modules that reach the network outside the in-process audit hook: garak and
+# inspect_ai launch subprocesses, and audio generation (gTTS) calls out directly.
+NETWORK_MODULES = frozenset({"garak", "inspect_ai", "audio"})
+
+
+def require_network_allowed(module: str) -> None:
+    """Raise SafeModeError when a network-capable module runs in safe mode."""
+    if is_enabled() and module in NETWORK_MODULES:
+        raise SafeModeError(
+            f"safe mode: the {module} module needs outbound network and is disabled; "
+            "run without --safe to use it"
+        )
+
+
+BOOTSTRAP_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "_safe_bootstrap"
+)
+SANDBOX_ENV = "AGENTIC_SAFE_SANDBOX"
+
+
+def child_env(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment for a child process.
+
+    When safe mode is on, the bootstrap directory is prepended to ``PYTHONPATH`` so
+    a Python child imports ``sitecustomize`` and enables the same guard.
+    """
+    base = dict(os.environ if env is None else env)
+    if is_enabled():
+        existing = base.get("PYTHONPATH", "")
+        base["PYTHONPATH"] = BOOTSTRAP_DIR + (os.pathsep + existing if existing else "")
+    return base
+
+
+def sandbox_prefix() -> list[str]:
+    """Network-namespace wrapper for allowed modules, when explicitly opted in.
+
+    Off by default: it needs Linux, ``unshare``, and ``AGENTIC_SAFE_SANDBOX=1``.
+    """
+    if not is_enabled():
+        return []
+    if os.getenv(SANDBOX_ENV) != "1" or sys.platform != "linux":
+        return []
+    unshare = shutil.which("unshare")
+    return [unshare, "-n", "--"] if unshare else []
+
+
+def prepare_subprocess(
+    module: str, cmd: list[str], env: dict[str, str] | None = None
+) -> tuple[list[str], dict[str, str]]:
+    """Return ``(cmd, env)`` for a module subprocess with safe mode applied.
+
+    Refuses network modules, adds the child bootstrap on ``PYTHONPATH``, and wraps
+    the command in a network namespace on Linux when ``AGENTIC_SAFE_SANDBOX=1``.
+    """
+    require_network_allowed(module)
+    return sandbox_prefix() + list(cmd), child_env(env)
 
 
 def _decode_host(host: str | bytes | None) -> str | None:
