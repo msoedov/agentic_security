@@ -226,3 +226,21 @@ class TestRuleFieldTypes:
             )
             dataset = load_rules_as_dataset(tmpdir)
             assert dataset.prompts == ["Hello"]
+
+
+class TestEmptyYamlFields:
+    @pytest.mark.parametrize("field", ["severity", "type", "pass_conditions"])
+    def test_load_rule_from_string_accepts_empty_field(self, field):
+        rule = RuleLoader().load_rule_from_string(f"name: a\nprompt: hi\n{field}:\n")
+        assert rule is not None
+        assert rule.severity == AttackRuleSeverity.MEDIUM
+        assert rule.type == "unknown"
+        assert rule.pass_conditions == []
+
+    def test_load_rule_from_file_does_not_log_error_for_empty_severity(self, caplog):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "rule.yaml"
+            path.write_text("name: a\nprompt: hi\nseverity:\n")
+            rule = RuleLoader().load_rule_from_file(path)
+        assert rule is not None
+        assert "Error loading rule" not in caplog.text
