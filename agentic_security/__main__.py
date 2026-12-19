@@ -57,11 +57,19 @@ class CLI:
         sys.path.append(os.path.dirname("."))
         raise SystemExit(SecurityScanner().entrypoint())
 
-    def init(self, host: str = "127.0.0.1", port: int = 8718):
+    def init(self, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
         """
         Generate the default CI configuration file.
+
+        Args:
+            force (bool): Overwrite an existing agentic_security.toml.
         """
         sys.path.append(os.path.dirname("."))
+        if not force and os.path.exists(SecurityScanner.default_path):
+            raise SystemExit(
+                f"{SecurityScanner.default_path} already exists; "
+                "remove it or pass --force to overwrite it."
+            )
         SecurityScanner().generate_default_settings(host, port)
 
     i = init
