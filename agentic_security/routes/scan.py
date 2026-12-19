@@ -19,11 +19,12 @@ from agentic_security.logutils import logger
 from ..core.app import get_stop_event, get_tools_inbox, set_current_run
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
+from ..middleware.cors import require_trusted_origin
 from ..primitives import LLMInfo, Scan
 from ..probe_actor import fuzzer
 from ..probe_data.data import parse_csv_content
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_trusted_origin)])
 
 
 @router.post("/verify")
