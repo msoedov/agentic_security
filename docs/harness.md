@@ -55,7 +55,7 @@ The harness keeps the log and the HTTP template (without expanded values) in `.a
 2. Run `agesec decide RUN_ID --action ACTION --reason REASON`.
 3. Do steps 1 and 2 again until `step` exits with code 3.
 
-If you run `step` again before `decide`, you get the same pending decision. The harness locks each run on POSIX systems. If a request stops before it is complete, the harness records an error when it continues. It does not send the request again.
+If you run `step` again before `decide`, you get the same pending decision. The harness locks each run. It uses `fcntl` on POSIX systems and `msvcrt` on Windows. In both cases a command waits until the lock is free, with no timeout. If a request stops before it is complete, the harness records an error when it continues. It does not send the request again.
 
 ## Actions
 
