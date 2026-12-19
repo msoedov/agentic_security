@@ -65,7 +65,7 @@ class CLI:
         try:
             with RunLog(path).lock() as log:
                 state = Harness(log).state
-        except (ValueError, KeyError) as exc:
+        except (ValueError, KeyError, TypeError) as exc:
             return {
                 "run_id": path.name,
                 "path": str(path),
