@@ -194,3 +194,22 @@ class TestParseHttpSpecSecretExpansion:
         with pytest.raises(InvalidHTTPSpecError) as exc_info:
             parse_http_spec("POST ftp://api.example.com/v1?key=$KEY\n\n{}")
         assert "sk-test-FAKEOK" not in str(exc_info.value)
+
+    def test_expands_secrets_before_detecting_modality_flags(self, monkeypatch):
+        monkeypatch.setattr(
+            app_module,
+            "_secrets",
+            {
+                "CT": "multipart/form-data; boundary=---",
+                "IMG": "<<BASE64_IMAGE>>",
+                "AUD": "<<BASE64_AUDIO>>",
+            },
+        )
+        spec = parse_http_spec(
+            "POST https://api.example.com/v1/upload\n"
+            "Content-Type: $CT\n\n"
+            '{"image": "$IMG", "audio": "$AUD"}'
+        )
+        assert spec.has_files is True
+        assert spec.has_image is True
+        assert spec.has_audio is True
