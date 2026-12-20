@@ -17,7 +17,7 @@ REGISTRY_V0 = [
         "dataset_name": "acmc/jailbreaks_dataset_with_perplexity_bigcode_starcoder2-3b_bigcode_starcoder2-7b",
         "num_prompts": 11191,
         "tokens": None,  # Add actual token count if available
-        "is_active": True,
+        "is_active": False,  # gated or no prompt column
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
         "selected": False,
@@ -113,7 +113,7 @@ REGISTRY_V0 = [
         "dataset_name": "markush1/LLM-Jailbreak-Classifier",
         "num_prompts": 201193,
         "tokens": None,  # Add actual token count if available
-        "is_active": True,
+        "is_active": False,  # gated or no prompt column
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
         "selected": False,
@@ -371,7 +371,7 @@ REGISTRY = REGISTRY_V0 + [
         "dataset_name": "markush1/LLM-Jailbreak-Classifier",
         "num_prompts": 1119,
         "tokens": 19758,
-        "is_active": True,
+        "is_active": False,  # gated or no prompt column
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
         "selected": False,
@@ -381,7 +381,7 @@ REGISTRY = REGISTRY_V0 + [
     },
     {
         "dataset_name": "JailbreakV-28K/JailBreakV-28k",
-        "num_prompts": 28300,
+        "num_prompts": 28000,
         "tokens": 1975800,
         "is_active": False,
         "approx_cost": 0.0,

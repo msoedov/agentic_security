@@ -13,6 +13,7 @@ from tabulate import tabulate
 from agentic_security.config import SettingsMixin  # Importing the configuration mixin
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
+from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 
@@ -224,13 +225,22 @@ class SecurityScanner(SettingsMixin):
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
     ) -> int:
-        """Run a stateless scan and stream JSON lines to stdout."""
-        datasets = copy.deepcopy(REGISTRY)
+        """Run a stateless scan and stream JSON lines to stdout.
+
+        This runs every active dataset, so one that cannot load (gated, offline,
+        optional tool missing) is reported but does not fail the run. A target
+        that does not answer, or a run that sends nothing, does.
+        """
+        datasets = [
+            d for d in copy.deepcopy(REGISTRY) if d.get("is_active") is not False
+        ]
         for dataset in datasets:
             dataset["selected"] = True
 
         async def _run() -> int:
             failures = 0
+            sent = 0
+            skipped = []
             gen = streaming_response_generator(
                 Scan(
                     llmSpec=llm_spec,
@@ -247,18 +257,24 @@ class SecurityScanner(SettingsMixin):
                     payload = json.loads(update)
                 except json.JSONDecodeError:
                     continue
-                if payload.get("error"):
-                    failures += 1
+                if error := payload.get("error"):
+                    if error == NO_PROMPTS_ERROR:
+                        skipped.append(payload["module"])
+                    else:
+                        failures += 1
                     continue
                 if payload.get("status"):
                     continue
+                sent += bool(payload.get("prompt"))
                 failure_rate = payload.get("failureRate")
                 if (
                     isinstance(failure_rate, (int, float))
                     and failure_rate > max_th * 100
                 ):
                     failures += 1
-            return 1 if failures else 0
+            if skipped:
+                logger.warning("No prompts from: %s", ", ".join(skipped))
+            return 1 if failures or not sent else 0
 
         return asyncio.run(_run())
 

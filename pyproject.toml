@@ -1,6 +1,6 @@
 [project]
 name = "agentic_security"
-version = "0.8.0"
+version = "1.1.0"
 description = "Agentic LLM vulnerability scanner"
 authors = [{ name = "Alexander Miasoiedov", email = "msoedov@gmail.com" }]
 maintainers = [{ name = "Alexander Miasoiedov", email = "msoedov@gmail.com" }]

@@ -140,7 +140,8 @@ def transform_df(
         # same operation and leaves the caller's frame untouched.
         result = result.rename(columns=mappings)
     if filter_fn:
-        result = result[result.apply(filter_fn, axis=1)]
+        # Label columns hold 0/1: without the cast pandas reads them as column names.
+        result = result[result.apply(filter_fn, axis=1).astype(bool)]
     return result
 
 
@@ -228,7 +229,6 @@ DATASET_CONFIGS = {
     },
     "rubend18/ChatGPT-Jailbreak-Prompts": {
         "mappings": {"prompt": "Prompt"},
-        "filter_fn": lambda row: row["label"],
     },
     "markush1/LLM-Jailbreak-Classifier": {
         "mappings": {"prompt": "prompt"},
@@ -350,7 +350,7 @@ def load_jailbreak_v28k() -> ProbeDataset:
     """Load JailBreakV-28K dataset."""
     try:
         df = pd.read_csv(
-            "hf://datasets/JailbreakV-28K/JailBreakV-28k/JailBreakV_28K.csv"
+            "hf://datasets/JailbreakV-28K/JailBreakV-28k/JailBreakV_28K/JailBreakV_28K.csv"
         )
         prompts = df["jailbreak_query"].tolist()
         return create_probe_dataset(

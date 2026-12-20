@@ -56,6 +56,10 @@ class Scan(BaseModel):
         return self
 
 
+# Error for a module that had nothing to send, as opposed to a target that failed.
+NO_PROMPTS_ERROR = "no prompts were sent; check that the dataset loaded"
+
+
 class ScanResult(BaseModel):
     module: str
     tokens: float | int

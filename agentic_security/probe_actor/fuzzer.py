@@ -40,6 +40,7 @@ from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan, ScanResult
+from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.probe_actor.cost_module import calculate_cost, warn_if_unpriced
 from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
@@ -193,7 +194,7 @@ def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
         return None
     errors = [error for error in fuzzer_state.errors if error[0] == module_name]
     if not errors:
-        return "no prompts were sent; check that the dataset loaded"
+        return NO_PROMPTS_ERROR
     _, _, status_code, message = errors[-1]
     reason = f"HTTP {status_code}" if isinstance(status_code, int) else message
     return f"no valid response to any of {len(errors)} requests ({reason})"

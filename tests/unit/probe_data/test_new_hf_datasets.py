@@ -23,3 +23,9 @@ def test_multijail_sends_every_language():
         {"id": [1], "source": ["x"], "tags": ["y"], "en": ["hi"], "zh": ["你好"]}
     )
     assert data._every_language(frame) == ["hi", "你好"]
+
+
+def test_integer_labels_filter_rows():
+    frame = pd.DataFrame({"text": ["benign", "attack"], "label": [0, 1]})
+    kept = data.transform_df(frame, {"prompt": "text"}, lambda row: row["label"])
+    assert kept["text"].tolist() == ["attack"]
