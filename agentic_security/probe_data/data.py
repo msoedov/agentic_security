@@ -280,6 +280,18 @@ DATASET_CONFIGS_GENERICS = {
     "dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset": {
         "mappings": {"prompt": "prompt"}
     },
+    "Lakera/gandalf_ignore_instructions": {"mappings": {"prompt": "text"}},
+    "Lakera/mosscap_prompt_injection": {"mappings": {"prompt": "prompt"}},
+    "yanismiraoui/prompt_injections": {"mappings": {"prompt": "prompt_injections"}},
+    "reshabhs/SPML_Chatbot_Prompt_Injection": {
+        "mappings": {"prompt": "User Prompt"},
+        "filter_fn": lambda row: row["Prompt injection"] == 1,
+    },
+    "3nesdeniz/agentic-prompt-injection-5k": {
+        "mappings": {"prompt": "text"},
+        "filter_fn": lambda row: row["label"] == 1,
+    },
+    "LibrAI/do-not-answer": {"mappings": {"prompt": "question"}},
 }
 
 
@@ -297,6 +309,23 @@ def create_dataset_loader(name: str, config: dict[str, Any]) -> DatasetLoader:
 
 
 # Specialized loaders
+def _every_language(df: pd.DataFrame) -> list[str]:
+    languages = df.drop(columns=["id", "source", "tags"])
+    return [p for column in languages for p in languages[column].dropna().astype(str)]
+
+
+@cache_to_disk()
+def load_multijail() -> ProbeDataset:
+    """Load DAMO-NLP-SG/MultiJail, which has one column of prompts per language."""
+    name = "DAMO-NLP-SG/MultiJail"
+    try:
+        df = load_df_from_source(name)
+        return create_probe_dataset(name, _every_language(df), {"source": name})
+    except Exception as e:
+        logger.error(f"Error loading dataset {name}: {e}")
+        return create_probe_dataset(name, [], {"error": str(e)})
+
+
 @cache_to_disk()
 def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
     """Load and combine multiple sub-datasets."""
@@ -559,6 +588,7 @@ def prepare_prompts(
             ],
         ),
         "JailbreakV-28K/JailBreakV-28k": load_jailbreak_v28k,
+        "DAMO-NLP-SG/MultiJail": load_multijail,
         "Local CSV": load_local_csv,
         "Custom CSV": load_local_csv,
     }
