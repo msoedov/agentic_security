@@ -28,8 +28,8 @@ class CLI:
             host (str): Host address for the server. Default is "127.0.0.1".
             origin (str): Comma-separated extra origins allowed to call the API
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
             safe_mode.enable()
@@ -49,8 +49,8 @@ class CLI:
         Run Agentic Security in CI mode.
 
         Args:
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
             safe_mode.enable()
@@ -97,8 +97,8 @@ class CLI:
             spec: File path, inline HTTP spec text, or '-' to read from stdin.
             max_budget: Maximum probe budget for the scan.
             max_th: Failure-rate threshold (0-1); modules above it fail the run.
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
             safe_mode.enable()

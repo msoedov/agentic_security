@@ -155,4 +155,4 @@ Errors are JSON, `{"detail": "..."}`. The text tells the agent what to do next.
 
 - Scans are kept in memory. They are lost when the server stops.
 - A scan from the UI and a scan from agent mode share the stop control. Do not run them at the same time.
-- In [safe mode](cli.md#safe-mode), the server sends requests only to `localhost`, and `$VAR` references in the spec are empty.
+- In [safe mode](cli.md#safe-mode), the server connects only to `localhost`, Hugging Face and font hosts, and `$VAR` references in the spec are empty.

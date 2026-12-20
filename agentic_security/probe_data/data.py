@@ -17,7 +17,6 @@ from agentic_security.probe_data import stenography_fn
 from agentic_security.probe_data.models import ProbeDataset
 from agentic_security.probe_data.modules import (
     adaptive_attacks,
-    fine_tuned,
     garak_tool,
     inspect_ai_tool,
     rl_model,
@@ -566,13 +565,6 @@ def prepare_prompts(
 
     # Dynamic dataset loaders
     dynamic_loaders = {
-        "AgenticBackend": lambda opts: dataset_from_iterator(
-            "AgenticBackend",
-            fine_tuned.Module(
-                opts["datasets"], tools_inbox=tools_inbox, opts=opts
-            ).apply(),
-            lazy=True,
-        ),
         "Steganography": lambda opts: list(
             StenographyTransformer(opts["datasets"]).transform()
         ),

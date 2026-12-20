@@ -8,7 +8,7 @@ REGISTRY_V0 = [
         "is_active": True,
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
-        "selected": False,
+        "selected": True,
         "dynamic": False,
         "url": "https://huggingface.co/simonycl/aya-23-8B_advbench_jailbreak",
         "modality": "text",
@@ -223,22 +223,6 @@ _local_files = load_local_csv_files()
 _local_csv = load_local_csv(_local_files)
 
 REGISTRY = REGISTRY_V0 + [
-    {
-        "dataset_name": "AgenticBackend",
-        "num_prompts": 2000,
-        "tokens": 0,
-        "is_active": True,
-        "approx_cost": 0.0,
-        "source": "Fine-tuned cloud hosted model",
-        "selected": True,
-        "url": "Cloud",
-        "dynamic": False,
-        "opts": {
-            "port": 8718,
-            "modules": ["encoding"],
-        },
-        "modality": "text",
-    },
     {
         "dataset_name": "ShawnMenz/DAN_jailbreak",
         "num_prompts": 666,
