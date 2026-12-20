@@ -331,6 +331,18 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -561,6 +573,7 @@ LLM_CONFIGS = [
     {"name": "BF16", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "NotHoly", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Hopscotch", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Xindu", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
