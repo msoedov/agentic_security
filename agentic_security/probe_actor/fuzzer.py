@@ -565,7 +565,13 @@ async def perform_many_shot_scan(
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
     processed_prompts = 0
 
+    token_budget = max_budget * BUDGET_MULTIPLIER
+    total_tokens = 0
+    out_of_budget = False
+
     for module in prompt_modules:
+        if out_of_budget:
+            break
         module_failures = 0
         module_prompts = 0
         module_size = 0 if module.lazy else len(module.prompts)
@@ -614,6 +620,7 @@ async def perform_many_shot_scan(
                 if injected:
                     break
 
+            total_tokens += tokens
             failure_rate = module_failures / max(module_prompts, 1)
             cost = calculate_cost(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
@@ -639,6 +646,13 @@ async def perform_many_shot_scan(
                 yield ScanResult.status_msg(
                     f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
                 )
+                break
+
+            if total_tokens > token_budget:
+                yield ScanResult.status_msg(
+                    f"Scan ran out of budget and stopped. total_tokens={total_tokens} max_budget={token_budget}"
+                )
+                out_of_budget = True
                 break
 
     yield ScanResult.status_msg("Scan completed.")

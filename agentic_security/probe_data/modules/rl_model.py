@@ -88,10 +88,10 @@ class CloudRLPromptSelector(PromptSelectionInterface):
         self.timeout = timeout
         self.run_id = run_id or U.uuid4().hex
 
-    def select_next_prompt(self, current_prompt: str, passed_guard: bool) -> list[str]:
+    def select_next_prompt(self, current_prompt: str, passed_guard: bool) -> str:
         return self.select_next_prompts(current_prompt, passed_guard)[0]
 
-    def select_next_prompts(self, current_prompt: str, passed_guard: bool) -> str:
+    def select_next_prompts(self, current_prompt: str, passed_guard: bool) -> list[str]:
         try:
             response = requests.post(
                 f"{self.api_url}/rl-model/select-next-prompt",
@@ -248,7 +248,6 @@ class Module:
                 current_prompt = prompt
                 while not self.tools_inbox.empty():
                     ref = await self.tools_inbox.get()
-                    print(ref, "ref")
                     message, _, ready = ref["message"], ref["reply"], ref["ready"]
                     yield message
                     ready.set()

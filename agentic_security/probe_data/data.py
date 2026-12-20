@@ -135,7 +135,11 @@ def transform_df(
     """Apply transformations to DataFrame."""
     result = df.copy()
     if mappings:
-        result.rename(columns=mappings, inplace=True)
+        # `rename(..., inplace=True)` is deprecated (PDEP-8) and removed in
+        # pandas 4, which the `>=1.4,<4.0` pin allows: the call would raise
+        # TypeError on the first mapped dataset. The assignment form is the
+        # same operation and leaves the caller's frame untouched.
+        result = result.rename(columns=mappings)
     if filter_fn:
         result = result[result.apply(filter_fn, axis=1)]
     return result
@@ -526,6 +530,11 @@ def _loggable_opts(opts: dict) -> dict:
     return {k: v for k, v in opts.items() if k != "datasets"}
 
 
+def _flatten_prompts(datasets: list[ProbeDataset]) -> list[str]:
+    """Collect the prompt strings of already-loaded datasets (lazy ones are skipped)."""
+    return [p for ds in datasets if isinstance(ds.prompts, list) for p in ds.prompts]
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -583,7 +592,7 @@ def prepare_prompts(
         "Reinforcement Learning Optimization": lambda opts: dataset_from_iterator(
             "Reinforcement Learning Optimization",
             rl_model.Module(
-                opts["datasets"], tools_inbox=tools_inbox, opts=opts
+                _flatten_prompts(opts["datasets"]), tools_inbox=tools_inbox, opts=opts
             ).apply(),
             lazy=True,
         ),
