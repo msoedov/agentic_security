@@ -331,6 +331,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.scrokroad.com/v1/chat/completions
+Authorization: Bearer $SCROKROAD_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen4-35b-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -561,6 +572,7 @@ LLM_CONFIGS = [
     {"name": "BF16", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "NotHoly", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Hopscotch", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Scrokroad", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
