@@ -23,6 +23,14 @@ class SafeModeError(PermissionError):
     pass
 
 
+_enabled = False
+
+
+def is_enabled() -> bool:
+    """Return True once safe mode has been enabled in this process."""
+    return _enabled
+
+
 def _decode_host(host: str | bytes | None) -> str | None:
     if isinstance(host, bytes):
         return host.decode(errors="replace")
@@ -73,6 +81,10 @@ def _audit(event: str, args: tuple):
 
 def enable():
     """Drop env vars outside KEEP_ENV and block non-loopback network for this process."""
+    global _enabled
+    if _enabled:
+        return
+    _enabled = True
     for key in list(os.environ):
         if key not in KEEP_ENV:
             del os.environ[key]

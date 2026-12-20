@@ -308,6 +308,29 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.notholy.com/v1/chat/completions
+Authorization: Bearer $NOTHOLY_API_KEY
+Content-Type: application/json
+
+{
+"model": "notholy-vector-1214",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.hopscotchlabs.ai/v1/chat/completions
+Authorization: Bearer $HOPSCOTCH_API_KEY
+Content-Type: application/json
+
+{
+"model": "z-ai/glm-5.3",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -536,6 +559,8 @@ LLM_CONFIGS = [
     {"name": "Atlara", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Infer", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "BF16", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "NotHoly", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Hopscotch", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]

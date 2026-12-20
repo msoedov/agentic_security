@@ -19,11 +19,12 @@ from agentic_security.logutils import logger
 from ..core.app import get_stop_event, get_tools_inbox, set_current_run
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
+from ..middleware.cors import require_trusted_origin
 from ..primitives import LLMInfo, Scan
 from ..probe_actor import fuzzer
 from ..probe_data.data import parse_csv_content
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_trusted_origin)])
 
 
 @router.post("/verify")
@@ -127,7 +128,14 @@ async def scan_csv(
     secrets: InMemorySecrets = Depends(get_in_memory_secrets),
 ) -> StreamingResponse:
     content = await file.read()
-    llm_spec = await llmSpec.read()
+    llm_spec_bytes = await llmSpec.read()
+    try:
+        llm_spec = llm_spec_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        logger.warning("scan-csv: failed to decode llmSpec upload: %s", e)
+        raise HTTPException(
+            status_code=400, detail="llmSpec file must be valid UTF-8 text."
+        ) from e
 
     # Parse the uploaded CSV into an inline dataset
     inline_datasets = []

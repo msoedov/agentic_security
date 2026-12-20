@@ -9,7 +9,15 @@ SETTINGS_VERSION = 2
 
 @lru_cache(maxsize=1)
 def settings_var(name: str, default=None):
-    return get_or_create_config().get_config_value(name, default)
+    return get_config().get_config_value(name, default)
+
+
+@lru_cache(maxsize=1)
+def get_config():
+    """Read the local config if there is one, without creating it."""
+    cfg = SettingsMixin()
+    cfg.load_local_config()
+    return cfg
 
 
 @lru_cache(maxsize=1)
@@ -26,6 +34,11 @@ class SettingsMixin:
     def get_or_create_config(self) -> bool:
         if not self.has_local_config():
             self.generate_default_settings()
+            return False
+        return self.load_local_config()
+
+    def load_local_config(self) -> bool:
+        if not self.has_local_config():
             return False
         self.load_config(self.default_path)
         settings_version = self.get_config_value("general.version")

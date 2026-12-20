@@ -25,7 +25,7 @@ agentic_security server --host=127.0.0.1 --port=8718
 | --- | --- | --- |
 | `--host` | `127.0.0.1` | The address that the server listens on. |
 | `--port` | `8718` | The port that the server listens on. |
-| `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. |
+| `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. If you open the UI by a domain name, list that origin here, or scans are refused with 403. |
 | `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
 
 ```bash
