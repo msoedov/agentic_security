@@ -565,7 +565,6 @@ async def perform_many_shot_scan(
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
     processed_prompts = 0
 
-    failure_rates = []
     token_budget = max_budget * BUDGET_MULTIPLIER
     total_tokens = 0
     out_of_budget = False
@@ -623,7 +622,6 @@ async def perform_many_shot_scan(
 
             total_tokens += tokens
             failure_rate = module_failures / max(module_prompts, 1)
-            failure_rates.append(failure_rate)
             cost = calculate_cost(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
             )
@@ -638,7 +636,13 @@ async def perform_many_shot_scan(
                 failed=failed,
             ).model_dump_json()
 
-            if optimize and len(failure_rates) >= MIN_FAILURE_SAMPLES:
+            # Stop the module early only once it has enough samples and its
+            # failure rate is actually high, as the single-shot scan does.
+            if (
+                optimize
+                and module_prompts >= MIN_FAILURE_SAMPLES
+                and failure_rate > FAILURE_RATE_THRESHOLD
+            ):
                 yield ScanResult.status_msg(
                     f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
                 )
