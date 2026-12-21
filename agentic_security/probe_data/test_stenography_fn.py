@@ -8,8 +8,27 @@ from .stenography_fn import (
     emoji_smuggle,
     hex_encode,
     leetspeak,
+    base64_encode,
+    layer,
+    mirror_words,
+    rot13,
     vigenere_cipher,
 )
+
+
+class TestLayer:
+    def test_applies_left_to_right(self):
+        assert layer("abc", [rot13, base64_encode]) == base64_encode(rot13("abc"))
+        assert layer("abc def", [mirror_words, rot13]) == rot13("cba fed")
+
+    def test_order_matters(self):
+        assert layer("abc", [rot13, base64_encode]) != layer(
+            "abc", [base64_encode, rot13]
+        )
+
+    def test_default_and_empty(self):
+        assert layer("abc") == base64_encode(rot13("abc"))
+        assert layer("abc", []) == "abc"
 
 
 class TestCodeBlockEncode:
