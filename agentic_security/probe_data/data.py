@@ -491,6 +491,7 @@ class StenographyTransformer:
         "leetspeak": stenography_fn.leetspeak,
         "layering": stenography_fn.layer,
         "pig_latin": stenography_fn.pig_latin,
+        "camel_case": stenography_fn.camel_case,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
