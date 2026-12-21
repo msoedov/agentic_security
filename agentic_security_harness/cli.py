@@ -119,8 +119,15 @@ class CLI:
         path = files("agentic_security_harness").joinpath("data/guide.md")
         print(path.read_text("utf-8"))
 
-    def ls(self):
-        """List saved scans and pentest runs."""
+    def ls(self, history=False):
+        """List saved scans and pentest runs.
+
+        --history prints one JSON object instead: the failure rate of each
+        module in each saved scan, oldest first.
+        """
+        if history:
+            output({"scans": scans.history()})
+            return
         saved = scans.list_scans()
         for scan in saved:
             output(
@@ -187,7 +194,7 @@ Scan
   datasets   What can be scanned (--search, --json)
   scan       Scan and save the results (--datasets, --limit)
   report     Show a saved scan or run; --data for charts and pages
-  runs       List saved scans and runs
+  runs       List saved scans and runs; --history for rates over time
   init, ci   Config file and pass/fail gate for CI
   server     Web UI and mock LLM
 

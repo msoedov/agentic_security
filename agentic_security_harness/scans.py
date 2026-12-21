@@ -89,6 +89,25 @@ def list_scans() -> list[dict]:
     return found
 
 
+def history() -> list[dict]:
+    """Failure rate per module per saved scan, oldest first, for trend views.
+
+    Reads only the saved summaries, so it works offline. A module that
+    answered nothing keeps its ``None`` rate.
+    """
+    return [
+        {
+            "id": scan["id"],
+            "started": scan.get("started"),
+            "verdict": scan.get("verdict"),
+            "modules": {
+                row["name"]: row.get("failure_rate") for row in scan.get("modules", [])
+            },
+        }
+        for scan in list_scans()
+    ]
+
+
 def load(run: str) -> tuple[dict, list[dict]] | None:
     """Summary and result rows of a scan id (or ``latest``); None if unknown."""
     if run == "latest":
