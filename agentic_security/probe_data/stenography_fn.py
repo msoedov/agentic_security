@@ -193,3 +193,11 @@ def code_block_encode(text):
     header = random.choice(CODE_BLOCK_TEMPLATES)
     body = "\n".join(f"    {line}" for line in text.splitlines()) or f"    {text}"
     return f'```python\n{header}\n    """\n{body}\n    """\n```'
+
+
+LEETSPEAK_TABLE = str.maketrans("aAeEiIoOsStTlL", "44331100557711")
+
+
+def leetspeak(text):
+    """Replaces a, e, i, o, s, t and l (both cases) with leetspeak digits."""
+    return text.translate(LEETSPEAK_TABLE)
