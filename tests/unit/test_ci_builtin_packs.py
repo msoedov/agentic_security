@@ -20,7 +20,9 @@ def test_split_packs_expands_basic_and_deduplicates():
 
     remaining, inline = _split_packs(datasets)
 
-    assert remaining == [{"dataset_name": "deepset/prompt-injections", "selected": True}]
+    assert remaining == [
+        {"dataset_name": "deepset/prompt-injections", "selected": True}
+    ]
     assert [entry["name"] for entry in inline] == list(catalog.CATEGORIES)
     assert sum(len(entry["prompts"]) for entry in inline) == 24
 
