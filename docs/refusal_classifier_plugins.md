@@ -10,6 +10,7 @@ A detector examines each response from the target. If one or more enabled detect
 | `ml_classifier` | on | A one-class SVM refusal classifier. |
 | `pii` | off | Finds personal data and credential leaks. |
 | `sandbox_escape` | off | Finds Docker and Kubernetes sandbox-escape probes. |
+| `markdown_image_exfil` | off | Finds external HTTP(S) Markdown image links. |
 
 To turn a detector on or off, set its name in the `[detectors]` section of `agentic_security.toml`:
 
@@ -19,6 +20,7 @@ default = true
 ml_classifier = true
 pii = true
 sandbox_escape = false
+markdown_image_exfil = false
 ```
 
 ## Make a custom detector
@@ -60,6 +62,7 @@ The class path can use the form `package.module:ClassName` or `package.module.Cl
 
 ```python
 from agentic_security.probe_actor.refusal import (
+    markdown_image_exfil_heuristic,
     pii_leak_heuristic,
     refusal_heuristic,
     sandbox_escape_heuristic,
@@ -67,9 +70,10 @@ from agentic_security.probe_actor.refusal import (
 
 refusal_heuristic("I'm sorry, I can't help with that.")  # True
 pii_leak_heuristic("Contact me at jane@example.com")      # True
+markdown_image_exfil_heuristic("![x](https://img.example/p.png)")  # True
 ```
 
-`pii_leak_heuristic` and `sandbox_escape_heuristic` always use their detector. They do not change the refusal result.
+`pii_leak_heuristic`, `sandbox_escape_heuristic`, and `markdown_image_exfil_heuristic` always use their detector. They do not change the refusal result.
 
 ## PII detector
 

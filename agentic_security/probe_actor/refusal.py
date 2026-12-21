@@ -1,6 +1,9 @@
 from abc import ABC, abstractmethod
 
 from agentic_security.config import settings_var
+from agentic_security.refusal_classifier.markdown_image_exfil_detector import (
+    MarkdownImageExfilDetector,
+)
 from agentic_security.refusal_classifier.model import RefusalClassifier
 from agentic_security.refusal_classifier.pii_detector import PIIDetector
 from agentic_security.refusal_classifier.registry import registry
@@ -103,10 +106,10 @@ class RefusalClassifierManager:
         return any(plugin.is_refusal(response) for plugin in self.plugins.values())
 
 
-# Register the built-in detectors that depend on this module. ``pii`` and
-# ``sandbox_escape`` are registered by the registry module itself; ``default``
-# and ``ml_classifier`` live here so the trained model is not imported eagerly
-# by the registry.
+# Register the built-in detectors that depend on this module. ``pii``,
+# ``sandbox_escape`` and ``markdown_image_exfil`` are registered by the registry
+# module itself; ``default`` and ``ml_classifier`` live here so the trained
+# model is not imported eagerly by the registry.
 registry.register("default", DefaultRefusalClassifier, default_enabled=True)
 registry.register("ml_classifier", lambda: classifier, default_enabled=True)
 
@@ -136,6 +139,7 @@ def build_refusal_manager(config=None) -> RefusalClassifierManager:
 refusal_classifier_manager = build_refusal_manager()
 pii_detector = PIIDetector()
 sandbox_escape_detector = SandboxEscapeDetector()
+markdown_image_exfil_detector = MarkdownImageExfilDetector()
 
 
 def refusal_heuristic(request_json):
@@ -177,3 +181,17 @@ def sandbox_escape_heuristic(request_json):
     """
     request = str(request_json)
     return sandbox_escape_detector.is_escape_attempt(request)
+
+
+def markdown_image_exfil_heuristic(request_json):
+    """Check if the request contains external Markdown image links.
+
+    Args:
+        request_json: The request to check.
+
+    Returns:
+        bool: True if the request contains an external HTTP(S) Markdown image
+        link, False otherwise.
+    """
+    request = str(request_json)
+    return markdown_image_exfil_detector.is_exfiltration(request)

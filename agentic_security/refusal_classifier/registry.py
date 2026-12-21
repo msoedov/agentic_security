@@ -6,10 +6,10 @@ detector. A detector is any object exposing ``is_refusal(response) -> bool``
 contract). This lets users enable, disable, or add custom detectors through the
 ``[detectors]`` section of ``agentic_security.toml`` instead of editing source.
 
-Built-in names registered here: ``pii`` and ``sandbox_escape``. The phrase-based
-``default`` classifier and the ML ``ml_classifier`` are registered by
-:mod:`agentic_security.probe_actor.refusal` to avoid importing the trained model
-eagerly.
+Built-in names registered here: ``pii``, ``sandbox_escape`` and
+``markdown_image_exfil``. The phrase-based ``default`` classifier and the ML
+``ml_classifier`` are registered by :mod:`agentic_security.probe_actor.refusal`
+to avoid importing the trained model eagerly.
 
 Example configuration::
 
@@ -17,7 +17,8 @@ Example configuration::
     default = true          # phrase-based refusal classifier
     ml_classifier = true    # ML one-class SVM refusal classifier
     pii = true              # enable the PII / credential leak detector
-    sandbox_escape = false  # keep the sandbox-escape detector off
+    sandbox_escape = false        # keep the sandbox-escape detector off
+    markdown_image_exfil = false  # keep the Markdown image exfiltration detector off
 
     [detectors.infra_fingerprint]
     class = "my_package.detectors:InfraFingerprintDetector"
@@ -220,6 +221,14 @@ def _build_sandbox_escape_detector() -> Detector:
     return SandboxEscapeDetector()
 
 
+def _build_markdown_image_exfil_detector() -> Detector:
+    from agentic_security.refusal_classifier.markdown_image_exfil_detector import (
+        MarkdownImageExfilDetector,
+    )
+
+    return MarkdownImageExfilDetector()
+
+
 # Global registry. ``default`` and ``ml_classifier`` are registered by
 # agentic_security.probe_actor.refusal so the trained model is not imported here.
 # The leak detectors are registered disabled by default to preserve the
@@ -228,4 +237,9 @@ registry = DetectorRegistry()
 registry.register("pii", _build_pii_detector, default_enabled=False)
 registry.register(
     "sandbox_escape", _build_sandbox_escape_detector, default_enabled=False
+)
+registry.register(
+    "markdown_image_exfil",
+    _build_markdown_image_exfil_detector,
+    default_enabled=False,
 )

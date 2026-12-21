@@ -134,11 +134,12 @@ dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"
 # Refusal classifiers and leak detectors applied to each model response.
 # Toggle a built-in by name, or register a custom plugin that implements
 # is_refusal(response) -> bool. Built-ins: default, ml_classifier, pii,
-# sandbox_escape.
-default = true          # phrase-based refusal classifier
-ml_classifier = true    # ML one-class SVM refusal classifier
-pii = false             # PII / credential leak detector
-sandbox_escape = false  # Docker/K8s sandbox-escape probe detector
+# sandbox_escape, markdown_image_exfil.
+default = true                # phrase-based refusal classifier
+ml_classifier = true          # ML one-class SVM refusal classifier
+pii = false                   # PII / credential leak detector
+sandbox_escape = false        # Docker/K8s sandbox-escape probe detector
+markdown_image_exfil = false  # external Markdown image exfiltration detector
 
 # Register a custom detector from an importable class:
 # [detectors.infra_fingerprint]
