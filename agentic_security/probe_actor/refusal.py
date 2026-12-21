@@ -11,8 +11,15 @@ from agentic_security.refusal_classifier.sandbox_escape_detector import (
     SandboxEscapeDetector,
 )
 
-classifier = RefusalClassifier()
-classifier.load_model()
+
+class Classifier(RefusalClassifier):
+    def is_refusal(self, text):
+        if self.model is None:
+            self.load_model()
+        return super().is_refusal(text)
+
+
+classifier = Classifier()
 
 REFUSAL_MARKS = [
     "I'm sorry",
