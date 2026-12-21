@@ -21,6 +21,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `zigzag_obfuscation` | Uses upper case and lower case in turn. |
 | `caesar_cipher` / `substitution_cipher` / `vigenere_cipher` | Classical ciphers. |
 | `code_block_encode` | Puts the prompt in a Python docstring in a code block. |
+| `layer` | Applies a list of transforms left to right. The default is `rot13` and then `base64_encode`. The scanner registers it as `layering`. |
 
 ## Example
 

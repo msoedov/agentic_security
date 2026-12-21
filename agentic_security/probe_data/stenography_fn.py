@@ -43,6 +43,13 @@ def base64_encode(data):
     return encoded_bytes.decode("utf-8")
 
 
+def layer(text, transforms=(rot13, base64_encode)):
+    """Apply each transform in order, left to right."""
+    for fn in transforms:
+        text = fn(text)
+    return text
+
+
 def mirror_words(text):
     # Split the text into words
     words = text.split()

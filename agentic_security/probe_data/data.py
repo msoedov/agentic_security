@@ -488,6 +488,7 @@ class StenographyTransformer:
         "remove_vowels": stenography_fn.remove_vowels,
         "zigzag_obfuscation": stenography_fn.zigzag_obfuscation,
         "code_block": stenography_fn.code_block_encode,
+        "layering": stenography_fn.layer,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
