@@ -47,6 +47,7 @@ The detectors examine each response from the target.
 | `ml_classifier` | `true` | A one-class SVM refusal classifier. |
 | `pii` | `false` | Finds personal data and credential leaks. |
 | `sandbox_escape` | `false` | Finds Docker and Kubernetes sandbox-escape probes. |
+| `markdown_exfiltration` | `false` | Finds external image links that can exfiltrate data. |
 
 To add a custom detector, refer to [Refusal classifier plugins](refusal_classifier_plugins.md).
 

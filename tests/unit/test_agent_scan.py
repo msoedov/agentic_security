@@ -114,14 +114,15 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "prompt-injection",
         "system-prompt-leak",
         "data-leak",
+        "markdown-exfiltration",
         "obfuscation",
     ]
-    assert summary["totals"]["sent"] == 24
+    assert summary["totals"]["sent"] == 30
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 24
+    assert len(await catalog.load("basic")) == 30
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
