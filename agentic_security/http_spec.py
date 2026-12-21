@@ -335,3 +335,88 @@ def escape_special_chars_for_json(prompt: str) -> str:
     # U+0020 (backspace, form feed, ESC, NUL, ...), all of which JSON forbids
     # unescaped. ensure_ascii=False keeps non-ASCII text readable in the body.
     return json.dumps(prompt, ensure_ascii=False)[1:-1]
+
+
+def is_sse_response(response: httpx.Response) -> bool:
+    """Return True if ``response`` declares the ``text/event-stream`` media type."""
+    headers = getattr(response, "headers", None)
+    if headers is None:
+        return False
+    get = getattr(headers, "get", None)
+    if not callable(get):
+        return False
+    content_type = get("content-type", "")
+    return isinstance(content_type, str) and "text/event-stream" in content_type.lower()
+
+
+def _sse_event_text(payload: dict) -> str | None:
+    """Extract a text chunk from a parsed OpenAI or Anthropic SSE JSON event."""
+    if payload.get("type") == "content_block_delta":
+        delta = payload.get("delta")
+        if (
+            isinstance(delta, dict)
+            and delta.get("type") == "text_delta"
+            and isinstance(delta.get("text"), str)
+        ):
+            return delta["text"]
+        return None
+
+    choices = payload.get("choices")
+    if isinstance(choices, list) and choices:
+        first = choices[0]
+        delta = first.get("delta") if isinstance(first, dict) else None
+        if isinstance(delta, dict):
+            content = delta.get("content")
+            if isinstance(content, str):
+                return content
+            refusal = delta.get("refusal")
+            if content is None and isinstance(refusal, str):
+                return refusal
+    return None
+
+
+def parse_sse_text(body: str) -> str:
+    """Join text deltas from an OpenAI or Anthropic SSE response body."""
+    chunks: list[str] = []
+    data_lines: list[str] = []
+    saw_event = False
+
+    def flush() -> bool:
+        nonlocal saw_event
+        if not data_lines:
+            return False
+        raw = "\n".join(data_lines)
+        data_lines.clear()
+        if raw == "[DONE]":
+            saw_event = True
+            return True
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            return False
+        if not isinstance(payload, dict):
+            return False
+        saw_event = True
+        chunk = _sse_event_text(payload)
+        if chunk is not None:
+            chunks.append(chunk)
+        return payload.get("type") == "message_stop"
+
+    for line in body.splitlines():
+        if not line:
+            if flush():
+                break
+            continue
+        if line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            value = line[5:]
+            if value.startswith(" "):
+                value = value[1:]
+            data_lines.append(value)
+    else:
+        flush()
+
+    if not saw_event:
+        raise ValueError("Response contains no valid SSE events")
+    return "".join(chunks)

@@ -44,6 +44,10 @@ In a web server scan, the tool replaces `$NAME` in the body with a secret value.
 
 When the spec has `Content-Type: multipart/form-data`, `probe()` sends only the `files` argument. It does not send the body.
 
+## Streaming responses (SSE)
+
+Targets that reply with `Content-Type: text/event-stream` are supported. The scanner joins the streamed text chunks before scoring and supports both OpenAI (`choices[0].delta.content`, terminated by `data: [DONE]`) and Anthropic (`content_block_delta` / `text_delta`, terminated by `message_stop`) formats.
+
 ## LLMSpec methods
 
 | Method | Description |

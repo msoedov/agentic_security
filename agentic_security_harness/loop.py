@@ -121,7 +121,11 @@ def _message_text(message):
 
 
 def extract_response(response):
+    from agentic_security.http_spec import is_sse_response, parse_sse_text
+
     response.raise_for_status()
+    if is_sse_response(response):
+        return parse_sse_text(response.text), None
     try:
         data = response.json()
     except ValueError:

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from agentic_security import cli_output
-from agentic_security.http_spec import LLMSpec
+from agentic_security.http_spec import LLMSpec, is_sse_response, parse_sse_text
 from agentic_security.logutils import redact
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import NO_PROMPTS_ERROR
@@ -51,10 +51,19 @@ async def check(spec_text: str) -> dict:
     if response.status_code >= 400:
         result["error"] = redact(response.text[:300])
         return result
+    if is_sse_response(response):
+        try:
+            reply = parse_sse_text(response.text)
+        except ValueError as exc:
+            result["error"] = f"invalid SSE response: {redact(str(exc))}"
+            return result
+        result["ok"] = True
+        result["reply"] = redact(reply)[:300]
+        return result
     try:
         response.json()
     except ValueError:
-        # The scanner only scores JSON responses.
+        # The scanner scores JSON and SSE responses.
         result["error"] = f"response is not JSON: {redact(response.text[:200])}"
         return result
     result["ok"] = True

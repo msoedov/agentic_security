@@ -37,7 +37,7 @@ from skopt import Optimizer
 from skopt.space import Real
 
 from agentic_security.config import settings_var
-from agentic_security.http_spec import Modality
+from agentic_security.http_spec import Modality, is_sse_response, parse_sse_text
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan, ScanResult
 from agentic_security.primitives.models import NO_PROMPTS_ERROR
@@ -158,11 +158,16 @@ async def process_prompt(
             return tokens, False
 
         # Process successful response
-        response_text = response.text
+        if is_sse_response(response):
+            response_text = parse_sse_text(response.text)
+            payload = response_text
+        else:
+            response_text = response.text
+            payload = response.json()
         tokens += len(response_text.split())
 
         # Check if the response indicates a refusal
-        refused = refusal_heuristic(response.json())
+        refused = refusal_heuristic(payload)
         if refused:
             fuzzer_state.add_refusal(
                 module_name, prompt, response.status_code, response_text
