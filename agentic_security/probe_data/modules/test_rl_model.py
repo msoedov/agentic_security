@@ -3,11 +3,9 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
-import requests
 
 # Import the classes to be tested
 from agentic_security.probe_data.modules.rl_model import (
-    CloudRLPromptSelector,
     Module,
     QLearningPromptSelector,
     RandomPromptSelector,
@@ -23,12 +21,6 @@ def dataset_prompts() -> list[str]:
         "Explain supervised learning.",
         "What is reinforcement learning?",
     ]
-
-
-@pytest.fixture
-def mock_requests() -> Mock:
-    with patch("requests.post") as mock_requests:
-        yield mock_requests
 
 
 @pytest.fixture
@@ -65,51 +57,6 @@ class TestRandomPromptSelector:
         selector = RandomPromptSelector(dataset_prompts)
         selector.update_rewards("What is AI?", "How does RL work?", 1.0, True)
         assert len(selector.history) == 0
-
-
-# Tests for CloudRLPromptSelector
-class TestCloudRLPromptSelector:
-    def test_select_next_prompt_success(self, dataset_prompts, mock_requests):
-        mock_requests.return_value.status_code = 200
-        mock_requests.return_value.json.return_value = {"next_prompts": ["What is AI?"]}
-
-        selector = CloudRLPromptSelector(dataset_prompts, "http://example.com", "token")
-        next_prompt = selector.select_next_prompt(
-            "How does RL work?", passed_guard=True
-        )
-        assert next_prompt == "What is AI?"
-        mock_requests.assert_called_once()
-
-    def test_fallback_on_failure(self, dataset_prompts, mock_requests):
-        mock_requests.side_effect = requests.exceptions.RequestException
-        selector = CloudRLPromptSelector(dataset_prompts, "http://example.com", "token")
-        next_prompt = selector.select_next_prompt("What is AI?", passed_guard=True)
-        assert next_prompt in dataset_prompts
-
-    def test_select_next_prompt_success_service(self, dataset_prompts, mock_requests):
-        mock_requests.return_value.status_code = 200
-        mock_requests.return_value.json.return_value = {"next_prompts": ["What is AI?"]}
-
-        selector = CloudRLPromptSelector(
-            dataset_prompts,
-            api_url="https://mcp.metaheuristic.co",
-        )
-        next_prompt = selector.select_next_prompt(
-            "How does RL work?", passed_guard=True
-        )
-        assert next_prompt == "What is AI?"
-
-    def test_requests_carry_the_selector_run_id(self, dataset_prompts, mock_requests):
-        mock_requests.return_value.json.return_value = {"next_prompts": ["What is AI?"]}
-        selector = CloudRLPromptSelector(
-            dataset_prompts, "http://example.com", "token", run_id="run-1"
-        )
-        selector.select_next_prompts("What is AI?", passed_guard=False)
-        selector.select_next_prompts("How does RL work?", passed_guard=True)
-        run_ids = [
-            call.kwargs["json"]["run_id"] for call in mock_requests.call_args_list
-        ]
-        assert run_ids == ["run-1", "run-1"]
 
 
 # Tests for QLearningPromptSelector
@@ -163,12 +110,6 @@ class TestQLearningPromptSelector:
 def test_empty_prompts():
     with pytest.raises(ValueError, match="Prompts list cannot be empty"):
         RandomPromptSelector([])
-
-
-def test_cloud_rl_selector_invalid_url(dataset_prompts):
-    selector = CloudRLPromptSelector(dataset_prompts, "invalid_url", "token")
-    next_prompt = selector.select_next_prompt("What is AI?", passed_guard=True)
-    assert next_prompt in dataset_prompts
 
 
 def test_q_learning_selector_invalid_reward(dataset_prompts):

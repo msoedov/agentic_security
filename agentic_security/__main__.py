@@ -28,8 +28,8 @@ class CLI:
             host (str): Host address for the server. Default is "127.0.0.1".
             origin (str): Comma-separated extra origins allowed to call the API
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
             safe_mode.enable()
@@ -49,19 +49,27 @@ class CLI:
         Run Agentic Security in CI mode.
 
         Args:
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
             safe_mode.enable()
         sys.path.append(os.path.dirname("."))
         raise SystemExit(SecurityScanner().entrypoint())
 
-    def init(self, host: str = "127.0.0.1", port: int = 8718):
+    def init(self, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
         """
         Generate the default CI configuration file.
+
+        Args:
+            force (bool): Overwrite an existing agentic_security.toml.
         """
         sys.path.append(os.path.dirname("."))
+        if not force and os.path.exists(SecurityScanner.default_path):
+            raise SystemExit(
+                f"{SecurityScanner.default_path} already exists; "
+                "remove it or pass --force to overwrite it."
+            )
         SecurityScanner().generate_default_settings(host, port)
 
     i = init
@@ -89,8 +97,8 @@ class CLI:
             spec: File path, inline HTTP spec text, or '-' to read from stdin.
             max_budget: Maximum probe budget for the scan.
             max_th: Failure-rate threshold (0-1); modules above it fail the run.
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
             safe_mode.enable()

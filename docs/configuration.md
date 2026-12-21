@@ -29,11 +29,10 @@ Each table is one dataset to scan. Get the dataset names from `agentic_security 
 [modules.aya-23-8B_advbench_jailbreak]
 dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"
 
-[modules.AgenticBackend]
-dataset_name = "AgenticBackend"
-[modules.AgenticBackend.opts]
+[modules.Garak]
+dataset_name = "Garak"
+[modules.Garak.opts]
 port = 8718
-modules = ["encoding"]
 ```
 
 The `opts` table goes to the dataset module. Each module has different options.

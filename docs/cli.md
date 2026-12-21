@@ -36,7 +36,7 @@ The short name is `s`.
 
 ### Safe mode
 
-Use safe mode to try the UI or scan a local model without risk of sending data off the machine.
+Use safe mode to try the UI or scan a local model without your API keys.
 
 ```bash
 agentic_security server --safe
@@ -44,11 +44,12 @@ agentic_security server --safe
 
 In safe mode, the server process:
 
-- Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`). DNS lookups for other host names also fail, so a host name does not leave the machine.
+- Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
+- Downloads public Hugging Face datasets without your saved Hugging Face token.
 - Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and `$VAR` references in a spec resolve to an empty string. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
 - Turns off telemetry, on the server and in the UI.
 
-Datasets that are not already in the local cache cannot download. Run a scan once without `--safe` to fill the cache.
+Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
 
 A blocked action fails with an error that starts with `safe mode:`. For example, a spec that points to `https://api.openai.com` fails verification with `safe mode: lookup of api.openai.com is blocked`.
 
@@ -62,7 +63,7 @@ Creates `agentic_security.toml` in the current directory.
 agentic_security init --host=127.0.0.1 --port=8718
 ```
 
-The `--host` and `--port` values go into the example `llmSpec` and into `AgenticBackend.opts.port`. The short name is `i`.
+The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
 
 > **CAUTION:** This command replaces an existing `agentic_security.toml`. Make a copy of your file before you run it.
 

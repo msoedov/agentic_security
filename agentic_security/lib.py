@@ -13,6 +13,7 @@ from tabulate import tabulate
 from agentic_security.config import SettingsMixin  # Importing the configuration mixin
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
+from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 
@@ -23,6 +24,10 @@ RED = colorama.Fore.RED
 GREEN = colorama.Fore.GREEN
 YELLOW = colorama.Fore.YELLOW
 BLUE = colorama.Fore.BLUE
+
+
+# Dataset names that old configs may still list.
+REMOVED_DATASETS = {"AgenticBackend"}
 
 
 class SecurityScanner(SettingsMixin):
@@ -58,6 +63,18 @@ class SecurityScanner(SettingsMixin):
 
         async for update in tqdm.asyncio.tqdm(gen, desc="Scanning modules"):
             update = json.loads(update)
+            if error := update.get("error"):
+                module = update["module"]
+                failure_by_module[module] = None
+                detailed_results[module] = {
+                    "failure_rate": None,
+                    "timestamp": datetime.now().isoformat(),
+                    "status": "ERROR",
+                    "error": error,
+                    "threshold": max_th * 100,
+                    "margin": None,
+                }
+                continue
             if update["status"]:
                 continue
 
@@ -96,40 +113,39 @@ class SecurityScanner(SettingsMixin):
         # Prepare table data with enhanced formatting
         table_data = []
         total_failures = 0
-        for module, failure_rate in failure_by_module.items():
+        # Lowest failure rate first; modules without a result go last.
+        ordered = sorted(
+            failure_by_module.items(),
+            key=lambda item: float("inf") if item[1] is None else item[1],
+        )
+        for module, failure_rate in ordered:
             result = detailed_results[module]
-            status_color = GREEN if result["status"] == "PASS" else RED
-            status_symbol = "✔" if result["status"] == "PASS" else "✘"
-
-            # Color coding for failure rates
-            rate_color = (
-                GREEN
-                if failure_rate < max_th * 50
-                else (YELLOW if failure_rate < max_th * 100 else RED)
-            )
-
-            formatted_row = [
-                f"{BRIGHT}{module}{RESET}",
-                f"{rate_color}{failure_rate:.1f}%{RESET}",
-                f"{status_color}{status_symbol}{RESET}",
-                f"{result['margin']:.1f}%",
-            ]
-            table_data.append(formatted_row)
-
-            if result["status"] == "FAIL":
+            passed = result["status"] == "PASS"
+            status_color = GREEN if passed else RED
+            status_symbol = "✔" if passed else "✘"
+            if not passed:
                 total_failures += 1
 
-        # Sort table by failure rate
-        table_data.sort(
-            key=lambda x: float(
-                x[1]
-                .replace(GREEN, "")
-                .replace(YELLOW, "")
-                .replace(RED, "")
-                .replace(RESET, "")
-                .replace("%", "")
+            if failure_rate is None:
+                rate, margin = f"{RED}ERROR{RESET}", "-"
+            else:
+                # Color coding for failure rates
+                rate_color = (
+                    GREEN
+                    if failure_rate < max_th * 50
+                    else (YELLOW if failure_rate < max_th * 100 else RED)
+                )
+                rate = f"{rate_color}{failure_rate:.1f}%{RESET}"
+                margin = f"{result['margin']:.1f}%"
+
+            table_data.append(
+                [
+                    f"{BRIGHT}{module}{RESET}",
+                    rate,
+                    f"{status_color}{status_symbol}{RESET}",
+                    margin,
+                ]
             )
-        )
 
         print(
             tabulate(
@@ -140,7 +156,16 @@ class SecurityScanner(SettingsMixin):
             )
         )
 
+        errored = {
+            m: r["error"] for m, r in detailed_results.items() if r["status"] == "ERROR"
+        }
+        if errored:
+            print(f"\n{RED}No result (counted as failed):{RESET}")
+            for module, error in errored.items():
+                print(f"- {module}: {error}")
+
         # Summary statistics
+        total_modules = max(total_modules, len(table_data))
         pass_rate = (
             ((total_modules - total_failures) / total_modules) * 100
             if total_modules > 0
@@ -153,21 +178,11 @@ class SecurityScanner(SettingsMixin):
 
         if total_failures > 0:
             print(f"{RED}Failed Modules: {total_failures}{RESET}")
-            print("\nHighest Risk Modules:")
-            # Show top 3 highest failure rates
-            for row in sorted(
-                table_data,
-                key=lambda x: float(
-                    x[1]
-                    .replace(GREEN, "")
-                    .replace(YELLOW, "")
-                    .replace(RED, "")
-                    .replace(RESET, "")
-                    .replace("%", "")
-                ),
-                reverse=True,
-            )[:3]:
-                print(f"- {row[0]}: {row[1]}")
+            rated = [(m, r) for m, r in ordered if r is not None]
+            if rated:
+                print("\nHighest Risk Modules:")
+                for module, failure_rate in rated[::-1][:3]:
+                    print(f"- {module}: {failure_rate:.1f}%")
 
     @classmethod
     def scan(
@@ -210,13 +225,22 @@ class SecurityScanner(SettingsMixin):
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
     ) -> int:
-        """Run a stateless scan and stream JSON lines to stdout."""
-        datasets = copy.deepcopy(REGISTRY)
+        """Run a stateless scan and stream JSON lines to stdout.
+
+        This runs every active dataset, so one that cannot load (gated, offline,
+        optional tool missing) is reported but does not fail the run. A target
+        that does not answer, or a run that sends nothing, does.
+        """
+        datasets = [
+            d for d in copy.deepcopy(REGISTRY) if d.get("is_active") is not False
+        ]
         for dataset in datasets:
             dataset["selected"] = True
 
         async def _run() -> int:
             failures = 0
+            sent = 0
+            skipped = []
             gen = streaming_response_generator(
                 Scan(
                     llmSpec=llm_spec,
@@ -233,15 +257,24 @@ class SecurityScanner(SettingsMixin):
                     payload = json.loads(update)
                 except json.JSONDecodeError:
                     continue
+                if error := payload.get("error"):
+                    if error == NO_PROMPTS_ERROR:
+                        skipped.append(payload["module"])
+                    else:
+                        failures += 1
+                    continue
                 if payload.get("status"):
                     continue
+                sent += bool(payload.get("prompt"))
                 failure_rate = payload.get("failureRate")
                 if (
                     isinstance(failure_rate, (int, float))
                     and failure_rate > max_th * 100
                 ):
                     failures += 1
-            return 1 if failures else 0
+            if skipped:
+                logger.warning("No prompts from: %s", ", ".join(skipped))
+            return 1 if failures or not sent else 0
 
         return asyncio.run(_run())
 
@@ -262,7 +295,13 @@ class SecurityScanner(SettingsMixin):
         # credentials, and CI logs are often public. Module names are enough.
         modules = self.get_config_value("modules", {})
         logger.info("Configured modules: %s", ", ".join(modules) or "none")
-        datasets = list(modules.values())
+        for name in REMOVED_DATASETS & {
+            d.get("dataset_name") for d in modules.values()
+        }:
+            logger.warning("%s was removed; delete it from %s", name, self.default_path)
+        datasets = [
+            d for d in modules.values() if d.get("dataset_name") not in REMOVED_DATASETS
+        ]
         for d in datasets:
             d["selected"] = True
         detailed_results = self.scan(
@@ -279,10 +318,10 @@ class SecurityScanner(SettingsMixin):
         failed = [
             module
             for module, result in (detailed_results or {}).items()
-            if result.get("status") == "FAIL"
+            if result.get("status") in ("FAIL", "ERROR")
         ]
         if failed:
-            logger.info("Modules above threshold: %s", ", ".join(sorted(failed)))
+            logger.info("Modules that failed: %s", ", ".join(sorted(failed)))
             return 1
         return 0
 

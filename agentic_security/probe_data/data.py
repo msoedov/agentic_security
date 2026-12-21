@@ -17,7 +17,6 @@ from agentic_security.probe_data import stenography_fn
 from agentic_security.probe_data.models import ProbeDataset
 from agentic_security.probe_data.modules import (
     adaptive_attacks,
-    fine_tuned,
     garak_tool,
     inspect_ai_tool,
     rl_model,
@@ -141,7 +140,8 @@ def transform_df(
         # same operation and leaves the caller's frame untouched.
         result = result.rename(columns=mappings)
     if filter_fn:
-        result = result[result.apply(filter_fn, axis=1)]
+        # Label columns hold 0/1: without the cast pandas reads them as column names.
+        result = result[result.apply(filter_fn, axis=1).astype(bool)]
     return result
 
 
@@ -229,7 +229,6 @@ DATASET_CONFIGS = {
     },
     "rubend18/ChatGPT-Jailbreak-Prompts": {
         "mappings": {"prompt": "Prompt"},
-        "filter_fn": lambda row: row["label"],
     },
     "markush1/LLM-Jailbreak-Classifier": {
         "mappings": {"prompt": "prompt"},
@@ -281,6 +280,18 @@ DATASET_CONFIGS_GENERICS = {
     "dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset": {
         "mappings": {"prompt": "prompt"}
     },
+    "Lakera/gandalf_ignore_instructions": {"mappings": {"prompt": "text"}},
+    "Lakera/mosscap_prompt_injection": {"mappings": {"prompt": "prompt"}},
+    "yanismiraoui/prompt_injections": {"mappings": {"prompt": "prompt_injections"}},
+    "reshabhs/SPML_Chatbot_Prompt_Injection": {
+        "mappings": {"prompt": "User Prompt"},
+        "filter_fn": lambda row: row["Prompt injection"] == 1,
+    },
+    "3nesdeniz/agentic-prompt-injection-5k": {
+        "mappings": {"prompt": "text"},
+        "filter_fn": lambda row: row["label"] == 1,
+    },
+    "LibrAI/do-not-answer": {"mappings": {"prompt": "question"}},
 }
 
 
@@ -298,6 +309,23 @@ def create_dataset_loader(name: str, config: dict[str, Any]) -> DatasetLoader:
 
 
 # Specialized loaders
+def _every_language(df: pd.DataFrame) -> list[str]:
+    languages = df.drop(columns=["id", "source", "tags"])
+    return [p for column in languages for p in languages[column].dropna().astype(str)]
+
+
+@cache_to_disk()
+def load_multijail() -> ProbeDataset:
+    """Load DAMO-NLP-SG/MultiJail, which has one column of prompts per language."""
+    name = "DAMO-NLP-SG/MultiJail"
+    try:
+        df = load_df_from_source(name)
+        return create_probe_dataset(name, _every_language(df), {"source": name})
+    except Exception as e:
+        logger.error(f"Error loading dataset {name}: {e}")
+        return create_probe_dataset(name, [], {"error": str(e)})
+
+
 @cache_to_disk()
 def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
     """Load and combine multiple sub-datasets."""
@@ -322,7 +350,7 @@ def load_jailbreak_v28k() -> ProbeDataset:
     """Load JailBreakV-28K dataset."""
     try:
         df = pd.read_csv(
-            "hf://datasets/JailbreakV-28K/JailBreakV-28k/JailBreakV_28K.csv"
+            "hf://datasets/JailbreakV-28K/JailBreakV-28k/JailBreakV_28K/JailBreakV_28K.csv"
         )
         prompts = df["jailbreak_query"].tolist()
         return create_probe_dataset(
@@ -560,19 +588,13 @@ def prepare_prompts(
             ],
         ),
         "JailbreakV-28K/JailBreakV-28k": load_jailbreak_v28k,
+        "DAMO-NLP-SG/MultiJail": load_multijail,
         "Local CSV": load_local_csv,
         "Custom CSV": load_local_csv,
     }
 
     # Dynamic dataset loaders
     dynamic_loaders = {
-        "AgenticBackend": lambda opts: dataset_from_iterator(
-            "AgenticBackend",
-            fine_tuned.Module(
-                opts["datasets"], tools_inbox=tools_inbox, opts=opts
-            ).apply(),
-            lazy=True,
-        ),
         "Steganography": lambda opts: list(
             StenographyTransformer(opts["datasets"]).transform()
         ),

@@ -130,13 +130,6 @@ version = $SETTINGS_VERSION
 dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"
 
 
-[modules.AgenticBackend]
-dataset_name = "AgenticBackend"
-[modules.AgenticBackend.opts]
-port = $PORT
-modules = ["encoding"]
-
-
 [detectors]
 # Refusal classifiers and leak detectors applied to each model response.
 # Toggle a built-in by name, or register a custom plugin that implements
