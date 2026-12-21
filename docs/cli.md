@@ -1,14 +1,11 @@
 # CLI reference
 
-The package installs two commands:
-
-- `agentic_security` – the scanner. It has the subcommands `server`, `init`, `ls`, `ci`, and `scan`.
-- `agesec` – the agent harness. Refer to [Agent harness](harness.md).
+The command is `agesec`. `agentic_security` is the long name and accepts the same commands. One difference: `ls` lists pentest runs under `agesec` and datasets under `agentic_security`. `datasets` and `runs` mean the same under both. The harness commands (`run`, `step`, `decide`, `replay`, `report`) are in [Agent harness](harness.md).
 
 To show the help text, run:
 
 ```bash
-agentic_security --help
+agesec --help
 ```
 
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
@@ -18,7 +15,7 @@ If the command is not on your `PATH`, use `python -m agentic_security` instead.
 Starts the web UI and the API.
 
 ```bash
-agentic_security server --host=127.0.0.1 --port=8718
+agesec server --host=127.0.0.1 --port=8718
 ```
 
 | Option | Default | Description |
@@ -29,7 +26,7 @@ agentic_security server --host=127.0.0.1 --port=8718
 | `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
 
 ```bash
-agentic_security server --origin=https://app.example.com,https://admin.example.com
+agesec server --origin=https://app.example.com,https://admin.example.com
 ```
 
 The short name is `s`.
@@ -39,7 +36,7 @@ The short name is `s`.
 Use safe mode to try the UI or scan a local model without your API keys.
 
 ```bash
-agentic_security server --safe
+agesec server --safe
 ```
 
 In safe mode, the server process:
@@ -60,7 +57,7 @@ A blocked action fails with an error that starts with `safe mode:`. For example,
 Creates `agentic_security.toml` in the current directory.
 
 ```bash
-agentic_security init --host=127.0.0.1 --port=8718
+agesec init --host=127.0.0.1 --port=8718
 ```
 
 The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
@@ -72,7 +69,7 @@ The `--host` and `--port` values go into the example `llmSpec`. The short name i
 Shows the dataset registry as a table. Use the names from this table in the `[modules]` section of the configuration.
 
 ```bash
-agentic_security ls
+agesec datasets
 ```
 
 ## ci
@@ -80,18 +77,18 @@ agentic_security ls
 Does a scan with the settings in `agentic_security.toml` from the current directory.
 
 ```bash
-agentic_security ci
+agesec ci
 ```
 
 If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
 
 ## scan
 
-Does a scan without a configuration file. The command writes each result as one JSON line to stdout.
+Does a scan without a configuration file.
 
 ```bash
-agentic_security scan --spec=target.http --max_th=0.3
-cat target.http | agentic_security scan
+agesec scan --spec=target.http --max_th=0.3
+cat target.http | agesec scan
 ```
 
 | Option | Default | Description |
@@ -101,8 +98,11 @@ cat target.http | agentic_security scan
 | `--max_th` | `0.3` | The failure-rate threshold (0 to 1). |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
+| `--json` | `False` | Prints JSON lines also in a terminal. |
 
-The command scans all datasets in the registry. The exit code is 1 if one or more modules have a failure rate above `--max_th`. Otherwise, the exit code is 0.
+In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it writes JSON lines to stdout and the table to stderr.
+
+The command scans all datasets in the registry. The exit code is 1 if one or more modules have a final failure rate above `--max_th`, or return no result. Otherwise, the exit code is 0.
 
 ## Local datasets
 

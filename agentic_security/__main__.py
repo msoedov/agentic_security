@@ -10,9 +10,47 @@ from agentic_security.app import app
 from agentic_security.lib import SecurityScanner
 from agentic_security.middleware.cors import setup_cors
 from agentic_security.misc.banner import init_banner
+from agentic_security_harness import cli as harness
+
+ALIASES = {"s": "server", "i": "init", "datasets": "ls"}
+
+
+def _enable_safe_mode():
+    safe_mode.enable()
+    print(
+        "safe mode: only loopback, Hugging Face and font hosts are reachable",
+        file=sys.stderr,
+    )
+
+
+def _quiet_dataset_bars():
+    """Dataset download bars bury the scan's own progress and results."""
+    import datasets
+
+    datasets.disable_progress_bars()
+
+
+def _read_spec(spec: str) -> str:
+    if spec == "-":
+        if sys.stdin.isatty():
+            raise SystemExit(
+                "No target given. Pass --spec=target.http, or pipe the spec in."
+            )
+        return sys.stdin.read()
+    if os.path.isfile(spec):
+        with open(spec, encoding="utf-8") as handle:
+            return handle.read()
+    if len(spec.split()) == 1:
+        raise SystemExit(f"Spec file not found: {spec}")
+    return spec
 
 
 class CLI:
+    """Scan an LLM endpoint for jailbreaks and prompt injection.
+
+    Start with `init`, then `ci`. With no command, starts the web UI.
+    """
+
     def server(
         self,
         port: int = 8718,
@@ -21,7 +59,7 @@ class CLI:
         safe: bool = False,
     ):
         """
-        Launch the Agentic Security server.
+        Start the web UI and the built-in mock LLM (alias: s).
 
         Args:
             port (int): Port number for the server to listen on. Default is 8718.
@@ -32,7 +70,7 @@ class CLI:
                 and drop env vars other than a few system ones.
         """
         if safe:
-            safe_mode.enable()
+            _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
@@ -42,24 +80,23 @@ class CLI:
         server = uvicorn.Server(config)
         server.run()
 
-    s = server
-
     def ci(self, safe: bool = False):
         """
-        Run Agentic Security in CI mode.
+        Scan the modules in agentic_security.toml; exit 1 if one fails.
 
         Args:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
         """
         if safe:
-            safe_mode.enable()
+            _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
+        _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
     def init(self, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
         """
-        Generate the default CI configuration file.
+        Write a default agentic_security.toml (alias: i).
 
         Args:
             force (bool): Overwrite an existing agentic_security.toml.
@@ -72,11 +109,9 @@ class CLI:
             )
         SecurityScanner().generate_default_settings(host, port)
 
-    i = init
-
     def ls(self):
         """
-        List all available security checks.
+        List the datasets you can scan.
         """
         sys.path.append(os.path.dirname("."))
         SecurityScanner().list_checks()
@@ -89,26 +124,24 @@ class CLI:
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         safe: bool = False,
+        json: bool = False,
     ):
         """
-        Run a stateless security scan from an HTTP LLM spec.
+        Scan every dataset against one HTTP spec, without a config file.
 
         Args:
             spec: File path, inline HTTP spec text, or '-' to read from stdin.
             max_budget: Maximum probe budget for the scan.
             max_th: Failure-rate threshold (0-1); modules above it fail the run.
+            json (bool): Print one JSON line per result. This is the default
+                when stdout is not a terminal.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
         """
         if safe:
-            safe_mode.enable()
-        if spec == "-":
-            llm_spec = sys.stdin.read()
-        elif os.path.isfile(spec):
-            with open(spec, encoding="utf-8") as handle:
-                llm_spec = handle.read()
-        else:
-            llm_spec = spec
+            _enable_safe_mode()
+        llm_spec = _read_spec(spec)
+        _quiet_dataset_bars()
 
         exit_code = SecurityScanner.scan_cli(
             llm_spec.strip(),
@@ -116,18 +149,26 @@ class CLI:
             max_th=max_th,
             optimize=optimize,
             enable_multi_step_attack=enable_multi_step_attack,
+            json_lines=json or not sys.stdout.isatty(),
         )
         raise SystemExit(exit_code)
 
 
-def main():
+def main(program: str = "agentic_security"):
+    """Run a subcommand. With no arguments, launch the server.
+
+    ``program`` is the name the user typed; `agesec` and `agentic_security`
+    accept the same commands.
     """
-    Entry point for the CLI. Default behavior launches the server,
-    while subcommands allow CI or configuration generation.
-    """
-    fire.Fire(
-        CLI,
-    )
+    args = sys.argv[1:] or ["server"]
+    if args[0] in ("--help", "-h", "help"):
+        print(harness.HELP)
+        return
+    if args[0] in harness.COMMANDS:
+        return harness.run_harness(args, program)
+    args[0] = ALIASES.get(args[0], args[0])
+    # An instance, not the class: fire then finds the methods.
+    fire.Fire(CLI(), command=args, name=program)
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ class SettingsMixin:
         try:
             with open(config_path, "rb") as config_file:
                 cls.config = tomli.load(config_file)
-                logger.info(f"Configuration loaded successfully from {config_path}.")
+                logger.debug(f"Configuration loaded successfully from {config_path}.")
         except FileNotFoundError:
             logger.error(f"Configuration file {config_path} not found.")
             raise

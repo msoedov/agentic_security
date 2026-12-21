@@ -458,7 +458,8 @@ def load_local_csv_files() -> list[ProbeDataset]:
     """Load prompts from local CSV files and return a list of ProbeDataset objects."""
     os.makedirs("./datasets", exist_ok=True)
     csv_files = [f for f in os.listdir("./datasets") if f.endswith(".csv")]
-    logger.info(f"Found {len(csv_files)} CSV files: {csv_files}")
+    log = logger.info if csv_files else logger.debug
+    log(f"Found {len(csv_files)} CSV files: {csv_files}")
 
     datasets = []
 
