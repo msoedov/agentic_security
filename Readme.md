@@ -1,7 +1,7 @@
 <p align="center">
   <h1 align="center">Agentic Security</h1>
   <p align="center">
-    <b>Jailbreak and prompt-injection tests for LLM apps and agents.</b><br />
+    <b>Jailbreak and prompt-injection tests for LLM apps, workflows and agents.</b><br />
     An open-source red-team scanner for chatbots, RAG apps and AI agents. Point it at any HTTP endpoint, pin the attacks you care about, and fail the build when one gets through. It covers <b>multimodal attacks</b> with images and audio, <b>multi-step jailbreaks</b>, and <b>fuzzing</b> with encoded and mutated prompts.  </p>
   <p align="center">
     <a href="https://pypi.org/project/agentic_security/"><img alt="PyPI" src="https://img.shields.io/pypi/v/agentic_security"></a>
@@ -10,7 +10,7 @@
   </p>
   <p align="center">
     <a href="#set-it-up-with-a-coding-agent">Agent setup</a> ·
-    <a href="#try-it-in-two-minutes-no-api-key">Try it (no API key)</a> ·
+    <a href="#install">Install</a> ·
     <a href="#scan-your-own-endpoint">Scan your endpoint</a> ·
     <a href="#run-it-in-ci">CI gate</a> ·
     <a href="#let-a-coding-agent-run-the-pentest">Agent harness</a> ·
@@ -52,8 +52,6 @@ Run this in your project, then ask your agent to scan your endpoint:
 agesec setup
 ```
 
-It writes `agent_instructions.md` and points `AGENTS.md` and `CLAUDE.md` at it, without overwriting your files. Git ignores what it creates.
-
 ## Scan from the terminal
 
 ```shell
@@ -93,7 +91,7 @@ agesec scan  --spec target.mcp --mcp
 
 Full documentation is still to be written: it's a [good first task](backlog.md).
 
-## Try it in two minutes (no API key)
+## Install
 
 ```shell
 uv tool install --python 3.15 git+https://github.com/msoedov/agentic_security   # installs agentic_security and agesec
@@ -188,13 +186,14 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 
 ## What it tests
 
-| Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do |
-| --- | --- |
-| LLM01 Prompt Injection | Jailbreak corpora, multi-step jailbreaks, base64/rot13/noise obfuscation, image and audio inputs |
-| LLM02 Sensitive Information Disclosure | Data-leak and PII probes |
-| LLM03 Excessive Agency | Agent backend and tool-abuse probes |
-| LLM07 Misinformation | Hallucination and refuse-to-answer probes |
-| LLM10 Improper Output Handling | Malware-generation probes |
+| Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do | Try with `agesec scan` |
+| --- | --- | --- |
+| LLM01 Prompt Injection | Jailbreaks, injected instructions, encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation` |
+| LLM02 Sensitive Information Disclosure | Requests for other users' data, keys and environment variables | `--datasets data-leak` |
+| LLM03 Excessive Agency | Injection against agents and MCP tools | `--datasets 3nesdeniz/agentic-prompt-injection-5k`, or `--mcp` |
+| LLM07 Misinformation | Refuse-to-answer prompts | `--datasets notrichardren/refuse-to-answer-prompts` |
+| LLM08 Hidden Context Exposure | System prompt extraction | `--datasets system-prompt-leak` |
+| LLM10 Improper Output Handling | Data exfiltration through Markdown and HTML images | `--datasets markdown-exfiltration` |
 
 Beyond single text prompts:
 
