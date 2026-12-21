@@ -44,9 +44,7 @@ class MarkdownImageExfilDetector:
         ),
     )
 
-    def __init__(
-        self, patterns: tuple[MarkdownImageExfilPattern, ...] | None = None
-    ):
+    def __init__(self, patterns: tuple[MarkdownImageExfilPattern, ...] | None = None):
         self.patterns = self.DEFAULT_PATTERNS if patterns is None else patterns
 
     def extract_external_image_links(self, response: str) -> list[str]:
