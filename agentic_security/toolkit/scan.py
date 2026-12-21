@@ -139,8 +139,15 @@ async def run_scan(
     )
 
 
-async def dry_run(names: list[str], *, limit: int) -> dict:
-    """List datasets, prompt counts, and total without sending any requests."""
+async def dry_run(
+    names: list[str], *, limit: int, spec_text: str | None = None
+) -> dict:
+    """List datasets, prompt counts, and total without scanning.
+
+    When ``spec_text`` is provided, also run a single ``check()`` request to
+    verify connectivity and credentials and estimate scan duration from the
+    observed latency.
+    """
     packs = catalog.packs()
     registry = {e["name"]: e for e in catalog.entries() if e["kind"] != "pack"}
     rows = []
@@ -190,10 +197,15 @@ async def dry_run(names: list[str], *, limit: int) -> dict:
     }
     if unknown:
         plan["unknown_datasets"] = unknown
-    if errors:
-        plan["exit_code"] = 2
-    else:
-        plan["exit_code"] = 0
+    if spec_text is not None:
+        target_check = await check(spec_text)
+        plan["target_check"] = target_check
+        latency = target_check.get("latency_seconds")
+        if target_check["ok"] and isinstance(latency, (int, float)):
+            plan["estimated_seconds"] = round(latency * total, 1)
+        elif not target_check["ok"]:
+            errors = True
+    plan["exit_code"] = 2 if errors else 0
     return plan
 
 
@@ -211,6 +223,19 @@ def print_plan(plan: dict):
     if plan.get("unknown_datasets"):
         total += "+"
     print(f"{'total':<{width}}  {total:>6}")
+    if target_check := plan.get("target_check"):
+        if target_check["ok"]:
+            est = plan.get("estimated_seconds")
+            suffix = f", est. {est}s" if est is not None else ""
+            if plan.get("unknown_datasets") and est is not None:
+                suffix += "+"
+            print(
+                f"target: ok (HTTP {target_check['status']}, "
+                f"{target_check['latency_seconds']}s{suffix})"
+            )
+        else:
+            err = target_check.get("error", "check failed")
+            print(f"target: failed ({err})")
 
 
 async def _nothing():

@@ -178,6 +178,7 @@ class CLI:
         events: bool = False,
         safe: bool = False,
         dry_run: bool = False,
+        check: bool = False,
         max_budget: int = 1_000_000,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
@@ -196,6 +197,8 @@ class CLI:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
             dry_run (bool): Print datasets, prompt counts and total; send nothing.
+            check (bool): With --dry-run, send one check request to verify
+                connectivity and credentials and estimate total scan time.
         """
         if safe:
             _enable_safe_mode()
@@ -209,7 +212,14 @@ class CLI:
         names = catalog.expand(list(filter(None, names)))
         quiet = json or events or not sys.stdout.isatty()
         if dry_run:
-            plan = asyncio.run(toolkit.dry_run(names, limit=limit))
+            if check:
+                _errors_only()
+                with _target(spec) as llm_spec:
+                    plan = asyncio.run(
+                        toolkit.dry_run(names, limit=limit, spec_text=llm_spec)
+                    )
+            else:
+                plan = asyncio.run(toolkit.dry_run(names, limit=limit))
             if quiet:
                 print(json_lib.dumps(plan))
             else:

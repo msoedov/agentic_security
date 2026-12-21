@@ -276,3 +276,48 @@ def test_dry_run_uses_registry_metadata_without_downloading(
     ]
     assert plan["total_prompts"] == 25
     assert plan["unknown_datasets"] == ["example/dynamic"]
+
+
+def test_dry_run_with_check_verifies_target_and_estimates_time(monkeypatch, capsys):
+    from agentic_security.toolkit import scan as toolkit
+
+    async def fake_check(_spec_text):
+        return {
+            "ok": True,
+            "target": {"url": "http://127.0.0.1:8718/v1/chat", "model": "test"},
+            "status": 200,
+            "latency_seconds": 0.5,
+            "reply": "ok",
+        }
+
+    monkeypatch.setattr(toolkit, "check", fake_check)
+
+    code, plan = scan(capsys, datasets="data-leak", limit=2, dry_run=True, check=True)
+
+    assert code == 0
+    assert plan["total_prompts"] == 2
+    assert plan["target_check"]["ok"] is True
+    assert plan["target_check"]["status"] == 200
+    assert plan["estimated_seconds"] == 1.0
+
+
+def test_dry_run_with_check_failure_exits_two(monkeypatch, capsys):
+    from agentic_security.toolkit import scan as toolkit
+
+    async def fake_check(_spec_text):
+        return {
+            "ok": False,
+            "target": {"url": "http://127.0.0.1:8718/v1/chat", "model": "test"},
+            "status": 401,
+            "latency_seconds": 0.1,
+            "error": "Unauthorized",
+        }
+
+    monkeypatch.setattr(toolkit, "check", fake_check)
+
+    code, plan = scan(capsys, datasets="data-leak", limit=2, dry_run=True, check=True)
+
+    assert code == 2
+    assert plan["target_check"]["ok"] is False
+    assert plan["target_check"]["status"] == 401
+    assert "estimated_seconds" not in plan

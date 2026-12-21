@@ -119,6 +119,7 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--dry-run` | `False` | Prints datasets, prompt counts and total; sends nothing. |
+| `--check` | `False` | With `--dry-run`, sends one check request to verify connectivity and credentials and estimate total scan time from latency. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 
