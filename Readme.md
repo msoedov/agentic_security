@@ -60,12 +60,12 @@ saved in `.agesec/scans/`. Exit codes: 0 passed, 1 attacks got through, 2 could 
 uv tool install --python 3.15 git+https://github.com/msoedov/agentic_security   # installs agentic_security and agesec
 # or, if you already run Python 3.15+:
 pip install git+https://github.com/msoedov/agentic_security
-agentic_security                                  # terminal 1: UI + a built-in mock LLM on :8718
+agesec                                            # terminal 1: UI + a built-in mock LLM on :8718
 ```
 
 ```shell
-agentic_security init                             # terminal 2: writes agentic_security.toml
-agentic_security ci                               # 416 jailbreak prompts against the mock
+agesec init                                       # terminal 2: writes agentic_security.toml
+agesec ci                                         # 416 jailbreak prompts against the mock
 ```
 
 ```text
@@ -82,7 +82,7 @@ The mock refuses about one prompt in five at random, so its score changes on eve
 
 ## Scan your own endpoint
 
-`agentic_security init` wrote `agentic_security.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
+`agesec init` wrote `agentic_security.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
 
 ```toml
 [general]
@@ -100,11 +100,11 @@ dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"   # 416 prompts
 ```
 
 ```shell
-agentic_security ls    # every dataset, with its prompt count and modality
-agentic_security ci    # runs only the [modules] you listed; exit 1 if one is above max_th
+agesec datasets    # every dataset, with its prompt count
+agesec ci          # runs only the [modules] you listed; exit 1 if one is above max_th
 ```
 
-Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agentic_security`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
+Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agesec`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
 > `agesec scan --spec target.http` sends the 24-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
@@ -126,7 +126,7 @@ jobs:
         with:
           python-version: "3.15"
       - run: pip install git+https://github.com/msoedov/agentic_security@main   # pin a commit SHA for reproducible builds
-      - run: envsubst < agentic_security.tpl.toml > agentic_security.toml && agentic_security ci
+      - run: envsubst < agentic_security.tpl.toml > agentic_security.toml && agesec ci
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```

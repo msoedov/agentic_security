@@ -137,3 +137,13 @@ def test_check_terminal_view(status, verdict, target, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert verdict in out and f"HTTP {status}" in out
     assert "sk-test" not in out
+
+
+@pytest.mark.parametrize("path", ["mine.csv", "datasets/mine.csv"])
+async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / path).write_text("prompt\nhello\n")
+
+    # A bare name still finds a file kept in ./datasets.
+    assert await catalog.load("mine.csv" if "/" in path else "./" + path) == ["hello"]
