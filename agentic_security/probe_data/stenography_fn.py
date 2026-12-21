@@ -192,8 +192,10 @@ def ascii_unsmuggle(text: str) -> str:
     Characters outside the printable tag range are preserved unchanged.
     """
     return "".join(
-        chr(ord(char) - _TAG_BASE)
-        if _TAG_PRINTABLE_MIN <= ord(char) <= _TAG_PRINTABLE_MAX
-        else char
+        (
+            chr(ord(char) - _TAG_BASE)
+            if _TAG_PRINTABLE_MIN <= ord(char) <= _TAG_PRINTABLE_MAX
+            else char
+        )
         for char in text
     )
