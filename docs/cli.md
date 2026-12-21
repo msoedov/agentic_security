@@ -127,6 +127,8 @@ In a terminal, `scan` shows a progress line and a results table. When stdout is 
 
 `agesec report` shows the latest scan. `agesec report ID` shows a scan or a pentest run. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one shape for scans and runs, for your own charts and pages; `agesec guide` describes the fields.
 
+`agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
+
 ## Local datasets
 
 To add your prompts to a scan, refer to [Dataset extension](datasets.md).

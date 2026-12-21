@@ -61,6 +61,7 @@ could not be measured (bad spec, unreachable target, dataset did not load).
     agesec report latest                      # the summary again
     agesec report latest --data data.json     # summary and every result
     agesec runs                               # everything saved so far
+    agesec runs --history                     # failure rate per module per scan, oldest first
 
 agesec does not render pages. Build the chart, table or artifact that the user
 asked for from `data.json`, which has the same shape for scans and pentests:
