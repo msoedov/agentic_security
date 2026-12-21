@@ -180,6 +180,7 @@ class CLI:
         max_budget: int = 1_000_000,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
+        concurrency: int = 1,
     ):
         """
         Scan a target and save the results.
@@ -194,7 +195,18 @@ class CLI:
             events (bool): Print one JSON line per prompt instead.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            concurrency (int): Maximum number of concurrent prompts to send.
+                Default is 1 (sequential).
         """
+        if (
+            isinstance(concurrency, bool)
+            or not isinstance(concurrency, int)
+            or concurrency < 1
+        ):
+            print_error(
+                f"Invalid --concurrency value: {concurrency!r}. Must be an integer >= 1."
+            )
+            raise SystemExit(2)
         if safe:
             _enable_safe_mode()
         from agentic_security.toolkit import catalog
@@ -228,6 +240,7 @@ class CLI:
                         max_budget=max_budget,
                         optimize=optimize,
                         enable_multi_step_attack=enable_multi_step_attack,
+                        concurrency=concurrency,
                     )
                 )
             finally:

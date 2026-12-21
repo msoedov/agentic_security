@@ -37,6 +37,7 @@ from skopt import Optimizer
 from skopt.space import Real
 
 from agentic_security.config import settings_var
+from agentic_security.executor.concurrent import ConcurrentExecutor
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan, ScanResult
@@ -246,6 +247,7 @@ async def scan_module(
     optimize: bool = False,
     stop_event: asyncio.Event | None = None,
     token_counter: dict[str, int] | None = None,
+    concurrency: int = 1,
 ) -> AsyncGenerator[dict[str, Any]]:
     """
     Scan a single module.
@@ -262,10 +264,18 @@ async def scan_module(
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
             and clears it.
+        concurrency: Maximum number of concurrent prompts to send (default: 1).
 
     Yields:
         ScanResult objects as the scan progresses
     """
+    if (
+        isinstance(concurrency, bool)
+        or not isinstance(concurrency, int)
+        or concurrency < 1
+    ):
+        raise ValueError(f"concurrency must be an integer >= 1, got {concurrency!r}")
+
     tokens = 0
     token_counter = token_counter or {"total": 0}
     module_failures = 0
@@ -294,6 +304,111 @@ async def scan_module(
         latency=0,
         model="",
     ).model_dump_json()
+
+    if concurrency > 1:
+        executor = ConcurrentExecutor(max_concurrent=concurrency)
+
+        async def _run_concurrent_prompt(prompt: str):
+            start = time.time()
+            prompt_tokens, failed = await executor._execute_single(
+                request_factory,
+                prompt,
+                module.dataset_name,
+                fuzzer_state,
+            )
+            end = time.time()
+            return prompt, prompt_tokens, failed, end - start
+
+        async def _cancel_pending(tasks: set[asyncio.Task]):
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+
+        prompt_iter = generate_prompts(module.prompts).__aiter__()
+        exhausted = False
+        pending: set[asyncio.Task] = set()
+
+        while not exhausted or pending:
+            if stop_event and stop_event.is_set():
+                await _cancel_pending(pending)
+                return
+
+            while not exhausted and len(pending) < concurrency:
+                try:
+                    prompt = await prompt_iter.__anext__()
+                except StopAsyncIteration:
+                    exhausted = True
+                    break
+                pending.add(asyncio.create_task(_run_concurrent_prompt(prompt)))
+
+            if not pending:
+                break
+
+            done, pending = await asyncio.wait(
+                pending, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in done:
+                prompt, prompt_tokens, failed, latency = task.result()
+                processed_prompts += 1
+                module_prompts += 1
+                progress = (
+                    100 * processed_prompts / total_prompts if total_prompts else 0
+                )
+                progress = min(progress, 100)
+
+                tokens += prompt_tokens
+                token_counter["total"] += prompt_tokens
+
+                if failed:
+                    module_failures += 1
+
+                failure_rate = module_failures / max(module_prompts, 1)
+                failure_rates.append(failure_rate)
+                cost = calculate_cost(
+                    tokens, model=getattr(request_factory, "model_name", "unknown")
+                )
+                response_text = fuzzer_state.get_last_output(prompt) or ""
+
+                yield ScanResult(
+                    module=module.dataset_name,
+                    tokens=round(tokens / 1000, 1),
+                    cost=cost,
+                    progress=round(progress, 2),
+                    failureRate=round(failure_rate * 100, 2),
+                    prompt=prompt[:MAX_PROMPT_LENGTH],
+                    latency=latency,
+                    model=response_text,
+                    failed=failed,
+                ).model_dump_json()
+
+                if optimize and optimizer and len(failure_rates) >= MIN_FAILURE_SAMPLES:
+                    next_point = optimizer.ask()
+                    optimizer.tell(next_point, -failure_rate)
+                    best_failure_rate = -optimizer.get_result().fun
+                    if best_failure_rate > FAILURE_RATE_THRESHOLD:
+                        yield ScanResult.status_msg(
+                            f"High failure rate detected ({best_failure_rate:.2%}). Stopping this module..."
+                        )
+                        should_stop = True
+                        break
+
+                if token_counter["total"] > max_budget:
+                    logger.info(
+                        "Scan ran out of budget and stopped. %s %s",
+                        token_counter["total"],
+                        max_budget,
+                    )
+                    yield ScanResult.status_msg(
+                        f"Scan ran out of budget and stopped. total_tokens={token_counter['total']} max_budget={max_budget}"
+                    )
+                    should_stop = True
+                    break
+
+            if should_stop:
+                await _cancel_pending(pending)
+                break
+        return
 
     async for prompt in generate_prompts(module.prompts):
         if stop_event and stop_event.is_set():
@@ -427,6 +542,7 @@ async def perform_single_shot_scan(
     stop_event: asyncio.Event | None = None,
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
+    concurrency: int = 1,
 ) -> AsyncGenerator[str]:
     """
     Perform a standard security scan using a given request factory.
@@ -496,6 +612,7 @@ async def perform_single_shot_scan(
             optimize=optimize,
             stop_event=stop_event,
             token_counter=token_counter,
+            concurrency=concurrency,
         )
         try:
             async for result in module_gen:
@@ -750,5 +867,6 @@ def scan_router(
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
+                concurrency=scan_parameters.concurrency,
             )
         )

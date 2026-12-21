@@ -72,8 +72,15 @@ async def run_scan(
     max_budget: int = 1_000_000,
     optimize: bool = False,
     enable_multi_step_attack: bool = False,
+    concurrency: int = 1,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary."""
+    if (
+        isinstance(concurrency, bool)
+        or not isinstance(concurrency, int)
+        or concurrency < 1
+    ):
+        raise ValueError(f"concurrency must be an integer >= 1, got {concurrency!r}")
     spec = LLMSpec.from_string(spec_text)
     started = datetime.now().astimezone()
     modules, inline = {}, []
@@ -95,6 +102,7 @@ async def run_scan(
                 inline_datasets=inline,
                 optimize=optimize,
                 enableMultiStepAttack=enable_multi_step_attack,
+                concurrency=concurrency,
             )
         )
         async for update in stream if inline else _nothing():

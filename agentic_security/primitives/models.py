@@ -38,6 +38,7 @@ class Scan(BaseModel):
     datasets: list[dict] = Field(default_factory=list)
     optimize: bool = False
     enableMultiStepAttack: bool = False
+    concurrency: int = Field(default=1, ge=1)
     # MSJ only mode
     probe_datasets: list[dict] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
