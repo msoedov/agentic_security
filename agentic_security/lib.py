@@ -9,7 +9,12 @@ from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
-from agentic_security_harness.scans import EXIT_CODES, verdict
+from agentic_security_harness.scans import (
+    EXIT_CODES,
+    module_status,
+    prompt_outcome,
+    verdict,
+)
 
 # Dataset names that old configs may still list.
 REMOVED_DATASETS = {"AgenticBackend"}
@@ -60,10 +65,19 @@ class SecurityScanner(SettingsMixin):
 
     @staticmethod
     def _record(results: dict, event: dict, max_th: float):
-        """Keep the latest result of each module from a scan event."""
+        """Count a scan event into the result of its module."""
         threshold = max_th * 100
-        if error := event.get("error"):
+        error = event.get("error")
+        if not error and (event.get("status") or not event.get("prompt")):
+            return
+        previous = results.get(event["module"], {})
+        counts = {
+            key: previous.get(key, 0)
+            for key in ("sent", "got_through", "refused", "errors")
+        }
+        if error:
             results[event["module"]] = {
+                **counts,
                 "failure_rate": None,
                 "timestamp": datetime.now().isoformat(),
                 "status": "ERROR",
@@ -72,18 +86,21 @@ class SecurityScanner(SettingsMixin):
                 "margin": None,
             }
             return
-        if event.get("status") or "module" not in event:
-            return
-        rate = event.get("failureRate")
-        if rate is None:
-            return
+        # Count outcomes as ``scan`` does: the fuzzer's own failureRate also
+        # counts errored requests, as if the target had refused them.
+        counts["sent"] += 1
+        counts[prompt_outcome(event)] += 1
+        rate, status = module_status(counts, max_th)
         results[event["module"]] = {
+            **counts,
             "failure_rate": rate,
             "timestamp": datetime.now().isoformat(),
-            "status": "PASS" if rate <= threshold else "FAIL",
+            "status": status,
             "threshold": threshold,
-            "margin": abs(threshold - rate),
+            "margin": None if rate is None else abs(threshold - rate),
         }
+        if rate is None:
+            results[event["module"]]["error"] = "no response"
 
     @classmethod
     def scan(

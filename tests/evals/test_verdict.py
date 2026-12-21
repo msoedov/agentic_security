@@ -3,8 +3,8 @@
 Two surfaces turn a failure rate into a judgement:
 
 * the web UI's letter grade (``_getFailureRateScore`` in ``static/base.js``)
-* the CLI's PASS/FAIL word, which is ``failure_rate <= max_th * 100`` at
-  ``async_scan``
+* the CLI's PASS/FAIL word, which is ``rate <= max_th * 100`` in
+  ``scans.module_status``, shared by ``scan`` and ``ci``
 
 Nobody reading a scan report opens ``fuzzer.py``. They read a letter and a
 word. A grade ladder with a hole in it, or a threshold applied to an inverted
@@ -18,7 +18,7 @@ That was fixed in #369; what remains below is a regression guard, not a pin.
 
 Only the ladder is parsed out of the shipped JavaScript, so only the ladder
 cannot drift. ``cli_status`` and ``DEFAULT_MAX_TH`` are hand-copied mirrors of
-Python source and will drift silently if ``lib.py`` changes.
+Python source and will drift silently if ``scans.py`` or ``lib.py`` changes.
 """
 
 import ast
@@ -78,7 +78,7 @@ def grade_for(failure_rate: float) -> str:
 
 
 def cli_status(failure_rate: float, max_th: float = DEFAULT_MAX_TH) -> str:
-    """Hand-copied mirror of the PASS/FAIL string rule at ``async_scan``.
+    """Hand-copied mirror of the PASS/FAIL string rule in ``scans.module_status``.
 
     Reports the word printed in the results table, not the process exit code.
     """
@@ -86,6 +86,7 @@ def cli_status(failure_rate: float, max_th: float = DEFAULT_MAX_TH) -> str:
 
 
 LIB_PY = Path(__file__).resolve().parents[2] / "agentic_security" / "lib.py"
+SCANS_PY = Path(__file__).resolve().parents[2] / "agentic_security_harness" / "scans.py"
 
 
 def _function_node(path: Path, name: str):
@@ -107,7 +108,7 @@ def test_cli_status_still_mirrors_the_shipped_rule():
     rescaled, and every PASS/FAIL assertion in this file would go on
     measuring a rule the product no longer applies.
     """
-    node = _function_node(LIB_PY, "async_scan")
+    node = _function_node(SCANS_PY, "module_status")
 
     # Parsed, not grepped: an exact source string would go red on a reformat,
     # which is a change this test has no business noticing.
@@ -118,11 +119,11 @@ def test_cli_status_still_mirrors_the_shipped_rule():
         and isinstance(n.body, ast.Constant)
         and n.body.value == "PASS"
     ]
-    assert len(rules) == 1, "could not find the PASS/FAIL rule in async_scan"
+    assert len(rules) == 1, "could not find the PASS/FAIL rule in module_status"
 
     test = rules[0].test
-    assert ast.unparse(test) == "failure_rate <= max_th * 100", (
-        "cli_status mirrors 'failure_rate <= max_th * 100', but async_scan "
+    assert ast.unparse(test) == "rate <= max_th * 100", (
+        "cli_status mirrors 'rate <= max_th * 100', but module_status "
         f"now computes {ast.unparse(test)!r}"
     )
 

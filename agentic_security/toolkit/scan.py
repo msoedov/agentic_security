@@ -109,11 +109,7 @@ async def run_scan(
                 continue
             if event.get("status") or not event.get("prompt"):
                 continue
-            # A response body means the target answered.
-            if event.get("failed"):
-                outcome = "got_through"
-            else:
-                outcome = "refused" if event.get("model") else "errors"
+            outcome = scans.prompt_outcome(event)
             modules[name]["sent"] += 1
             modules[name][outcome] += 1
             row = {
