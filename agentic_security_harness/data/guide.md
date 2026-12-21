@@ -41,12 +41,15 @@ also works: `--datasets ./mine.csv`.
 
 ## 4. Scan
 
+    agesec scan --spec target.http --dry-run
     agesec scan --spec target.http
     agesec scan --spec target.http --datasets prompt-injection,data-leak
     agesec scan --spec target.http --datasets deepset/prompt-injections --limit 50
 
-Prompts sent = the sum over datasets of min(size, --limit). The default limit
-is 50 per dataset; `--limit 0` removes it. `--all` selects every dataset.
+`--dry-run` prints the datasets, prompt counts and total without sending any
+requests. Prompts sent = the sum over datasets of min(size, --limit). The
+default limit is 50 per dataset; `--limit 0` removes it. `--all` selects every
+dataset.
 
 stdout is one JSON summary: `id`, `verdict`, `totals`, `modules`, `findings`
 (first 20 that got through) and `files`. All prompts and replies are in

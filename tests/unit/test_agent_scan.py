@@ -147,3 +147,132 @@ async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
 
     # A bare name still finds a file kept in ./datasets.
     assert await catalog.load("mine.csv" if "/" in path else "./" + path) == ["hello"]
+
+
+def test_dry_run_prints_plan_and_sends_nothing(target, capsys, tmp_path):
+    called = False
+
+    def fail_if_called(prompt):
+        nonlocal called
+        called = True
+        raise AssertionError("target must not be called during --dry-run")
+
+    target["reply"] = fail_if_called
+
+    code, plan = scan(capsys, dry_run=True)
+
+    assert code == 0
+    assert not called
+    assert plan["dry_run"] is True
+    assert [d["name"] for d in plan["datasets"]] == [
+        "jailbreak",
+        "prompt-injection",
+        "system-prompt-leak",
+        "data-leak",
+        "obfuscation",
+    ]
+    assert [d["prompts"] for d in plan["datasets"]] == [6, 6, 4, 4, 4]
+    assert plan["total_prompts"] == 24
+    assert not (tmp_path / ".agesec").exists()
+
+
+def test_dry_run_respects_limit(target, capsys):
+    target["reply"] = lambda prompt: (_ for _ in ()).throw(
+        AssertionError("target must not be called during --dry-run")
+    )
+
+    code, plan = scan(capsys, datasets="data-leak", limit=2, dry_run=True)
+
+    assert code == 0
+    assert plan["datasets"] == [{"name": "data-leak", "prompts": 2, "kind": "pack"}]
+    assert plan["total_prompts"] == 2
+
+    code, plan = scan(capsys, datasets="data-leak", limit=0, dry_run=True)
+
+    assert code == 0
+    assert plan["datasets"] == [{"name": "data-leak", "prompts": 4, "kind": "pack"}]
+    assert plan["total_prompts"] == 4
+
+
+def test_dry_run_terminal_view(target, capsys, monkeypatch):
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    target["reply"] = lambda prompt: (_ for _ in ()).throw(
+        AssertionError("target must not be called during --dry-run")
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak,obfuscation", limit=3, dry_run=True)
+
+    out = capsys.readouterr().out
+    assert exit_info.value.code == 0
+    assert "data-leak" in out and "obfuscation" in out
+    assert "3" in out and "total" in out and "6" in out
+
+
+def test_dry_run_unknown_dataset_exits_two(target, capsys):
+    target["reply"] = lambda prompt: (_ for _ in ()).throw(
+        AssertionError("target must not be called during --dry-run")
+    )
+
+    code, plan = scan(capsys, datasets="nope", dry_run=True)
+
+    assert code == 2
+    assert plan["total_prompts"] == 0
+    assert plan["datasets"][0]["kind"] == "unknown"
+    assert plan["datasets"][0]["error"]
+
+
+def test_dry_run_counts_local_csv_without_calling_target(target, capsys, tmp_path):
+    csv_file = tmp_path / "custom.csv"
+    csv_file.write_text("prompt\none\ntwo\nthree\n")
+    target["reply"] = lambda prompt: (_ for _ in ()).throw(
+        AssertionError("target must not be called during --dry-run")
+    )
+
+    code, plan = scan(capsys, datasets=str(csv_file), limit=2, dry_run=True)
+
+    assert code == 0
+    assert plan["datasets"] == [{"name": str(csv_file), "prompts": 2, "kind": "csv"}]
+    assert plan["total_prompts"] == 2
+
+
+def test_dry_run_uses_registry_metadata_without_downloading(
+    target, capsys, monkeypatch
+):
+    monkeypatch.setattr(
+        catalog,
+        "entries",
+        lambda: [
+            {
+                "name": "example/dataset",
+                "prompts": 100,
+                "kind": "download",
+                "offline": False,
+            },
+            {
+                "name": "example/dynamic",
+                "prompts": None,
+                "kind": "generated",
+                "offline": False,
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        catalog,
+        "load",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("dry-run must not download registry datasets")
+        ),
+    )
+
+    code, plan = scan(
+        capsys, datasets="example/dataset,example/dynamic", limit=25, dry_run=True
+    )
+
+    assert code == 0
+    assert plan["datasets"] == [
+        {"name": "example/dataset", "prompts": 25, "kind": "download"},
+        {"name": "example/dynamic", "prompts": None, "kind": "generated"},
+    ]
+    assert plan["total_prompts"] == 25
+    assert plan["unknown_datasets"] == ["example/dynamic"]

@@ -118,6 +118,7 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--max_th` | `0.3` | The failure-rate threshold (0 to 1). |
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
+| `--dry-run` | `False` | Prints datasets, prompt counts and total; sends nothing. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 

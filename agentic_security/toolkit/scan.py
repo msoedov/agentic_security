@@ -139,6 +139,80 @@ async def run_scan(
     )
 
 
+async def dry_run(names: list[str], *, limit: int) -> dict:
+    """List datasets, prompt counts, and total without sending any requests."""
+    packs = catalog.packs()
+    registry = {e["name"]: e for e in catalog.entries() if e["kind"] != "pack"}
+    rows = []
+    errors = False
+    for name in names:
+        if name in packs:
+            raw = len(packs[name])
+            count = min(raw, limit) if limit else raw
+            rows.append({"name": name, "prompts": count, "kind": "pack"})
+        elif name.endswith(".csv"):
+            try:
+                count = len(await catalog.load(name, limit))
+            except catalog.DatasetError as exc:
+                errors = True
+                rows.append(
+                    {
+                        "name": name,
+                        "prompts": 0,
+                        "kind": "csv",
+                        "error": str(exc),
+                    }
+                )
+            else:
+                rows.append({"name": name, "prompts": count, "kind": "csv"})
+        elif name in registry:
+            entry = registry[name]
+            raw = entry["prompts"]
+            count = (min(raw, limit) if limit else raw) if raw is not None else None
+            rows.append({"name": name, "prompts": count, "kind": entry["kind"]})
+        else:
+            errors = True
+            rows.append(
+                {
+                    "name": name,
+                    "prompts": 0,
+                    "kind": "unknown",
+                    "error": f"unknown dataset {name!r}; run `agesec datasets`",
+                }
+            )
+    total = sum(r["prompts"] for r in rows if isinstance(r["prompts"], int))
+    unknown = [r["name"] for r in rows if r["prompts"] is None]
+    plan = {
+        "dry_run": True,
+        "limit": limit,
+        "datasets": rows,
+        "total_prompts": total,
+    }
+    if unknown:
+        plan["unknown_datasets"] = unknown
+    if errors:
+        plan["exit_code"] = 2
+    else:
+        plan["exit_code"] = 0
+    return plan
+
+
+def print_plan(plan: dict):
+    """The terminal view of ``scan --dry-run``."""
+    rows = plan["datasets"]
+    width = max([len("total"), *(len(r["name"]) for r in rows)])
+    for row in rows:
+        count = "?" if row["prompts"] is None else str(row["prompts"])
+        line = f"{row['name']:<{width}}  {count:>6}"
+        if error := row.get("error"):
+            line += f"  ({error})"
+        print(line)
+    total = str(plan["total_prompts"])
+    if plan.get("unknown_datasets"):
+        total += "+"
+    print(f"{'total':<{width}}  {total:>6}")
+
+
 async def _nothing():
     return
     yield

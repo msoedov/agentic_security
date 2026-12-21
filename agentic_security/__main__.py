@@ -177,6 +177,7 @@ class CLI:
         json: bool = False,
         events: bool = False,
         safe: bool = False,
+        dry_run: bool = False,
         max_budget: int = 1_000_000,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
@@ -194,6 +195,7 @@ class CLI:
             events (bool): Print one JSON line per prompt instead.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            dry_run (bool): Print datasets, prompt counts and total; send nothing.
         """
         if safe:
             _enable_safe_mode()
@@ -206,6 +208,13 @@ class CLI:
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
         quiet = json or events or not sys.stdout.isatty()
+        if dry_run:
+            plan = asyncio.run(toolkit.dry_run(names, limit=limit))
+            if quiet:
+                print(json_lib.dumps(plan))
+            else:
+                toolkit.print_plan(plan)
+            raise SystemExit(plan["exit_code"])
         with _target(spec) as llm_spec:
             _quiet_dataset_bars()
             _errors_only()
