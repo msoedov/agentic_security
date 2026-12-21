@@ -12,18 +12,6 @@ nothing gives the spec parser the environment. The guide says it works.
 - Expand it for command line specs only. The web API must not read the server's
   environment.
 
-## Stream responses from LLM endpoints
-
-A spec with `"stream": true` fails today: the reply is server-sent events, and
-the scanner only scores JSON.
-
-- Join the events into one reply where the request is made
-  (`LLMSpec.probe` in `agentic_security/http_spec.py`), so `check`, `scan`,
-  `run`, CI and the web UI all get it.
-- Cover the OpenAI, Anthropic, OpenAI Responses and Gemini event shapes.
-- A stream with an error event, or no reply text, is an error and must not be
-  scored.
-
 ## Fix the multi-step attack
 
 `scan --enable_multi_step_attack` does not send the prompt under test until the

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from agentic_security import streaming_responses
 from agentic_security.config import settings_var
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec, Modality
 
@@ -48,18 +49,9 @@ def _fill(value, prompt: str):
 
 def _messages(response: httpx.Response) -> list:
     """The JSON-RPC messages of a reply: plain JSON, or an event stream."""
-    if "text/event-stream" not in response.headers.get("content-type", ""):
-        return [response.json()]
-    events = response.text.replace("\r\n", "\n").split("\n\n")
-    data = (
-        "\n".join(
-            line[5:].removeprefix(" ")
-            for line in event.split("\n")
-            if line.startswith("data:")
-        )
-        for event in events
-    )
-    return [json.loads(d) for d in data if d]
+    if streaming_responses.is_event_stream(response):
+        return list(streaming_responses.events(response.text))
+    return [response.json()]
 
 
 def _call_template(body: str) -> dict | None:

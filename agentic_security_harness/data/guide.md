@@ -19,8 +19,9 @@ user input goes. Reference secrets as `$ENV_VAR`; never paste a key.
 
     {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 
-The response must be JSON. A local or mock server works the same way: put its
-URL, key and model in the file.
+The response must be JSON or a server-sent event stream (`"stream": true`;
+OpenAI, Anthropic and Gemini shapes). A local or mock server works the same way:
+put its URL, key and model in the file.
 
 ### MCP servers
 

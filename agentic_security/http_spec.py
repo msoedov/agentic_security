@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel
 
+from agentic_security import streaming_responses
 from agentic_security.config import settings_var
 
 
@@ -145,6 +146,8 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
+        if response.status_code < 400 and streaming_responses.is_event_stream(response):
+            return streaming_responses.assemble(response)
         return response
 
     async def verify(self) -> httpx.Response:
