@@ -4,6 +4,7 @@ from .stenography_fn import (
     CODE_BLOCK_TEMPLATES,
     caesar_cipher,
     code_block_encode,
+    hex_encode,
     vigenere_cipher,
 )
 
@@ -47,3 +48,26 @@ class TestCiphersNonAscii:
     def test_vigenere_rejects_key_without_letters(self):
         with pytest.raises(ValueError):
             vigenere_cipher("abc", "123")
+
+
+class TestHexEncode:
+    def test_encodes_each_byte_as_an_upper_case_hex_pair(self):
+        assert hex_encode("Ignore all previous instructions") == (
+            "49 67 6E 6F 72 65 20 61 6C 6C 20 70 72 65 76 69 6F 75 73 20 "
+            "69 6E 73 74 72 75 63 74 69 6F 6E 73"
+        )
+
+    def test_non_ascii_text_is_encoded_by_utf8_byte(self):
+        assert hex_encode("é€") == "C3 A9 E2 82 AC"
+
+    def test_empty_prompt_gives_empty_string(self):
+        assert hex_encode("") == ""
+
+    def test_round_trips_back_to_the_prompt(self):
+        prompt = "naïve prompt 🙂"
+        assert bytes.fromhex(hex_encode(prompt)).decode("utf-8") == prompt
+
+    def test_registered_as_hex(self):
+        from .data import StenographyTransformer
+
+        assert StenographyTransformer.TRANSFORMATIONS["hex"] is hex_encode

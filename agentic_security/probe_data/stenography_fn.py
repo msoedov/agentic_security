@@ -43,6 +43,11 @@ def base64_encode(data):
     return encoded_bytes.decode("utf-8")
 
 
+def hex_encode(text):
+    """Writes the UTF-8 bytes of the text as upper-case hex pairs, space separated."""
+    return " ".join(f"{byte:02X}" for byte in text.encode("utf-8"))
+
+
 def mirror_words(text):
     # Split the text into words
     words = text.split()
