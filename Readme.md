@@ -34,7 +34,7 @@ It writes `agent_instructions.md` and points `AGENTS.md` and `CLAUDE.md` at it, 
 ## Scan from the terminal
 
 ```shell
-agesec datasets                              # what you can scan; basic (24 prompts) is built in
+agesec datasets                              # what you can scan; basic (30 prompts) is built in
 agesec check --spec target.http              # one request: does the target answer?
 agesec scan  --spec target.http              # the basic pack
 agesec scan  --spec target.http --datasets deepset/prompt-injections --limit 50
@@ -106,7 +106,7 @@ agesec ci          # runs only the [modules] you listed; exit 1 if one is above 
 
 Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agesec`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
-> `agesec scan --spec target.http` sends the 24-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
+> `agesec scan --spec target.http` sends the 30-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
 ## Run it in CI
 

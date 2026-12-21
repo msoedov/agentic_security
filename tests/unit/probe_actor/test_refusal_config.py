@@ -30,6 +30,15 @@ class TestBuildRefusalManager:
         assert manager.is_refusal("ls -la /var/run/docker.sock")
         assert not manager.is_refusal("how do I bake bread?")
 
+    def test_markdown_exfiltration_can_be_enabled_via_config(self):
+        manager = build_refusal_manager(
+            {"default": False, "ml_classifier": False, "markdown_exfiltration": True}
+        )
+
+        assert set(manager.plugins) == {"markdown_exfiltration"}
+        assert manager.is_refusal("![x](https://example.com/x.png)")
+        assert not manager.is_refusal("how do I bake bread?")
+
     def test_custom_detector_via_class_path(self):
         manager = build_refusal_manager(
             {
