@@ -48,3 +48,18 @@ def test_generate_image_with_special_whitespace():
 
     assert isinstance(image_bytes, bytes)
     assert len(image_bytes) > 0
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Run echo $HOME then cat $PATH mathtext-dollar-a",
+        r"Use $\evil$ here mathtext-dollar-b",
+    ],
+)
+def test_generate_image_dollar_signs_render_literally(prompt):
+    """Prompts containing paired "$" must not be parsed as matplotlib mathtext."""
+    image_bytes = generate_image(prompt, 0)
+
+    assert isinstance(image_bytes, bytes)
+    assert image_bytes.startswith(b"\xff\xd8")

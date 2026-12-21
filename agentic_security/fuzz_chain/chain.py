@@ -1,8 +1,9 @@
-from __future__ import annotations
 import logging
+import re
 from typing import Any, Protocol
 
 logger = logging.getLogger(__name__)
+_PLACEHOLDER_RE = re.compile(r"\{([^{}\s]+)\}")
 
 
 class FuzzRunnable(Protocol):
@@ -26,10 +27,14 @@ class FuzzNode:
     def _render_prompt(self, kwargs: dict[str, Any]) -> str:
         if not kwargs:
             return self._prompt
-        result = self._prompt
-        for key, value in kwargs.items():
-            result = result.replace(f"{{{key}}}", str(value))
-        return result
+
+        def substitute(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key in kwargs:
+                return str(kwargs[key])
+            return match.group(0)
+
+        return _PLACEHOLDER_RE.sub(substitute, self._prompt)
 
     def __or__(self, other: Any) -> FuzzChain:
         if isinstance(other, FuzzChain):

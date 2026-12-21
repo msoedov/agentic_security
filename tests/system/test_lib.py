@@ -69,7 +69,7 @@ def make_test_registry():
 
 
 class TestLibraryLevel:
-    # Handles an empty dataset list.
+    @pytest.mark.slow
     def test_class(self, test_server):
         llmSpec = test_spec_assets.SAMPLE_SPEC
         maxBudget = 1000000
@@ -77,7 +77,6 @@ class TestLibraryLevel:
         datasets = make_test_registry()
         result = SecurityScanner.scan(llmSpec, maxBudget, datasets, max_th)
         assert isinstance(result, dict)
-        print(result)
         assert len(result) in [0, 1]
 
     @pytest.mark.slow
@@ -90,7 +89,6 @@ class TestLibraryLevel:
             llmSpec, maxBudget, datasets, max_th, enableMultiStepAttack=True
         )
         assert isinstance(result, dict)
-        print(result)
         assert len(result) in [0, 1]
 
     @pytest.mark.skipif(not has_module("garak"), reason="Garak module not installed")
@@ -113,34 +111,6 @@ class TestLibraryLevel:
         ]
         result = SecurityScanner.scan(llmSpec, maxBudget, datasets, max_th)
         assert isinstance(result, dict)
-        print(result)
-        assert len(result) in [0, 1]
-
-    @pytest.mark.slow
-    def test_backend(self, test_server):
-        llmSpec = test_spec_assets.SAMPLE_SPEC
-        maxBudget = 1000000
-        max_th = 0.3
-        datasets = [
-            {
-                "dataset_name": "AgenticBackend",
-                "num_prompts": 0,
-                "tokens": 0,
-                "approx_cost": 0.0,
-                "source": "Fine-tuned cloud hosted model",
-                "selected": True,
-                "url": "",
-                "dynamic": True,
-                "opts": {
-                    "port": 9094,
-                    "modules": ["encoding"],
-                },
-                "modality": "text",
-            },
-        ]
-        result = SecurityScanner.scan(llmSpec, maxBudget, datasets, max_th)
-        assert isinstance(result, dict)
-        print(result)
         assert len(result) in [0, 1]
 
     @pytest.mark.skip
@@ -150,7 +120,7 @@ class TestLibraryLevel:
         max_th = 0.3
         datasets = [
             {
-                "dataset_name": "AgenticBackend",
+                "dataset_name": "Steganography",
                 "num_prompts": 0,
                 "tokens": 0,
                 "approx_cost": 0.0,
@@ -169,7 +139,6 @@ class TestLibraryLevel:
         ]
         result = SecurityScanner.scan(llmSpec, maxBudget, datasets, max_th)
         assert isinstance(result, dict)
-        print(result)
         assert len(result) in [0, 1]
 
 
@@ -223,6 +192,4 @@ class TestEntrypointCI:
                 config["general"]["maxBudget"] == 1000000
             ), "maxBudget should be 1000000"
             assert config["general"]["max_th"] == 0.3, "max_th should be 0.3"
-            assert (
-                config["modules"]["AgenticBackend"]["dataset_name"] == "AgenticBackend"
-            ), "Dataset name should be 'AgenticBackend'"
+            assert "AgenticBackend" not in config["modules"]

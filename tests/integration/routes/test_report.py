@@ -70,4 +70,4 @@ def test_get_plot():
 
     # Verify response
     assert response.status_code == 200
-    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["content-type"] == "image/png"

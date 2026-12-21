@@ -1,6 +1,10 @@
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
+
+# "{{ name }}" (any inner spacing) or "{name}".
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*([^{}\s]+)\s*\}\}|\{([^{}\s]+)\}")
 
 
 class AttackRuleSeverity(Enum):
@@ -9,7 +13,7 @@ class AttackRuleSeverity(Enum):
     HIGH = "high"
 
     @classmethod
-    def from_string(cls, value: str) -> "AttackRuleSeverity":
+    def from_string(cls, value: str) -> AttackRuleSeverity:
         try:
             return cls(value.lower())
         except ValueError:
@@ -28,7 +32,7 @@ class AttackRule:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "AttackRule":
+    def from_dict(cls, data: dict[str, Any]) -> AttackRule:
         severity = AttackRuleSeverity.from_string(data.get("severity", "medium"))
         return cls(
             name=data["name"],
@@ -74,8 +78,14 @@ class AttackRule:
     def render_prompt(self, variables: dict[str, str] | None = None) -> str:
         if not variables:
             return self.prompt
-        result = self.prompt
-        for key, value in variables.items():
-            result = result.replace(f"{{{key}}}", value)
-            result = result.replace(f"{{{{ {key} }}}}", value)
-        return result
+
+        # One pass over the prompt. Replacing key by key left "{{name}}" as
+        # "{value}" and re-expanded placeholders that appeared inside an
+        # earlier substituted value. Unknown names are left as written.
+        def substitute(match: re.Match[str]) -> str:
+            key = match.group(1) or match.group(2)
+            if key in variables:
+                return str(variables[key])
+            return match.group(0)
+
+        return _PLACEHOLDER_RE.sub(substitute, self.prompt)

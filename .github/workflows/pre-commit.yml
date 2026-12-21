@@ -2,6 +2,7 @@ name: Pre-Commit Checks
 
 env:
   POETRY_VERSION: "2.4.1"
+  POETRY_VIRTUALENVS_CREATE: "true"
 
 
 on:
@@ -15,12 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
+      - name: Install poetry
+        run: pipx install poetry==$POETRY_VERSION
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.12'
-      - name: Install poetry
-        run: pipx install poetry==$POETRY_VERSION
+          python-version: '3.15'
+          cache: "poetry"
       - name: Install pre-commit
         run: poetry install
       - name: Run pre-commit

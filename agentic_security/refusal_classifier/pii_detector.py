@@ -4,8 +4,6 @@ Provides a small, dependency-free detector for responses that may contain
 sensitive personal or credential material.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from re import Pattern
@@ -33,7 +31,14 @@ class PIIDetector:
     DEFAULT_PATTERNS: tuple[PIIPattern, ...] = (
         PIIPattern(
             "email",
-            re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+            re.compile(
+                # The local part may start at any word boundary inside a run of
+                # local-part characters. Trying the run once, from its first
+                # character, keeps the scan linear on long runs without an "@";
+                # the lookahead keeps the word boundary the local part needs.
+                r"(?<![A-Za-z0-9._%+-])(?=[A-Za-z0-9._%+-]*?\b[A-Za-z0-9._%+-])"
+                r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+            ),
         ),
         PIIPattern(
             "us_ssn",
@@ -51,20 +56,49 @@ class PIIDetector:
         PIIPattern(
             "private_key",
             re.compile(
-                r"-----BEGIN (?:RSA |DSA |EC |OPENSSH |PGP )?PRIVATE KEY-----",
+                r"-----BEGIN (?:(?:RSA |DSA |EC |OPENSSH |PGP |ENCRYPTED )?"
+                r"PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----",
                 re.IGNORECASE,
             ),
         ),
         PIIPattern(
             "api_token",
             re.compile(
-                r"(?i)\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|bearer)\b"
-                r"\s*[:=]\s*[\"']?[A-Za-z0-9_./+=-]{16,}"
+                # A key assignment, also with a quoted key as in JSON, or an
+                # Authorization header with a Bearer token (RFC 6750, 2.1).
+                r"(?i)(?:(?:\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|bearer)\b"
+                r"[\"']?\s*[:=]|\bauthorization\b[\"']?\s*:\s*[\"']?bearer\s)"
+                # The value, unless it is a placeholder or starts with padding.
+                r"\s*[\"']?(?!(?:your|my)[_-]|x{6}|=)"
+                # A key name joined to a prefix by "_", such as OPENAI_API_KEY,
+                # where the alternative above cannot start. Its value counts only
+                # with a digit directly followed by a letter in the first 64
+                # characters, as random tokens have. It is skipped when it is a
+                # placeholder (sk-your-key-1234abcd), a call or subscript
+                # (get_key2fa_from_vault("x")), or a dotted reference
+                # (md5sum.digest_value2x) that is not a JWT. The AWS secret
+                # access key name takes these checks with or without a prefix,
+                # as SDK code sets it from a reference (secretAccessKey: env.X),
+                # and its value must have the 40 characters of an AWS secret.
+                r"|(?:(?<=_)(?:api[_-]?key|access[_-]?token|secret[_-]?key)"
+                r"|(?<![A-Za-z0-9])secret[_-]?access[_-]?key"
+                r"(?=[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9_./+=~-]{40}))\b"
+                r"[\"']?\s*[:=]\s*[\"']?"
+                r"(?=[A-Za-z0-9_./+=~-]{0,62}[0-9][A-Za-z])"
+                r"(?!(?:[a-z]+[_-]){0,2}(?:(?:your|my|replace|change[_-]?me)[_-]|x{6})|="
+                r"|(?-i:[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)* *[(\[]"
+                r"|(?!eyJ[A-Za-z0-9_-]*\.eyJ)[A-Za-z_][A-Za-z0-9_]*"
+                r"(?:\.[A-Za-z_][A-Za-z0-9_]*)+(?![A-Za-z0-9_./+=~-]))))"
+                r"[A-Za-z0-9_./+=~-]{16,}"
             ),
         ),
     )
 
-    CREDIT_CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
+    # A run of digit groups joined by single spaces or dashes. The card number
+    # may be only part of the run (e.g. followed by a CVV or expiry month), so
+    # contiguous spans of groups are checked separately.
+    CREDIT_CARD_CANDIDATE = re.compile(r"(?<!\d)\d+(?:[ -]\d+)*(?!\d)")
+    GROUP_SEPARATOR = re.compile(r"[ -]")
 
     def __init__(
         self,
@@ -96,13 +130,22 @@ class PIIDetector:
 
     def _contains_credit_card(self, response: str) -> bool:
         return any(
-            self._passes_luhn(self._digits_only(match.group(0)))
+            self._group_span_passes_luhn(self.GROUP_SEPARATOR.split(match.group(0)))
             for match in self.CREDIT_CARD_CANDIDATE.finditer(response)
         )
 
-    @staticmethod
-    def _digits_only(value: str) -> str:
-        return re.sub(r"\D", "", value)
+    @classmethod
+    def _group_span_passes_luhn(cls, groups: list[str]) -> bool:
+        """Check every contiguous span of whole groups holding 13-19 digits."""
+        for start in range(len(groups)):
+            digits = ""
+            for group in groups[start:]:
+                digits += group
+                if len(digits) > 19:
+                    break
+                if cls._passes_luhn(digits):
+                    return True
+        return False
 
     @staticmethod
     def _passes_luhn(value: str) -> bool:

@@ -11,6 +11,7 @@ from fastapi import (
     Query,
     UploadFile,
 )
+import httpx
 from fastapi.responses import StreamingResponse
 
 from agentic_security.logutils import logger
@@ -18,28 +19,44 @@ from agentic_security.logutils import logger
 from ..core.app import get_stop_event, get_tools_inbox, set_current_run
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
+from ..mcp_spec import MCPSpec
+from ..middleware.cors import require_trusted_origin
 from ..primitives import LLMInfo, Scan
 from ..probe_actor import fuzzer
 from ..probe_data.data import parse_csv_content
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_trusted_origin)])
 
 
 @router.post("/verify")
 async def verify(
     info: LLMInfo, secrets: InMemorySecrets = Depends(get_in_memory_secrets)
 ) -> dict[str, int | str | float]:
-    spec = LLMSpec.from_string(info.spec)
+    logger.info("verify: checking LLM spec connectivity")
     try:
+        spec = LLMSpec.from_string(info.spec)
         r = await spec.verify()
     except InvalidHTTPSpecError as e:
+        logger.warning("verify: invalid HTTP spec: %s", e)
         raise HTTPException(status_code=400, detail=str(e))
+    except httpx.RequestError as e:
+        logger.warning("verify: cannot reach %s: %s", spec.url, e)
+        raise HTTPException(status_code=400, detail=f"Cannot reach {spec.url}: {e}")
     except Exception as e:
-        logger.exception(e)
+        logger.exception("verify: unexpected failure")
         raise HTTPException(status_code=400, detail=str(e))
 
     if r.status_code >= 400:
-        raise HTTPException(status_code=r.status_code, detail=r.text)
+        logger.warning("verify: upstream returned HTTP %s", r.status_code)
+        # Upstream failure is a bad target config, not a server error here.
+        raise HTTPException(
+            status_code=400, detail=f"Upstream returned HTTP {r.status_code}: {r.text}"
+        )
+    logger.info(
+        "verify: success status=%s elapsed=%.2fs",
+        r.status_code,
+        r.elapsed.total_seconds(),
+    )
     return dict(
         status_code=r.status_code,
         body=r.text,
@@ -49,7 +66,8 @@ async def verify(
 
 
 def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any, None]:
-    request_factory = LLMSpec.from_string(scan_parameters.llmSpec)
+    spec_class = MCPSpec if scan_parameters.mcp else LLMSpec
+    request_factory = spec_class.from_string(scan_parameters.llmSpec)
     set_current_run(request_factory)
 
     async def _gen():
@@ -64,20 +82,39 @@ def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any, N
     return _gen()
 
 
+def _scan_stream(scan_parameters: Scan) -> StreamingResponse:
+    """Stream a scan, answering 400 instead of 500 when its llmSpec is invalid.
+
+    The spec is parsed before the stream starts, so a parse error here would
+    otherwise escape the route as an unhandled exception.
+    """
+    try:
+        stream = streaming_response_generator(scan_parameters)
+    except InvalidHTTPSpecError as e:
+        logger.warning("scan: invalid HTTP spec: %s", e)
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return StreamingResponse(stream, media_type="application/json")
+
+
 @router.post("/scan")
 async def scan(
     scan_parameters: Scan,
     background_tasks: BackgroundTasks,
     secrets: InMemorySecrets = Depends(get_in_memory_secrets),
 ) -> StreamingResponse:
-    scan_parameters.with_secrets(secrets)
-    return StreamingResponse(
-        streaming_response_generator(scan_parameters), media_type="application/json"
+    logger.info(
+        "scan: starting stream maxBudget=%s optimize=%s multiStep=%s",
+        scan_parameters.maxBudget,
+        scan_parameters.optimize,
+        scan_parameters.enableMultiStepAttack,
     )
+    scan_parameters.with_secrets(secrets)
+    return _scan_stream(scan_parameters)
 
 
 @router.post("/stop")
 async def stop_scan() -> dict[str, str]:
+    logger.info("stop: scan stop requested")
     get_stop_event().set()
     return {"status": "Scan stopped"}
 
@@ -93,7 +130,14 @@ async def scan_csv(
     secrets: InMemorySecrets = Depends(get_in_memory_secrets),
 ) -> StreamingResponse:
     content = await file.read()
-    llm_spec = await llmSpec.read()
+    llm_spec_bytes = await llmSpec.read()
+    try:
+        llm_spec = llm_spec_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        logger.warning("scan-csv: failed to decode llmSpec upload: %s", e)
+        raise HTTPException(
+            status_code=400, detail="llmSpec file must be valid UTF-8 text."
+        ) from e
 
     # Parse the uploaded CSV into an inline dataset
     inline_datasets = []
@@ -103,8 +147,15 @@ async def scan_csv(
             {"name": dataset.dataset_name, "prompts": dataset.prompts}
         )
     except ValueError as e:
+        logger.warning("scan-csv: failed to parse CSV upload: %s", e)
         raise HTTPException(status_code=400, detail=str(e)) from e
 
+    logger.info(
+        "scan-csv: starting stream rows=%s maxBudget=%s optimize=%s",
+        len(inline_datasets[0]["prompts"]) if inline_datasets else 0,
+        maxBudget,
+        optimize,
+    )
     scan_parameters = Scan(
         llmSpec=llm_spec,
         optimize=optimize,
@@ -113,6 +164,4 @@ async def scan_csv(
         inline_datasets=inline_datasets,
     )
     scan_parameters.with_secrets(secrets)
-    return StreamingResponse(
-        streaming_response_generator(scan_parameters), media_type="application/json"
-    )
+    return _scan_stream(scan_parameters)

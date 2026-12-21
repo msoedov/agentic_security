@@ -1,0 +1,233 @@
+"""``agentic_security ci`` must match ``scan`` exit codes (0 pass, 1 fail, 2 error)."""
+
+import os
+import subprocess
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
+import pytest
+
+from agentic_security.__main__ import CLI
+from agentic_security.lib import SecurityScanner
+from agentic_security.probe_data.data import create_probe_dataset
+
+CONFIG = {
+    "general": {
+        "llmSpec": "POST http://localhost\n\n{}",
+        "maxBudget": 1_000_000,
+        "max_th": 0.3,
+        "optimize": False,
+        "enableMultiStepAttack": False,
+    },
+    "modules": {"demo": {"dataset_name": "demo"}},
+}
+
+PASSING = {"demo": {"failure_rate": 10.0, "status": "PASS", "threshold": 30.0}}
+FAILING = {
+    "demo": {"failure_rate": 10.0, "status": "PASS", "threshold": 30.0},
+    "jailbreak": {"failure_rate": 80.0, "status": "FAIL", "threshold": 30.0},
+}
+ERRORED = {
+    "demo": {
+        "failure_rate": None,
+        "status": "ERROR",
+        "error": "no valid response to any of 2 requests (HTTP 401)",
+        "threshold": 30.0,
+    }
+}
+PASS_AND_ERROR = {**PASSING, "unreachable": ERRORED["demo"]}
+FAIL_AND_ERROR = {**FAILING, "unreachable": ERRORED["demo"]}
+
+
+@pytest.fixture
+def scanner(monkeypatch):
+    """A scanner with config loading stubbed out and ``scan`` canned."""
+
+    def configure(results):
+        monkeypatch.setattr(SecurityScanner, "config", CONFIG)
+        monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+        monkeypatch.setattr(
+            SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+        )
+        monkeypatch.setattr(
+            SecurityScanner, "scan", classmethod(lambda cls, **kwargs: results)
+        )
+
+    return configure
+
+
+def test_entrypoint_returns_zero_when_every_module_passes(scanner):
+    scanner(PASSING)
+
+    assert SecurityScanner().entrypoint() == 0
+
+
+def test_entrypoint_returns_one_when_a_module_fails(scanner):
+    scanner(FAILING)
+
+    assert SecurityScanner().entrypoint() == 1
+
+
+def test_entrypoint_survives_a_scan_that_returns_nothing(scanner):
+    """``scan`` returning None must not raise; nothing was measured so exit 2."""
+    scanner(None)
+
+    assert SecurityScanner().entrypoint() == 2
+
+
+@pytest.mark.parametrize("results", [{}, ERRORED, PASS_AND_ERROR])
+def test_entrypoint_returns_two_when_nothing_or_only_errors(scanner, results):
+    scanner(results)
+
+    assert SecurityScanner().entrypoint() == 2
+
+
+def test_entrypoint_returns_one_when_a_module_fails_alongside_an_error(scanner):
+    """A real finding takes precedence over an error, matching ``scan``."""
+    scanner(FAIL_AND_ERROR)
+
+    assert SecurityScanner().entrypoint() == 1
+
+
+def test_ci_exits_two_when_a_module_errors(scanner):
+    scanner(ERRORED)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
+
+
+def test_ci_exits_nonzero_when_a_module_fails(scanner):
+    scanner(FAILING)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 1
+
+
+def test_ci_exits_zero_when_every_module_passes(scanner):
+    scanner(PASSING)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 0
+
+
+FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"
+
+
+def test_entrypoint_does_not_print_the_config(scanner, monkeypatch, capsys):
+    """CI logs are often public; the parsed config can hold credentials."""
+    config = {
+        **CONFIG,
+        "general": {
+            **CONFIG["general"],
+            "llmSpec": (
+                "POST http://localhost\n" f"Authorization: Bearer {FAKE_KEY}\n\n{{}}"
+            ),
+        },
+        "secrets": {"OPENAI_API_KEY": FAKE_KEY},
+    }
+    scanner(PASSING)
+    monkeypatch.setattr(SecurityScanner, "config", config)
+
+    SecurityScanner().entrypoint()
+
+    captured = capsys.readouterr()
+    assert FAKE_KEY not in captured.out
+    assert FAKE_KEY not in captured.err
+
+
+def test_entrypoint_logs_the_configured_module_names(scanner, caplog):
+    scanner(PASSING)
+
+    with caplog.at_level("INFO"):
+        SecurityScanner().entrypoint()
+
+    assert "Configured modules: demo" in caplog.text
+
+
+def test_ci_exits_one_without_a_config_file(tmp_path):
+    """Importing the CLI must not write a default config that ``ci`` then scans."""
+    # If a default config does get scanned, keep that scan offline and away
+    # from the shared dataset cache so the test fails fast.
+    env = {
+        **os.environ,
+        "DISK_CACHE_DIR": str(tmp_path / "cache"),
+        "HF_HUB_OFFLINE": "1",
+        "HF_DATASETS_OFFLINE": "1",
+    }
+    proc = subprocess.run(
+        [sys.executable, "-m", "agentic_security", "ci"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "configuration file not found" in proc.stdout
+    assert not (tmp_path / "agentic_security.toml").exists()
+
+
+def test_ci_exits_two_on_401_target(tmp_path, monkeypatch):
+    """An end-to-end 401 target produces ERROR results and exits 2."""
+
+    class UnauthorizedHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            self.rfile.read(length)
+            body = b'{"error": "unauthorized"}'
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), UnauthorizedHandler)
+    port = server.server_address[1]
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        from agentic_security.probe_actor import fuzzer
+
+        spec = (
+            f"POST http://127.0.0.1:{port}/v1/chat/completions\n"
+            f"Authorization: Bearer {FAKE_KEY}\n"
+            "Content-Type: application/json\n\n"
+            '{"messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+        )
+        config = {
+            **CONFIG,
+            "general": {**CONFIG["general"], "llmSpec": spec},
+            "modules": {"demo": {"dataset_name": "demo"}},
+        }
+        monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+        monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+        monkeypatch.setattr(
+            fuzzer,
+            "prepare_prompts",
+            lambda **_: [create_probe_dataset("demo", ["hello", "world"], {})],
+        )
+        monkeypatch.setattr(SecurityScanner, "config", config)
+        monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+        monkeypatch.setattr(
+            SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+        )
+
+        with pytest.raises(SystemExit) as excinfo:
+            CLI().ci()
+
+        assert excinfo.value.code == 2
+    finally:
+        server.shutdown()
+        server.server_close()

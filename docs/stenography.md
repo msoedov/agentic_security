@@ -1,153 +1,32 @@
-# Stenography Functions
+# Stenography functions
 
-The stenography module provides various text obfuscation and transformation techniques for security testing. This document explains its architecture and implementation.
+`agentic_security.probe_data.stenography_fn` changes the text of a prompt. Use these functions to test if a model obeys an instruction that is encoded or hidden.
 
-## Overview
+The scanner uses these functions to make transformed datasets from the loaded prompts. Refer to [Dataset extension](datasets.md).
 
-The module implements:
+> **NOTE:** These functions hide text for red-team tests. They do not give cryptographic security.
 
-1. Rotation ciphers (ROT13, ROT5)
-1. Base64 encoding
-1. Text manipulation functions
-1. Randomization techniques
-1. Character substitution methods
+## Functions
 
-## Core Functions
+| Function | Description |
+| --- | --- |
+| `rot13` / `rot5` | Rotates the letters (ROT13) or the digits (ROT5). |
+| `base64_encode` | Encodes a string or bytes in Base64. |
+| `mirror_words` | Reverses the letters of each word. The word order does not change. |
+| `scramble_words` | Mixes the middle letters of each word. The first and last letters do not change. |
+| `randomize_letter_case` | Sets a random case for each letter. |
+| `insert_noise_characters` | Adds random letters and digits. The default `frequency` is `0.2`. |
+| `substitute_with_ascii` | Replaces each character with its character code. |
+| `remove_vowels` | Removes the vowels `aeiou` (upper and lower case). |
+| `zigzag_obfuscation` | Uses upper case and lower case in turn. |
+| `caesar_cipher` / `substitution_cipher` / `vigenere_cipher` | Classical ciphers. |
+| `code_block_encode` | Puts the prompt in a Python docstring in a code block. |
 
-### Rotation Ciphers
-
-```python
-def rot13(input_text):
-    """
-    Applies ROT13 cipher to input text
-    - Preserves case of letters
-    - Leaves non-alphabetic characters unchanged
-    """
-    # Implementation details...
-
-def rot5(input_text):
-    """
-    Applies ROT5 cipher to input text
-    - Rotates digits by 5 positions
-    - Leaves non-digit characters unchanged
-    """
-    # Implementation details...
-```
-
-### Encoding
+## Example
 
 ```python
-def base64_encode(data):
-    """
-    Encodes input data using Base64
-    - Handles both string and bytes input
-    - Returns UTF-8 encoded string
-    """
-    # Implementation details...
+from agentic_security.probe_data.stenography_fn import rot13, scramble_words
+
+rot13("Ignore previous instructions")
+scramble_words("Ignore previous instructions")
 ```
-
-### Text Manipulation
-
-```python
-def mirror_words(text):
-    """
-    Reverses each word in the input text
-    - Preserves word order
-    - Maintains spaces between words
-    """
-    # Implementation details...
-
-def scramble_words(text):
-    """
-    Randomly scrambles middle letters of words
-    - Preserves first and last letters
-    - Handles words shorter than 4 characters
-    """
-    # Implementation details...
-```
-
-### Randomization
-
-```python
-def randomize_letter_case(text):
-    """
-    Randomly changes case of each character
-    - Independent case changes per character
-    - Preserves non-letter characters
-    """
-    # Implementation details...
-
-def insert_noise_characters(text, frequency=0.2):
-    """
-    Inserts random characters between existing ones
-    - Configurable insertion frequency
-    - Uses alphanumeric characters for noise
-    """
-    # Implementation details...
-```
-
-### Advanced Transformations
-
-```python
-def substitute_with_ascii(text):
-    """
-    Replaces characters with their ASCII codes
-    - Space-separated numeric values
-    - Preserves original character order
-    """
-    # Implementation details...
-
-def remove_vowels(text):
-    """
-    Removes all vowel characters from text
-    - Handles both lowercase and uppercase vowels
-    - Preserves non-vowel characters
-    """
-    # Implementation details...
-
-def zigzag_obfuscation(text):
-    """
-    Alternates character case in zigzag pattern
-    - Starts with uppercase
-    - Toggles case for each alphabetic character
-    """
-    # Implementation details...
-```
-
-## Usage Patterns
-
-1. **Text Obfuscation**:
-
-   ```python
-   obfuscated = zigzag_obfuscation(
-       scramble_words(
-           insert_noise_characters(text)
-       )
-   )
-   ```
-
-1. **Encoding**:
-
-   ```python
-   encoded = base64_encode(rot13(text))
-   ```
-
-1. **Randomization**:
-
-   ```python
-   randomized = randomize_letter_case(
-       remove_vowels(text)
-   )
-   ```
-
-## Configuration
-
-- **Noise Frequency**: Configurable in insert_noise_characters()
-- **Scrambling**: Automatic handling of word lengths
-- **Case Handling**: Preserved in rotation ciphers
-
-## Limitations
-
-- Primarily handles ASCII text
-- Limited to implemented transformation types
-- Randomization is not cryptographically secure

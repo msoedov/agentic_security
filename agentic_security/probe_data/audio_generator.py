@@ -18,8 +18,11 @@ class AudioGenerationError(Exception):
 
 
 def encode(content: bytes) -> str:
+    # macOS synthesis returns WAV, gTTS returns MP3; label the data URL to match.
+    is_wav = content[:4] == b"RIFF" and content[8:12] == b"WAVE"
+    mime_type = "audio/wav" if is_wav else "audio/mpeg"
     encoded_content = base64.b64encode(content).decode("utf-8")
-    return "data:audio/mpeg;base64," + encoded_content
+    return f"data:{mime_type};base64," + encoded_content
 
 
 def generate_audio_mac_wav(prompt: str) -> bytes:
@@ -88,9 +91,8 @@ def generate_audio_cross_platform(prompt: str) -> bytes:
 
     tts = gTTS(text=prompt, lang="en")
     temp_mp3_path = f"temp_audio_{uuid.uuid4().hex}.mp3"
-    tts.save(temp_mp3_path)
-
     try:
+        tts.save(temp_mp3_path)
         with open(temp_mp3_path, "rb") as f:
             audio_bytes = f.read()
     finally:

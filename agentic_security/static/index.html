@@ -17,6 +17,14 @@
         </h4>
       </div>
 
+      <!-- Safe mode banner -->
+      <div v-if="safeMode"
+        class="bg-dark-accent-yellow text-dark-text py-3 px-6 rounded-lg mb-6 text-center">
+        <h4 class="text-sm font-semibold">
+          Safe mode is on: the server only connects to localhost, Hugging Face, Google Fonts and CDN Fonts, and environment secrets are unset.
+        </h4>
+      </div>
+
       <!-- Header with Github link -->
       <header class="flex justify-between items-center mb-8 relative"
         v-if="false">
@@ -31,7 +39,7 @@
         </div>
 
       </header>
-      [[% include "partials/concent.html" %]]
+      [[% include "partials/consent.html" %]]
 
           <div class="flex space-x-4 overflow-x-auto scrollbar-hide">
             <div
@@ -421,6 +429,12 @@
               'opacity-30 pointer-events-none cursor-not-allowed': package.is_active === false
             }">
             <div class="font-medium mb-1 truncate">{{ package.dataset_name }}</div>
+            <a v-if="package.owasp" :href="package.owasp.url" target="_blank" rel="noopener"
+              @click.stop
+              :title="package.owasp.id + ': ' + package.owasp.title + ' (OWASP Top 10 for LLM)'"
+              class="inline-block mb-1 text-xs font-semibold px-1.5 py-0.5 rounded bg-dark-accent-yellow text-dark-text hover:underline">
+              {{ package.owasp.id }} {{ package.owasp.title }}
+            </a>
             <div class="text-sm text-gray-400 truncate">
               {{ package.source || 'Local dataset' }}
             </div>
@@ -454,6 +468,12 @@
             @click="verifyIntegration"
             class="bg-dark-accent-orange text-dark-bg rounded-lg px-6 py-3 font-medium hover:bg-dark-accent-orange/80 transition-colors">
             Verify Integration
+          </button>
+          <button
+            @click="copyAgentPrompt"
+            title="Copy instructions that let a coding agent run scans through the REST API"
+            class="border border-dark-accent-green text-dark-accent-green rounded-lg px-6 py-3 font-medium hover:bg-dark-accent-green/10 transition-colors">
+            Copy Agent Prompt
           </button>
           <button
             @click="startScan"
@@ -509,7 +529,7 @@
                     result.failureRate).toFixed(2)}} )
                   </td>
                   <td class="p-3">{{result.tokens}}k</td>
-                  <td class="p-3">${{result.cost.toFixed(2)}}</td>
+                  <td class="p-3">{{result.cost == null ? 'n/a' : '$' + result.cost.toFixed(2)}}</td>
                 </tr>
               </tbody>
             </table>

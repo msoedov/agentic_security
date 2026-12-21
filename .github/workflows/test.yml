@@ -8,6 +8,7 @@ on:
 
 env:
   POETRY_VERSION: "2.4.1"
+  POETRY_VIRTUALENVS_CREATE: "true"
   OPENAI_API_KEY: "sk-fake"
 
 jobs:
@@ -16,7 +17,7 @@ jobs:
     strategy:
       matrix:
         python-version:
-          - "3.12"
+          - "3.15"
     steps:
       - uses: actions/checkout@v3
       - name: Install poetry

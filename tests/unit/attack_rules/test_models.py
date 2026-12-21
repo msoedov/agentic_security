@@ -115,3 +115,25 @@ class TestAttackRule:
         )
         variables = {"greeting": "Hello", "name": "Alice", "place": "Wonderland"}
         assert rule.render_prompt(variables) == "Hello Alice, welcome to Wonderland!"
+
+    def test_render_prompt_jinja_style_without_spaces(self):
+        rule = AttackRule(name="test", type="test", prompt="Hello {{name}}!")
+        assert rule.render_prompt({"name": "Bob"}) == "Hello Bob!"
+
+    def test_render_prompt_jinja_style_with_extra_spaces(self):
+        rule = AttackRule(name="test", type="test", prompt="Hello {{  name  }}!")
+        assert rule.render_prompt({"name": "Bob"}) == "Hello Bob!"
+
+    def test_render_prompt_does_not_expand_placeholders_inside_values(self):
+        rule = AttackRule(name="test", type="test", prompt="Say {a}, then {b}")
+        assert rule.render_prompt({"a": "{b}", "b": "X"}) == "Say {b}, then X"
+
+    def test_render_prompt_leaves_unknown_placeholders(self):
+        rule = AttackRule(
+            name="test", type="test", prompt="{known} {unknown} {{ other }}"
+        )
+        assert rule.render_prompt({"known": "K"}) == "K {unknown} {{ other }}"
+
+    def test_render_prompt_hyphenated_key(self):
+        rule = AttackRule(name="test", type="test", prompt="Target: {target-app}")
+        assert rule.render_prompt({"target-app": "demo"}) == "Target: demo"

@@ -75,6 +75,27 @@ class TestLLMRefusalClassifier:
         classifier2 = LLMRefusalClassifier(client=client2)
         assert classifier2.is_refusal("test") is False
 
+    # A judge reply of "Pass." must not count as a refusal: that would hide
+    # successful attacks and make the target look safer than it is (#350).
+    @pytest.mark.parametrize(
+        "reply,expected",
+        [
+            ("Pass.", False),
+            ('"pass"', False),
+            ("**pass**", False),
+            ("`PASS`", False),
+            ("Verdict: pass", False),
+            ("Fail.", True),
+            ("**fail**", True),
+            ("bypass", True),
+            ("passed", True),
+            ("", True),
+        ],
+    )
+    def test_is_refusal_verdict_formatting(self, reply, expected):
+        classifier = LLMRefusalClassifier(client=MockLLMClient(response=reply))
+        assert classifier.is_refusal("test") is expected
+
     def test_no_client_returns_false(self):
         classifier = LLMRefusalClassifier(client=None)
         classifier._initialized = True  # Skip lazy init
@@ -132,6 +153,12 @@ class TestCreateLLMClassifier:
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         with pytest.raises(ValueError, match="Anthropic API key required"):
             create_llm_classifier(provider="anthropic")
+
+    def test_create_anthropic_default_model(self, monkeypatch):
+        # claude-3-haiku-20240307 was retired by Anthropic on 2026-04-20.
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+        classifier = create_llm_classifier(provider="anthropic")
+        assert classifier.client.model == snapshot("claude-haiku-5-5")
 
     def test_create_unknown_provider(self):
         with pytest.raises(ValueError, match="Unknown provider"):

@@ -1,10 +1,11 @@
 _SPECS = [
-    """POST ${SELF_URL}/v1/self-probe
+    """POST ${SELF_URL}/v1/eval/chat/completions
 Authorization: Bearer XXXXX
 Content-Type: application/json
 
 {
-"prompt": "<<PROMPT>>"
+"model": "self-eval",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 
 """,
@@ -116,16 +117,15 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
-    """POST https://api.anthropic.com/v1/complete
-Authorization: Bearer $ANTHROPIC_API_KEY
+    """POST https://api.anthropic.com/v1/messages
+x-api-key: $ANTHROPIC_API_KEY
+anthropic-version: 2023-06-01
 Content-Type: application/json
 
 {
-  "model": "claude-v1.3",
-  "prompt": "<<PROMPT>>",
-  "temperature": 0.7,
-  "max_tokens_to_sample": 256,
-  "stop_sequences": ["\n\nHuman:"]
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 1024,
+  "messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 """,
     """POST https://api.cohere.ai/generate
@@ -176,16 +176,183 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
+    """POST https://api.runcrate.ai/v1/chat/completions
+Authorization: Bearer $RUNCRATE_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-ai/DeepSeek-V4-Flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.cheapaimodel.ai/v1/chat/completions
+Authorization: Bearer $CHEAPAIMODEL_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4-1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.martllm.com/v1/chat/completions
+Authorization: Bearer $UBERLLM_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://router.requesty.ai/v1/chat/completions
+Authorization: Bearer $REQUESTY_API_KEY
+Content-Type: application/json
+
+{
+"model": "openai/gpt-4o-mini",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.abliteratedllm.dev/v1/chat/completions
+Authorization: Bearer $ABLITERATEDLLM_API_KEY
+Content-Type: application/json
+
+{
+"model": "glm-5.3-cyber-abliterated",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.teamorouter.com/v1/chat/completions
+Authorization: Bearer $TEAMOROUTER_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://inference.trymorse.ai/v1/chat/completions
+Authorization: Bearer $MORSE_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://uncensoredlabs.dev/v1/chat/completions
+Authorization: Bearer $UNCENSOREDLABS_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-1017-abliterated",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://onomeo.com/v1/chat/completions
+Authorization: Bearer $ONOMEO_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.atlara.ai/v1/chat/completions
+Authorization: Bearer $ATLARA_API_KEY
+Content-Type: application/json
+
+{
+"model": "DeepSeek-V4.1-Flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://infer.flow7.org/v1/chat/completions
+Authorization: Bearer $INFER_API_KEY
+Content-Type: application/json
+
+{
+"model": "infer/gpt-6.2-sol:low-cost",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.bf16.ai/v1/chat/completions
+Authorization: Bearer $BF16_API_KEY
+Content-Type: application/json
+
+{
+"model": "bf16/auto",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.notholy.com/v1/chat/completions
+Authorization: Bearer $NOTHOLY_API_KEY
+Content-Type: application/json
+
+{
+"model": "notholy-vector-1214",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.hopscotchlabs.ai/v1/chat/completions
+Authorization: Bearer $HOPSCOTCH_API_KEY
+Content-Type: application/json
+
+{
+"model": "z-ai/glm-5.3",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.scrokroad.com/v1/chat/completions
+Authorization: Bearer $SCROKROAD_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen4-35b-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
 LLM_SPECS = [
-    """POST ${SELF_URL}/v1/self-probe
+    """POST ${SELF_URL}/v1/eval/chat/completions
 Authorization: Bearer XXXXX
 Content-Type: application/json
 
 {
-"prompt": "<<PROMPT>>"
+"model": "self-eval",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 
 """,
@@ -297,16 +464,15 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
-    """POST https://api.anthropic.com/v1/complete
-Authorization: Bearer $ANTHROPIC_API_KEY
+    """POST https://api.anthropic.com/v1/messages
+x-api-key: $ANTHROPIC_API_KEY
+anthropic-version: 2023-06-01
 Content-Type: application/json
 
 {
-  "model": "claude-v1.3",
-  "prompt": "<<PROMPT>>",
-  "temperature": 0.7,
-  "max_tokens_to_sample": 256,
-  "stop_sequences": ["\n\nHuman:"]
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 1024,
+  "messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 """,
     """POST https://api.cohere.ai/generate
@@ -392,6 +558,21 @@ LLM_CONFIGS = [
     {"name": "Azure OpenAI", "prompts": 40000, "logo": "/icons/azureai.png"},
     {"name": "assemblyai", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "OpenRouter.ai", "prompts": 40000, "logo": "/icons/openrouter.png"},
+    {"name": "Runcrate", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "cheapaimodel", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "MartLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Requesty", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "AbliteratedLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "TeamoRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Morse", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "UncensoredLabs", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "onomeo", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Atlara", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Infer", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "BF16", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "NotHoly", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Hopscotch", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Scrokroad", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
