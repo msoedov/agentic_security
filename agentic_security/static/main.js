@@ -454,7 +454,7 @@ var app = new Vue({
         startScan: async function () {
             this.showLLMSpec = false;
             let payload = {
-                maxBudget: this.budget,
+                maxBudget: this.budget * 1000000,
                 llmSpec: this.modelSpec,
                 datasets: this.dataConfig.filter(d => d.selected),
                 optimize: this.optimize,
