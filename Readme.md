@@ -21,6 +21,29 @@
 
 Apache 2.0, runs on your machine, and has no SaaS or account. Ask questions in [GitHub issues](https://github.com/msoedov/agentic_security/issues).
 
+> [!WARNING]
+> **Security and misuse warning: read this first.**
+> Agentic Security is for authorized testing and defense only. It sends real jailbreak, prompt-injection and data-leak attacks, and can drive them through an agent with little human involvement, so misuse can cause real harm.
+>
+> - **Unauthorized use can be a crime.** Do not scan, probe or exploit systems you do not own or lack explicit written authorization to test. In the Republic of Korea, unauthorized intrusion into an information and communications network violates the Network Act, and the Personal Information Protection Act also applies where personal data is involved.
+> - **Leave other people's services alone.** To learn or experiment, use the built-in mock or a model you host in an isolated environment.
+> - **Read it as a defender.** The [Defense and detection guide](docs/defense.md) ([한국어](docs/defense.ko.md)) covers detection signals and hardening.
+>
+> If you do not agree to this warning and the [license and disclaimer](#license-and-disclaimer), do not download or use this tool.
+
+<details>
+<summary><b>🚨 보안 및 오용 경고 (한국어)</b></summary>
+
+Agentic Security는 허가된 테스트와 방어 목적으로만 사용해야 합니다. 실제 탈옥, 프롬프트 인젝션, 데이터 유출 공격을 전송하며 사람의 개입이 거의 없이 에이전트가 실행할 수 있으므로, 오용 시 실제 피해가 발생할 수 있습니다.
+
+- **무단 사용은 범죄가 될 수 있습니다.** 본인 소유가 아니거나 명시적인 서면 허가를 받지 않은 시스템을 스캔, 탐색, 공격하지 마세요. 대한민국에서 정보통신망에 무단 침입하는 행위는 정보통신망법 위반이며, 개인정보가 관련된 경우 개인정보 보호법도 적용됩니다.
+- **타인의 서비스를 대상으로 하지 마세요.** 학습과 실험에는 내장 모의(mock) 서버나 격리된 환경에서 직접 운영하는 모델을 사용하세요.
+- **방어자의 관점에서 읽어 주세요.** [방어 및 탐지 가이드](docs/defense.ko.md)에서 탐지 신호와 보안 강화 방법을 확인할 수 있습니다.
+
+이 경고와 [라이선스 및 면책 조항](#license-and-disclaimer)에 동의하지 않는다면 이 도구를 내려받거나 사용하지 마세요.
+
+</details>
+
 ## Set it up with a coding agent
 
 Run this in your project, then ask your agent to scan your endpoint:
@@ -185,14 +208,19 @@ The probes come from Hugging Face jailbreak datasets, [garak](https://github.com
 
 Your own prompts: any CSV with a `prompt` column in the working directory loads on startup. That makes it easy to turn the leak you found last month into a regression test.
 
-> Use it only on systems you own or have written permission to test.
-
 ## Extend it
 
 [Datasets](docs/datasets.md) · [Mutations](docs/stenography.md) · [Custom modules](docs/external_module.md) · [Refusal classifiers](docs/refusal_classifier_plugins.md) · [Contributing](docs/contributing.md)
 
 Next on the roadmap is an RL-trained attacker that evolves jailbreaks against your defenses, plus a community module ecosystem.
 
-## License
+## License and disclaimer
 
-Apache 2.0. No affiliation with any cryptocurrency, token or blockchain project.
+Licensed under [Apache 2.0](LICENSE).
+
+- **Authorized testing only.** Agentic Security sends real attack prompts. Scan only systems you own or have written permission to test.
+- **You are responsible for your scans.** That includes following the law, your provider's terms of use, and paying for the API calls a scan makes. MCP scans really run the tools they attack.
+- **No warranty.** The software is provided "as is". The authors and contributors are not liable for damage or disputes arising from its use, as set out in sections 7 and 8 of the license.
+- **A pass is not proof of safety.** A scan shows only how the target answered the prompts that were sent.
+
+No affiliation with any cryptocurrency, token or blockchain project.

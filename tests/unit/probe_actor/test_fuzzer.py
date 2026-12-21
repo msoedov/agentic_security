@@ -638,10 +638,14 @@ async def test_many_shot_scan_stops_when_budget_is_spent(prepare_prompts_mock, *
 @patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
 @patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
 @patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
-async def test_single_shot_scan_stops_when_budget_is_spent(prepare_prompts_mock, *_mocks):
+async def test_single_shot_scan_stops_when_budget_is_spent(
+    prepare_prompts_mock, *_mocks
+):
     """A single-shot scan honours max_budget across modules with default multiplier."""
     prepare_prompts_mock.return_value = [
-        MagicMock(dataset_name="m1", prompts=["hello world", "second prompt"], lazy=False),
+        MagicMock(
+            dataset_name="m1", prompts=["hello world", "second prompt"], lazy=False
+        ),
         MagicMock(dataset_name="m2", prompts=["third prompt"], lazy=False),
     ]
     rows = [

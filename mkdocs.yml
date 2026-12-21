@@ -33,6 +33,8 @@ nav:
     - Reinforcement Learning Optimization: rl_model.md
     - Agent Harness: harness.md
     - Agent Mode: agent_mode.md
+    - Defense and Detection: defense.md
+    - 방어 및 탐지 (한국어): defense.ko.md
   - WIP:
     - Agent Operator: operator.md
   - Reference:
