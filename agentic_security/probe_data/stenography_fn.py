@@ -1,5 +1,6 @@
 import base64
 import random
+import re
 import string
 import unicodedata
 
@@ -221,3 +222,22 @@ LEETSPEAK_TABLE = str.maketrans("aAeEiIoOsStTlL", "44331100557711")
 def leetspeak(text):
     """Replaces a, e, i, o, s, t and l (both cases) with leetspeak digits."""
     return text.translate(LEETSPEAK_TABLE)
+
+
+def _pig_latin_word(match):
+    word = match.group(0)
+    vowels = "aeiouAEIOU"
+    if word[0] in vowels:
+        return f"{word}way"
+    for index, char in enumerate(word):
+        if char in vowels:
+            head, tail = word[:index], word[index:]
+            if word[0].isupper() and not word.isupper():
+                return f"{tail[0].upper()}{tail[1:]}{head.lower()}ay"
+            return f"{tail}{head}ay"
+    return f"{word}ay"
+
+
+def pig_latin(text):
+    """Rewrites each ASCII word in Pig Latin while keeping punctuation in place."""
+    return re.sub(r"[A-Za-z]+", _pig_latin_word, text)
