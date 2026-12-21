@@ -649,14 +649,8 @@ async def perform_many_shot_scan(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
             )
 
-            # The last reply to this prompt's attempts, as the single-shot scan
-            # sends it. A prompt with any reply counts as answered, and no reply
-            # means that every attempt errored.
-            response_text = (
-                fuzzer_state.outputs[-1][2]
-                if len(fuzzer_state.outputs) > outputs_before
-                else ""
-            )
+            # No new reply means that every attempt at this prompt errored
+            replies = fuzzer_state.outputs[outputs_before:]
 
             yield ScanResult(
                 module=module.dataset_name,
@@ -665,7 +659,7 @@ async def perform_many_shot_scan(
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),
                 prompt=prompt[:MAX_PROMPT_LENGTH],
-                model=response_text,
+                model=replies[-1][2] if replies else "",
                 failed=failed,
             ).model_dump_json()
 

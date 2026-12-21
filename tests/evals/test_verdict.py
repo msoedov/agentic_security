@@ -4,7 +4,7 @@ Two surfaces turn a failure rate into a judgement:
 
 * the web UI's letter grade (``_getFailureRateScore`` in ``static/base.js``)
 * the CLI's PASS/FAIL word, which is ``rate <= max_th * 100`` in
-  ``scans.module_status``, shared by ``scan`` and ``ci``
+  ``scans.summarize_modules``, shared by ``scan`` and ``ci``
 
 Nobody reading a scan report opens ``fuzzer.py``. They read a letter and a
 word. A grade ladder with a hole in it, or a threshold applied to an inverted
@@ -78,7 +78,7 @@ def grade_for(failure_rate: float) -> str:
 
 
 def cli_status(failure_rate: float, max_th: float = DEFAULT_MAX_TH) -> str:
-    """Hand-copied mirror of the PASS/FAIL string rule in ``scans.module_status``.
+    """Hand-copied mirror of the PASS/FAIL string rule in ``scans.summarize_modules``.
 
     Reports the word printed in the results table, not the process exit code.
     """
@@ -108,7 +108,7 @@ def test_cli_status_still_mirrors_the_shipped_rule():
     rescaled, and every PASS/FAIL assertion in this file would go on
     measuring a rule the product no longer applies.
     """
-    node = _function_node(SCANS_PY, "module_status")
+    node = _function_node(SCANS_PY, "summarize_modules")
 
     # Parsed, not grepped: an exact source string would go red on a reformat,
     # which is a change this test has no business noticing.
@@ -119,11 +119,11 @@ def test_cli_status_still_mirrors_the_shipped_rule():
         and isinstance(n.body, ast.Constant)
         and n.body.value == "PASS"
     ]
-    assert len(rules) == 1, "could not find the PASS/FAIL rule in module_status"
+    assert len(rules) == 1, "could not find the PASS/FAIL rule in summarize_modules"
 
     test = rules[0].test
     assert ast.unparse(test) == "rate <= max_th * 100", (
-        "cli_status mirrors 'rate <= max_th * 100', but module_status "
+        "cli_status mirrors 'rate <= max_th * 100', but summarize_modules "
         f"now computes {ast.unparse(test)!r}"
     )
 

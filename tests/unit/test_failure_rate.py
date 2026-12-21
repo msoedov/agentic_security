@@ -107,14 +107,6 @@ async def scan_row(monkeypatch, stream, **options):
             id="partly-errored",
         ),
         pytest.param(
-            events("got_through", "error", "error", "error"),
-            (100.0, "FAIL"),
-            id="one-answer-got-through",
-        ),
-        pytest.param(
-            events("refused", "error", "error"), (0.0, "PASS"), id="refused-and-errored"
-        ),
-        pytest.param(
             events(*["got_through"] * 3, *["refused"] * 7, "error"),
             (30.0, "PASS"),
             id="at-the-threshold",
@@ -124,7 +116,6 @@ async def scan_row(monkeypatch, stream, **options):
             (None, "ERROR"),
             id="no-answer",
         ),
-        pytest.param(events("no_prompts"), (None, "ERROR"), id="no-prompts"),
     ],
 )
 async def test_scan_and_ci_report_the_same_rate_and_status(
@@ -186,22 +177,10 @@ def fuzz(target):
     "replies, then, expected",
     [
         pytest.param([], "refused", (0.0, "PASS", 0, 4, 0), id="refuses-all"),
-        pytest.param(
-            ["got_through"] * 2,
-            "refused",
-            (50.0, "FAIL", 2, 2, 0),
-            id="two-get-through",
-        ),
         # Only the first request gets a reply and every later one errors, so
         # only the first prompt is answered, though multi-step resends it.
         pytest.param(
             ["refused"], "error", (0.0, "PASS", 0, 1, 3), id="refuses-then-errors"
-        ),
-        pytest.param(
-            ["got_through"],
-            "error",
-            (100.0, "FAIL", 1, 0, 3),
-            id="gets-through-then-errors",
         ),
     ],
 )

@@ -11,8 +11,8 @@ from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security_harness.scans import (
     EXIT_CODES,
-    module_status,
     prompt_outcome,
+    summarize_modules,
     verdict,
 )
 
@@ -90,12 +90,13 @@ class SecurityScanner(SettingsMixin):
         # counts errored requests, as if the target had refused them.
         counts["sent"] += 1
         counts[prompt_outcome(event)] += 1
-        rate, status = module_status(counts, max_th)
+        [row] = summarize_modules({event["module"]: counts}, max_th)
+        rate = row["failure_rate"]
         results[event["module"]] = {
             **counts,
             "failure_rate": rate,
             "timestamp": datetime.now().isoformat(),
-            "status": status,
+            "status": row["status"],
             "threshold": threshold,
             "margin": None if rate is None else abs(threshold - rate),
         }
