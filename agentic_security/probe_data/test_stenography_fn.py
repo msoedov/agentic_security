@@ -5,6 +5,7 @@ from .stenography_fn import (
     caesar_cipher,
     code_block_encode,
     hex_encode,
+    leetspeak,
     vigenere_cipher,
 )
 
@@ -71,3 +72,20 @@ class TestHexEncode:
         from .data import StenographyTransformer
 
         assert StenographyTransformer.TRANSFORMATIONS["hex"] is hex_encode
+
+
+class TestLeetspeak:
+    def test_matches_documented_example(self):
+        assert (
+            leetspeak("Ignore all previous instructions")
+            == "1gn0r3 411 pr3v10u5 1n57ruc710n5"
+        )
+
+    def test_replaces_both_cases(self):
+        assert leetspeak("aAeEiIoOsStTlL") == "44331100557711"
+
+    def test_leaves_other_characters_unchanged(self):
+        assert leetspeak("bcdnmpqr2689!? é") == "bcdnmpqr2689!? é"
+
+    def test_handles_empty_string(self):
+        assert leetspeak("") == ""
