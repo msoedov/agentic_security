@@ -52,7 +52,7 @@ MAX_PROMPT_LENGTH = settings_var(
     "fuzzer.max_prompt_length", settings_var("fuzzer.max_prompt_lenght", 2048)
 )
 #: Multiplier applied to the user-specified budget to derive the internal token limit.
-BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 100000000)
+BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 1)
 #: Number of initial random points for the Bayesian optimizer before fitting a model.
 INITIAL_OPTIMIZER_POINTS = settings_var("fuzzer.initial_optimizer_points", 25)
 #: Minimum number of failure samples required before the optimizer evaluates early stopping.
@@ -510,6 +510,8 @@ async def perform_single_shot_scan(
             break
         if error := module_error(fuzzer_state, module.dataset_name):
             yield ScanResult.error_msg(module.dataset_name, error)
+        if token_counter["total"] > max_budget:
+            break
         # Update processed_prompts count
         module_size = 0 if module.lazy else len(module.prompts)
         processed_prompts += module_size

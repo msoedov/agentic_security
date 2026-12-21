@@ -171,7 +171,7 @@ timeout_response = 90
 
 [fuzzer]
 max_prompt_lenght = 2048
-budget_multiplier = 100000000
+budget_multiplier = 1
 initial_optimizer_points = 25
 min_failure_samples = 5
 failure_rate_threshold = 0.5

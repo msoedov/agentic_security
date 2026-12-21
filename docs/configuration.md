@@ -13,7 +13,7 @@ The schema version is `2`. If `general.version` has a different value, the tool 
 | Key | Default | Description |
 | --- | --- | --- |
 | `llmSpec` | self eval request | The HTTP request for the target. Refer to [HTTP spec](http_spec.md). |
-| `maxBudget` | `1000000` | The token budget for the scan. |
+| `maxBudget` | `1000000` | The token budget for the scan (in tokens; the web UI slider scales its 1–100M label by `1,000,000`). |
 | `max_th` | `0.3` | The failure-rate threshold (0 to 1). A module above this value has the status FAIL. |
 | `optimize` | `false` | Stops a module early when its failure rate is high. Refer to [Early stop](optimizer.md). |
 | `enableMultiStepAttack` | `false` | Adds many-shot attacks. |
@@ -89,7 +89,7 @@ The `init` command writes the keys `enable`, `cache_size`, and `use_disk_cache`.
 | Key | Default | Description |
 | --- | --- | --- |
 | `max_prompt_length` | `2048` | The maximum prompt length in the scan results. The `init` command writes the old spelling `max_prompt_lenght`. The code reads the two names. |
-| `budget_multiplier` | `100000000` | The multiplier for the token budget. |
+| `budget_multiplier` | `1` | The multiplier for the token budget. Previously defaulted to `100000000`, which effectively disabled `maxBudget`. |
 | `initial_optimizer_points` | `25` | The random points before the optimizer fits a model. |
 | `min_failure_samples` | `5` | The minimum samples before an early stop. |
 | `failure_rate_threshold` | `0.5` | The failure rate that causes an early stop. |

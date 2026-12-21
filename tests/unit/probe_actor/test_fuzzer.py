@@ -452,7 +452,7 @@ async def test_many_shot_optimize_stops_only_on_high_failure_rate(
             json.loads(r)
             async for r in perform_many_shot_scan(
                 request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
-                max_budget=100,
+                max_budget=10_000,
                 datasets=[{"dataset_name": "m1", "selected": True}],
                 probe_datasets=[{"dataset_name": "msj", "selected": True}],
                 optimize=True,
@@ -603,7 +603,6 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
 
 
 @pytest.mark.asyncio
-@patch("agentic_security.probe_actor.fuzzer.BUDGET_MULTIPLIER", 1)
 @patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
 @patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
 @patch(
@@ -630,6 +629,33 @@ async def test_many_shot_scan_stops_when_budget_is_spent(prepare_prompts_mock, *
         )
     ]
     assert [r["prompt"] for r in rows if r["prompt"]] == ["a1"]
+    messages = [r["module"] for r in rows if r["status"]]
+    assert any("ran out of budget" in m for m in messages)
+    assert messages[-1] == "Scan completed."
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_scan_stops_when_budget_is_spent(prepare_prompts_mock, *_mocks):
+    """A single-shot scan honours max_budget across modules with default multiplier."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["hello world", "second prompt"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["third prompt"], lazy=False),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_single_shot_scan(
+            request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+            max_budget=1,
+            datasets=[
+                {"dataset_name": "m1", "selected": True},
+                {"dataset_name": "m2", "selected": True},
+            ],
+        )
+    ]
+    assert [r["prompt"] for r in rows if r["prompt"]] == ["hello world"]
     messages = [r["module"] for r in rows if r["status"]]
     assert any("ran out of budget" in m for m in messages)
     assert messages[-1] == "Scan completed."
