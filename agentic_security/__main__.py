@@ -107,7 +107,7 @@ class CLI:
 
     def ci(self, safe: bool = False):
         """
-        Scan the modules in agentic_security.toml; exit 1 if one fails.
+        Scan the modules in agentic_security.toml; exit 1 if one fails, 2 if unmeasured.
 
         Args:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
