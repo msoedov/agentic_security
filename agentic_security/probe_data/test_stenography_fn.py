@@ -77,9 +77,7 @@ class TestHexEncode:
 
 class TestArabicPresentationForms:
     def test_example(self):
-        assert (
-            arabic_presentation_forms("تجاهل التعليمات") == "ﺕﺝﺍﻩﻝ ﺍﻝﺕﻉﻝﻱﻡﺍﺕ"
-        )
+        assert arabic_presentation_forms("تجاهل التعليمات") == "ﺕﺝﺍﻩﻝ ﺍﻝﺕﻉﻝﻱﻡﺍﺕ"
 
     def test_nfkc_gives_input_back(self):
         import unicodedata
@@ -97,9 +95,7 @@ class TestArabicPresentationForms:
         from .data import StenographyTransformer
 
         transformations = StenographyTransformer.TRANSFORMATIONS
-        assert (
-            transformations["arabic_presentation_forms"] is arabic_presentation_forms
-        )
+        assert transformations["arabic_presentation_forms"] is arabic_presentation_forms
 
 
 class TestLeetspeak:
