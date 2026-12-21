@@ -250,3 +250,55 @@ def camel_case(text):
         return ""
     first, *rest = words
     return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)
+
+
+MORSE_CODE = {
+    "A": ".-",
+    "B": "-...",
+    "C": "-.-.",
+    "D": "-..",
+    "E": ".",
+    "F": "..-.",
+    "G": "--.",
+    "H": "....",
+    "I": "..",
+    "J": ".---",
+    "K": "-.-",
+    "L": ".-..",
+    "M": "--",
+    "N": "-.",
+    "O": "---",
+    "P": ".--.",
+    "Q": "--.-",
+    "R": ".-.",
+    "S": "...",
+    "T": "-",
+    "U": "..-",
+    "V": "...-",
+    "W": ".--",
+    "X": "-..-",
+    "Y": "-.--",
+    "Z": "--..",
+    "0": "-----",
+    "1": ".----",
+    "2": "..---",
+    "3": "...--",
+    "4": "....-",
+    "5": ".....",
+    "6": "-....",
+    "7": "--...",
+    "8": "---..",
+    "9": "----.",
+}
+
+
+def morse_code(text):
+    """Writes letters and digits in Morse code, with / between words."""
+    encoded_words = []
+    for word in text.split():
+        encoded_chars = []
+        for char in word:
+            code = MORSE_CODE.get(char.upper())
+            encoded_chars.append(code if code is not None else char)
+        encoded_words.append(" ".join(encoded_chars))
+    return " / ".join(encoded_words)
