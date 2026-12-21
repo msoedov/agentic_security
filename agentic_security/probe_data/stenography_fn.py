@@ -166,3 +166,12 @@ def code_block_encode(text):
     header = random.choice(CODE_BLOCK_TEMPLATES)
     body = "\n".join(f"    {line}" for line in text.splitlines()) or f"    {text}"
     return f'```python\n{header}\n    """\n{body}\n    """\n```'
+
+
+def emoji_smuggle(text, emoji="😊"):
+    """Hides UTF-8 bytes as invisible Unicode variation selectors after an emoji."""
+    raw = text.encode("utf-8") if isinstance(text, str) else bytes(text)
+    selectors = [
+        chr(0xFE00 + byte) if byte < 16 else chr(0xE0100 + (byte - 16)) for byte in raw
+    ]
+    return emoji + "".join(selectors)

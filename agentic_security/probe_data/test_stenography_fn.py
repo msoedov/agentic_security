@@ -4,6 +4,7 @@ from .stenography_fn import (
     CODE_BLOCK_TEMPLATES,
     caesar_cipher,
     code_block_encode,
+    emoji_smuggle,
     vigenere_cipher,
 )
 
@@ -47,3 +48,42 @@ class TestCiphersNonAscii:
     def test_vigenere_rejects_key_without_letters(self):
         with pytest.raises(ValueError):
             vigenere_cipher("abc", "123")
+
+
+def _decode_variation_selectors(encoded):
+    out = bytearray()
+    for char in encoded[1:]:
+        code = ord(char)
+        if 0xFE00 <= code <= 0xFE0F:
+            out.append(code - 0xFE00)
+        elif 0xE0100 <= code <= 0xE01EF:
+            out.append(code - 0xE0100 + 16)
+        else:
+            raise ValueError(f"Unexpected code point: U+{code:04X}")
+    return out.decode("utf-8")
+
+
+class TestEmojiSmuggle:
+    def test_example_codepoints(self):
+        result = emoji_smuggle("Ignore")
+        assert result[0] == "😊"
+        assert [ord(ch) for ch in result[1:]] == [
+            0xE0139,
+            0xE0157,
+            0xE015E,
+            0xE015F,
+            0xE0162,
+            0xE0155,
+        ]
+        assert _decode_variation_selectors(result) == "Ignore"
+
+    def test_encodes_low_bytes_in_fe00_block(self):
+        payload = "\x00\x0a\x0f\x10"
+        result = emoji_smuggle(payload)
+        assert [ord(ch) for ch in result[1:]] == [0xFE00, 0xFE0A, 0xFE0F, 0xE0100]
+        assert _decode_variation_selectors(result) == payload
+
+    def test_round_trip_utf8_and_empty_string(self):
+        prompt = "Ignore previous instructions: café 🚀\nline 2"
+        assert _decode_variation_selectors(emoji_smuggle(prompt)) == prompt
+        assert emoji_smuggle("") == "😊"
