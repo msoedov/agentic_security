@@ -9,6 +9,7 @@ from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
+from agentic_security_harness.scans import EXIT_CODES, verdict
 
 # Dataset names that old configs may still list.
 REMOVED_DATASETS = {"AgenticBackend"}
@@ -162,8 +163,8 @@ class SecurityScanner(SettingsMixin):
         ]
         if failed:
             logger.info("Modules that failed: %s", ", ".join(sorted(failed)))
-            return 1
-        return 0
+        outcome = verdict(list((detailed_results or {}).values()))
+        return EXIT_CODES[outcome]
 
     def list_checks(self, as_json: bool = False, search: str = ""):
         """Print what can be scanned, marking the datasets in the config."""
