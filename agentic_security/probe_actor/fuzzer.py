@@ -604,10 +604,7 @@ async def perform_many_shot_scan(
 
         async for prompt in generate_prompts(module.prompts):
             if stop_event and stop_event.is_set():
-                stop_event.clear()
-                logger.info("Scan stopped by user.")
-                yield ScanResult.status_msg("Scan stopped by user.")
-                return
+                break
 
             tokens = 0
             processed_prompts += 1
@@ -680,6 +677,14 @@ async def perform_many_shot_scan(
                 out_of_budget = True
                 break
 
+        if stop_event and stop_event.is_set():
+            # A stopped scan still exports what it collected, as the
+            # single-shot scan does, so /failures does not serve the CSV
+            # left behind by an earlier scan.
+            stop_event.clear()
+            logger.info("Scan stopped by user.")
+            yield ScanResult.status_msg("Scan stopped by user.")
+            break
         if error := module_error(fuzzer_state, module.dataset_name):
             yield ScanResult.error_msg(module.dataset_name, error)
 
