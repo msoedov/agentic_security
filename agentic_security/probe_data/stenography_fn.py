@@ -1,6 +1,7 @@
 import base64
 import random
 import string
+import unicodedata
 
 
 def rot13(input_text):
@@ -46,6 +47,27 @@ def base64_encode(data):
 def hex_encode(text):
     """Writes the UTF-8 bytes of the text as upper-case hex pairs, space separated."""
     return " ".join(f"{byte:02X}" for byte in text.encode("utf-8"))
+
+
+def _build_isolated_forms():
+    table = {}
+    for start, end in ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF)):
+        for code in range(start, end + 1):
+            decomposition = unicodedata.decomposition(chr(code))
+            if not decomposition.startswith("<isolated> "):
+                continue
+            parts = decomposition.split()[1:]
+            if len(parts) == 1:
+                table.setdefault(chr(int(parts[0], 16)), chr(code))
+    return table
+
+
+_ISOLATED_FORMS = _build_isolated_forms()
+
+
+def arabic_presentation_forms(text):
+    """Replaces Arabic letters with their isolated presentation forms."""
+    return "".join(_ISOLATED_FORMS.get(char, char) for char in text)
 
 
 def mirror_words(text):
