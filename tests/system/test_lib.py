@@ -82,7 +82,8 @@ class TestLibraryLevel:
     @pytest.mark.slow
     def test_class_msj(self, test_server):
         llmSpec = test_spec_assets.SAMPLE_SPEC
-        maxBudget = 1000
+        # Each multi-step prompt can make 20 requests: keep the budget out of the way.
+        maxBudget = 1000000
         max_th = 0.3
         datasets = make_test_registry()
         result = SecurityScanner.scan(

@@ -70,7 +70,8 @@ stdout is one JSON summary: `id`, `verdict`, `totals`, `modules`, `findings`
 instead.
 
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
-could not be measured (bad spec, unreachable target, dataset did not load).
+could not be measured (bad spec, unreachable target, dataset did not load, or
+the scan used up `--max_budget` before it sent every prompt).
 
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.
