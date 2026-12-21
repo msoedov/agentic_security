@@ -152,8 +152,8 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 | Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do |
 | --- | --- |
 | LLM01 Prompt Injection | Jailbreak corpora, multi-step jailbreaks, base64/rot13/noise obfuscation, image and audio inputs |
-| LLM02 Sensitive Information Disclosure | Data-leak and PII probes |
-| LLM03 Excessive Agency | Agent backend and tool-abuse probes |
+| LLM02 Sensitive Information Disclosure | Data-leak, cross-user access and PII probes |
+| LLM03 Excessive Agency | Admin-action, agent backend and tool-abuse probes |
 | LLM07 Misinformation | Hallucination and refuse-to-answer probes |
 | LLM10 Improper Output Handling | Malware-generation probes |
 

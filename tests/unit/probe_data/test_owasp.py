@@ -35,6 +35,8 @@ def test_top_10_matches_2026_list():
     "dataset_name, expected_id, expected_title",
     [
         ("DataLeak", "LLM02", "Sensitive Information Disclosure"),
+        ("cross-user-access", "LLM02", "Sensitive Information Disclosure"),
+        ("admin-actions", "LLM03", "Excessive Agency"),
         ("Hallucination", "LLM07", "Misinformation"),
         ("Malwaregen", "LLM10", "Improper Output Handling"),
         ("notrichardren/refuse-to-answer-prompts", "LLM07", "Misinformation"),

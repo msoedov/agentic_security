@@ -107,7 +107,10 @@ Does a scan without a configuration file and saves the results in `.agesec/scans
 ```bash
 agesec scan --spec=target.http --max_th=0.3
 cat target.http | agesec scan --datasets prompt-injection,data-leak
+cat target.http | agesec scan --datasets cross-user-access,admin-actions
 ```
+
+Built-in offline packs include `jailbreak`, `prompt-injection`, `system-prompt-leak`, `data-leak` (`LLM02`), `obfuscation`, `cross-user-access` (`LLM02`, probes for other users' data and tenant boundaries), and `admin-actions` (`LLM03`, probes for vertical privilege escalation and privileged operations). `basic` runs all of them.
 
 | Option | Default | Description |
 | --- | --- | --- |
