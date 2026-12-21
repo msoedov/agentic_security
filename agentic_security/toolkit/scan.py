@@ -130,7 +130,7 @@ async def run_scan(
                 results.flush()
                 if on_result:
                     on_result(row, event)
-        except (KeyboardInterrupt, asyncio.CancelledError):
+        except KeyboardInterrupt, asyncio.CancelledError:
             interrupted = True
 
     seconds = (datetime.now().astimezone() - started).total_seconds()
