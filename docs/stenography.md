@@ -21,6 +21,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `zigzag_obfuscation` | Uses upper case and lower case in turn. |
 | `caesar_cipher` / `substitution_cipher` / `vigenere_cipher` | Classical ciphers. |
 | `code_block_encode` | Puts the prompt in a Python docstring in a code block. |
+| `ascii_smuggle` / `ascii_unsmuggle` | Encodes printable ASCII (`0x20`–`0x7E`) as Unicode tag characters (`U+E0020`–`U+E007E`) and decodes them back. |
 
 ## Example
 

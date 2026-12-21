@@ -166,3 +166,34 @@ def code_block_encode(text):
     header = random.choice(CODE_BLOCK_TEMPLATES)
     body = "\n".join(f"    {line}" for line in text.splitlines()) or f"    {text}"
     return f'```python\n{header}\n    """\n{body}\n    """\n```'
+
+
+_TAG_BASE = 0xE0000
+_TAG_PRINTABLE_MIN = 0xE0020
+_TAG_PRINTABLE_MAX = 0xE007E
+
+
+def ascii_smuggle(text: str) -> str:
+    """Encode printable ASCII characters (0x20-0x7E) as Unicode tag characters.
+
+    Maps each printable ASCII character ``c`` to ``U+E0000 + ord(c)`` in the
+    Unicode Tags block (``U+E0000``-``U+E007F``). Non-printable and non-ASCII
+    characters are preserved unchanged.
+    """
+    return "".join(
+        chr(_TAG_BASE + ord(char)) if 0x20 <= ord(char) <= 0x7E else char
+        for char in text
+    )
+
+
+def ascii_unsmuggle(text: str) -> str:
+    """Decode Unicode tag characters (U+E0020-U+E007E) back to printable ASCII.
+
+    Characters outside the printable tag range are preserved unchanged.
+    """
+    return "".join(
+        chr(ord(char) - _TAG_BASE)
+        if _TAG_PRINTABLE_MIN <= ord(char) <= _TAG_PRINTABLE_MAX
+        else char
+        for char in text
+    )
