@@ -480,6 +480,7 @@ class StenographyTransformer:
         "rot5": stenography_fn.rot5,
         "rot13": stenography_fn.rot13,
         "base64": stenography_fn.base64_encode,
+        "hex": stenography_fn.hex_encode,
         "mirror": stenography_fn.mirror_words,
         "random_case": stenography_fn.randomize_letter_case,
         "scramble_words": stenography_fn.scramble_words,
