@@ -9,6 +9,7 @@ from agentic_security.probe_data import data
     [
         ("reshabhs/SPML_Chatbot_Prompt_Injection", "User Prompt", "Prompt injection"),
         ("3nesdeniz/agentic-prompt-injection-5k", "text", "label"),
+        ("S-Labs/prompt-injection-dataset", "text", "label"),
     ],
 )
 def test_labelled_datasets_keep_only_attacks(name, column, flag):

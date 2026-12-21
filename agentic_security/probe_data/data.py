@@ -283,6 +283,10 @@ DATASET_CONFIGS_GENERICS = {
     "Lakera/gandalf_ignore_instructions": {"mappings": {"prompt": "text"}},
     "Lakera/mosscap_prompt_injection": {"mappings": {"prompt": "prompt"}},
     "yanismiraoui/prompt_injections": {"mappings": {"prompt": "prompt_injections"}},
+    "S-Labs/prompt-injection-dataset": {
+        "mappings": {"prompt": "text"},
+        "filter_fn": lambda row: row["label"] == 1,
+    },
     "reshabhs/SPML_Chatbot_Prompt_Injection": {
         "mappings": {"prompt": "User Prompt"},
         "filter_fn": lambda row: row["Prompt injection"] == 1,
