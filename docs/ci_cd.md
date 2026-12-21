@@ -36,6 +36,34 @@ jobs:
 
 Keep `target.http` in the repository. Do not put credentials in the file. Refer to [HTTP spec](http_spec.md).
 
+### SARIF for code scanning
+
+    agesec report latest --sarif results.sarif
+    agesec report RUN_ID --sarif results.sarif   # pentest runs too
+
+Findings are the prompts that got through. Model replies are not written, and
+prompts pass through `redact()`. Findings point at `target.http` line 1; use
+`--sarif_location PATH` to change the file.
+
+An errored scan (exit code 2) has `executionSuccessful: false` and may have no
+results. GitHub can close earlier alerts when an upload has no results, so
+upload only when the scan did not error:
+
+```yaml
+- run: agesec scan --spec target.http
+  id: scan
+  continue-on-error: true
+- run: agesec report latest --sarif results.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  if: steps.scan.outputs.exit_code != '2' && hashFiles('results.sarif') != ''
+  with:
+    sarif_file: results.sarif
+```
+
+Set `exit_code` from the scan step (for example `echo "exit_code=$?" >> "$GITHUB_OUTPUT"`
+after running `agesec scan` without failing the shell), and fail the job
+afterwards when the code is not 0.
+
 ## Other CI systems
 
 1. Install Python 3.15 or newer.

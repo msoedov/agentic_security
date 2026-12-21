@@ -76,6 +76,7 @@ could not be measured (bad spec, unreachable target, dataset did not load).
 
     agesec report latest                      # the summary again
     agesec report latest --data data.json     # summary and every result
+    agesec report latest --sarif results.sarif  # SARIF 2.1.0, prompts only, no replies
     agesec runs                               # everything saved so far
     agesec runs --history                     # failure rate per module per scan, oldest first
 
