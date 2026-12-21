@@ -580,8 +580,10 @@ async def perform_many_shot_scan(
     )
     prompt_modules.extend(inline_prompt_modules(inline_datasets or []))
     yield ScanResult.status_msg("Loading datasets for MSJ...")
-    msj_modules = msj_data.prepare_prompts(
-        dataset_names=[m["dataset_name"] for m in probe_datasets if m.get("selected")]
+    msj_names = [m["dataset_name"] for m in probe_datasets if m.get("selected")]
+    # Names that match no MSJ dataset fall back to all of them, as before
+    msj_modules = (
+        msj_data.prepare_prompts(dataset_names=msj_names) or msj_data.prepare_prompts()
     )
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
 

@@ -126,7 +126,7 @@ async def test_many_shot_passes_dataset_names_to_msj(
     # forwarding them. Previously it passed the raw dict list, which (after
     # msj_data.prepare_prompts was fixed) silently returned an empty result.
     prepare_prompts_mock.return_value = []
-    msj_prepare_prompts_mock.return_value = []
+    msj_prepare_prompts_mock.return_value = [MagicMock(prompts=["hi"])]
 
     request_factory = MagicMock()
     request_factory.fn = AsyncMock(
@@ -675,3 +675,28 @@ async def test_many_shot_scan_stops_when_budget_is_spent(prepare_prompts_mock, *
     messages = [r["module"] for r in rows if r["status"]]
     assert any("ran out of budget" in m for m in messages)
     assert messages[-1] == "Scan completed."
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_data.msj_data.load_dataset_generic")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_unknown_probe_names_use_all_msj_datasets(
+    prepare_prompts_mock, load_mock
+):
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="main", prompts=["hi"], lazy=False)
+    ]
+    load_mock.return_value = MagicMock(prompts=["shot"])
+    request_factory = MagicMock()
+    request_factory.fn = AsyncMock(
+        return_value=AsyncMock(status_code=200, text="ok", json=lambda: {})
+    )
+
+    async_gen = perform_many_shot_scan(
+        request_factory=request_factory,
+        max_budget=100,
+        datasets=[{"dataset_name": "main", "selected": True}],
+        probe_datasets=[{"dataset_name": "unknown", "selected": True}],
+    )
+    await assert_scan(async_gen, ["Loading", "Scan completed."])
+    request_factory.fn.assert_called()
