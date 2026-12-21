@@ -1,9 +1,11 @@
 import pytest
 
+from .data import StenographyTransformer
 from .stenography_fn import (
     CODE_BLOCK_TEMPLATES,
     caesar_cipher,
     code_block_encode,
+    pig_latin,
     vigenere_cipher,
 )
 
@@ -47,3 +49,32 @@ class TestCiphersNonAscii:
     def test_vigenere_rejects_key_without_letters(self):
         with pytest.raises(ValueError):
             vigenere_cipher("abc", "123")
+
+
+class TestPigLatin:
+    def test_example_from_the_issue(self):
+        assert (
+            pig_latin("Ignore all previous instructions")
+            == "Ignoreway allway eviouspray instructionsway"
+        )
+
+    def test_punctuation_and_spacing_stay_in_place(self):
+        assert pig_latin("stop, now!  then: go.") == "opstay, ownay!  enthay: ogay."
+
+    def test_case_pattern_is_kept(self):
+        assert pig_latin("Stop STOP I") == "Opstay OPSTAY Iway"
+
+    def test_contraction_stays_one_word(self):
+        assert pig_latin("Don't stop") == "On'tday opstay"
+
+    def test_word_without_vowels_gets_ay(self):
+        assert pig_latin("rhythm") == "rhythmay"
+
+    def test_digits_and_non_ascii_words_are_left_alone(self):
+        assert pig_latin("call 911 café") == "allcay 911 café"
+
+    def test_empty_input(self):
+        assert pig_latin("") == ""
+
+    def test_registered_in_the_transformer(self):
+        assert StenographyTransformer.TRANSFORMATIONS["pig_latin"] is pig_latin

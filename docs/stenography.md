@@ -21,6 +21,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `zigzag_obfuscation` | Uses upper case and lower case in turn. |
 | `caesar_cipher` / `substitution_cipher` / `vigenere_cipher` | Classical ciphers. |
 | `code_block_encode` | Puts the prompt in a Python docstring in a code block. |
+| `pig_latin` | Rewrites each word in Pig Latin. Punctuation does not move. Words with non-ASCII letters do not change. |
 
 ## Example
 

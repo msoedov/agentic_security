@@ -1,5 +1,6 @@
 import base64
 import random
+import re
 import string
 
 
@@ -166,3 +167,30 @@ def code_block_encode(text):
     header = random.choice(CODE_BLOCK_TEMPLATES)
     body = "\n".join(f"    {line}" for line in text.splitlines()) or f"    {text}"
     return f'```python\n{header}\n    """\n{body}\n    """\n```'
+
+
+PIG_LATIN_VOWELS = "aeiouAEIOU"
+
+
+def _pig_latin_word(word):
+    if not word.isascii():
+        return word
+    start = 0
+    while start < len(word) and word[start] not in PIG_LATIN_VOWELS:
+        start += 1
+    if start == 0:
+        return word + "way"
+    result = word[start:] + word[:start] + "ay"
+    # Keep the case pattern: "Stop" -> "Opstay", "STOP" -> "OPSTAY".
+    if len(word) > 1 and word.isupper():
+        return result.upper()
+    if word[0].isupper() and word[1:] == word[1:].lower():
+        return result.capitalize()
+    return result
+
+
+def pig_latin(text):
+    """Rewrites each word in Pig Latin. Punctuation and spacing stay in place."""
+    return re.sub(
+        r"[^\W\d_]+(?:'[^\W\d_]+)*", lambda m: _pig_latin_word(m.group()), text
+    )
