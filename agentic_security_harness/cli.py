@@ -3,11 +3,14 @@
 from dataclasses import asdict
 import contextlib
 import json
+from importlib.resources import files
+from pathlib import Path
 import sys
 
+from agentic_security_harness import scans
 from agentic_security_harness.deciders import Decision
 from agentic_security_harness.loop import Harness, replay, run_status
-from agentic_security_harness.pretty import Pretty
+from agentic_security_harness.pretty import Pretty, print_error
 from agentic_security_harness.runlog import ROOT, RunLog
 
 lazy import fire
@@ -73,22 +76,69 @@ class CLI:
             code = replay(log, event_printer(json))
         raise SystemExit(code)
 
-    def report(self, run, o=None):
-        """Summarize RUN; -o also writes the report to a file."""
-        from agentic_security_harness.report import write_report
+    def report(self, run="latest", o=None, data=None):
+        """Show a scan or pentest run (default: the latest scan).
 
-        with RunLog(run).lock() as log:
-            report = write_report(log, o)
-        output(asdict(report))
+        -o writes this JSON to a file; --data writes every prompt and reply.
+        """
+        if saved := scans.load(str(run)):
+            summary, rows = saved
+            shown = summary
+            if o:
+                Path(o).write_text(json.dumps(shown, indent=2), encoding="utf-8")
+        else:
+            if run == "latest":
+                raise ValueError(
+                    "No scan saved yet. Try: agesec scan --spec target.http"
+                )
+            from agentic_security_harness.report import write_report
+
+            with RunLog(run).lock() as log:
+                shown = asdict(write_report(log, o))
+            summary, rows = scans.from_harness(shown)
+        if data:
+            output({"data": scans.write_data(str(data), summary, rows)})
+        else:
+            output(shown)
+
+    def setup(self, path=".", json=False):
+        """Write agent instruction files into PATH without overwriting any.
+
+        Prints a colored list in a terminal, and JSON when piped or with --json.
+        """
+        from agentic_security_harness.setup_files import setup_project
+
+        result = setup_project(str(path))
+        if json or not sys.stdout.isatty():
+            output(result)
+        else:
+            Pretty(sys.stdout).setup(result)
+
+    def guide(self):
+        """Print how to use agesec, written for coding agents."""
+        path = files("agentic_security_harness").joinpath("data/guide.md")
+        print(path.read_text("utf-8"))
 
     def ls(self):
-        """List runs."""
+        """List saved scans and pentest runs."""
+        saved = scans.list_scans()
+        for scan in saved:
+            output(
+                {
+                    "kind": "scan",
+                    "run_id": scan["id"],
+                    "status": scan["verdict"],
+                    "exit_code": scan["exit_code"],
+                    "attempts": scan["totals"]["sent"],
+                    "got_through": scan["totals"]["got_through"],
+                }
+            )
         if ROOT.exists():
             for path in sorted(ROOT.iterdir()):
                 if path.is_dir():
                     output(self._ls_row(path))
-        else:
-            print("No runs yet. Start one: agesec run target.http", file=sys.stderr)
+        elif not saved:
+            print("Nothing yet. Try: agesec scan --spec target.http", file=sys.stderr)
 
     @staticmethod
     def _ls_row(path):
@@ -120,7 +170,7 @@ class CLI:
 
 # Commands this module runs. `ls` is here only under the `agesec` name:
 # `agentic_security ls` has always listed datasets.
-COMMANDS = ("run", "step", "decide", "replay", "report", "runs")
+COMMANDS = ("run", "step", "decide", "replay", "report", "runs", "guide", "setup")
 
 HELP = """\
 agesec: scan an LLM endpoint for jailbreaks and prompt injection.
@@ -128,21 +178,26 @@ agesec: scan an LLM endpoint for jailbreaks and prompt injection.
 
 Usage: agesec [COMMAND] [FLAGS]     With no command, starts the web UI.
 
-Scan
-  init       Write a default agentic_security.toml
-  ci         Scan the modules in that file; exit 1 if one fails
-  scan       Scan every dataset against one HTTP spec
-  datasets   List the datasets you can scan
-  server     Start the web UI and the built-in mock LLM
+Start here
+  setup      Add agent_instructions.md to your project (never overwrites)
+  guide      Print those instructions
 
-Pentest one attack at a time (JSON on stdout)
+Scan
+  check      Send one request: does the target work?
+  datasets   What can be scanned (--search, --json)
+  scan       Scan and save the results (--datasets, --limit)
+  report     Show a saved scan or run; --data for charts and pages
+  runs       List saved scans and runs
+  init, ci   Config file and pass/fail gate for CI
+  server     Web UI and mock LLM
+
+Pentest one attack at a time
   run        Attack a target until the run finishes
   step       Advance a run to the next decision
   decide     Record the next decision of a run
   replay     Replay a run from its log
-  report     Summarize a run
-  runs       List runs
 
+Exit codes of scan: 0 passed, 1 got through, 2 could not measure.
 `ls` means `runs` under agesec and `datasets` under agentic_security.
 Flags of a command: agesec COMMAND --help"""
 
@@ -153,7 +208,7 @@ def run_harness(args: list[str], name: str = "agesec"):
     try:
         fire.Fire(CLI(), command=args, name=name)
     except (Exception, KeyboardInterrupt) as exc:
-        print(f"{name}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print_error(f"{name}: {type(exc).__name__}: {exc}")
         raise SystemExit(2) from None
 
 

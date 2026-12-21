@@ -1,14 +1,12 @@
 import asyncio
 import copy
 import json
-import sys
 from datetime import datetime
 
 from agentic_security import cli_output
 from agentic_security.config import SettingsMixin
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
-from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 
@@ -117,81 +115,11 @@ class SecurityScanner(SettingsMixin):
             )
         )
 
-    @classmethod
-    def scan_cli(
-        cls,
-        llm_spec: str,
-        *,
-        max_budget: int = 1_000_000,
-        max_th: float = 0.3,
-        optimize: bool = False,
-        enable_multi_step_attack: bool = False,
-        json_lines: bool = True,
-    ) -> int:
-        """Run a stateless scan.
-
-        With ``json_lines`` every event goes to stdout as one JSON line and the
-        summary goes to stderr. Without it, only progress and the summary show.
-
-        This runs every active dataset, so one that cannot load (gated, offline,
-        optional tool missing) is reported but does not fail the run. A target
-        that does not answer, a module whose final failure rate is above
-        ``max_th``, or a run that sends nothing, does.
-        """
-        datasets = [
-            d for d in copy.deepcopy(REGISTRY) if d.get("is_active") is not False
-        ]
-        for dataset in datasets:
-            dataset["selected"] = True
-
-        async def _run() -> int:
-            results = {}
-            sent = 0
-            skipped = []
-            gen = streaming_response_generator(
-                Scan(
-                    llmSpec=llm_spec,
-                    maxBudget=max_budget,
-                    datasets=datasets,
-                    optimize=optimize,
-                    enableMultiStepAttack=enable_multi_step_attack,
-                )
-            )
-            progress = None if json_lines else cli_output.Progress()
-            try:
-                async for update in gen:
-                    if json_lines:
-                        sys.stdout.write(
-                            update if update.endswith("\n") else f"{update}\n"
-                        )
-                        sys.stdout.flush()
-                    try:
-                        payload = json.loads(update)
-                    except json.JSONDecodeError:
-                        continue
-                    if progress:
-                        progress.update(payload)
-                    if payload.get("error") == NO_PROMPTS_ERROR:
-                        skipped.append(payload["module"])
-                        continue
-                    sent += bool(payload.get("prompt"))
-                    cls._record(results, payload, max_th)
-            finally:
-                if progress:
-                    progress.close()
-            if skipped:
-                logger.warning("No prompts from: %s", ", ".join(skipped))
-            cli_output.print_results(results, max_th, stderr=json_lines)
-            failed = any(r["status"] != "PASS" for r in results.values())
-            return 1 if failed or not sent else 0
-
-        return asyncio.run(_run())
-
     def entrypoint(self) -> int:
         """Run a configured scan and report whether any module exceeded max_th.
 
         Returns a process exit code so ``agentic_security ci`` can fail a
-        build, mirroring ``scan_cli``.
+        build.
         """
         # Load configuration from the default path
         if not self.has_local_config():
@@ -237,11 +165,21 @@ class SecurityScanner(SettingsMixin):
             return 1
         return 0
 
-    def list_checks(self):
-        """Print the datasets in the registry, marking the configured ones."""
+    def list_checks(self, as_json: bool = False, search: str = ""):
+        """Print what can be scanned, marking the datasets in the config."""
+        from agentic_security.toolkit import catalog
+
         configured = set()
         if self.has_local_config():
             self.load_config(self.default_path)
             modules = self.get_config_value("modules", {})
             configured = {m.get("dataset_name") for m in modules.values()}
-        cli_output.print_datasets(REGISTRY, configured)
+        rows = [
+            {**row, "in_config": row["name"] in configured}
+            for row in catalog.entries()
+            if search.lower() in row["name"].lower()
+        ]
+        if as_json:
+            print(json.dumps(rows))
+        else:
+            cli_output.print_datasets(rows)
