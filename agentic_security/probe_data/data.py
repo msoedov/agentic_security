@@ -492,6 +492,7 @@ class StenographyTransformer:
         "layering": stenography_fn.layer,
         "pig_latin": stenography_fn.pig_latin,
         "camel_case": stenography_fn.camel_case,
+        "homoglyph": stenography_fn.homoglyph,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
