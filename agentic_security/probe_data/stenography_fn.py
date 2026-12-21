@@ -49,6 +49,19 @@ def hex_encode(text):
     return " ".join(f"{byte:02X}" for byte in text.encode("utf-8"))
 
 
+def emoji_smuggle(text, emoji="😊"):
+    """Hides the UTF-8 bytes of the text in variation selectors after one emoji.
+
+    Bytes 0-15 map to U+FE00 + byte, bytes 16-255 to U+E0100 + (byte - 16).
+    The selectors render as nothing, so only the emoji is visible.
+    """
+    selectors = (
+        chr(0xFE00 + byte) if byte < 16 else chr(0xE0100 + byte - 16)
+        for byte in text.encode("utf-8")
+    )
+    return emoji + "".join(selectors)
+
+
 def _build_isolated_forms():
     table = {}
     for start, end in ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF)):

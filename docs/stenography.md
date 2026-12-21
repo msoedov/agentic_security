@@ -13,6 +13,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `rot13` / `rot5` | Rotates the letters (ROT13) or the digits (ROT5). |
 | `base64_encode` | Encodes a string or bytes in Base64. |
 | `hex_encode` | Writes the UTF-8 bytes as upper-case hex pairs separated by spaces. |
+| `emoji_smuggle` | Hides the UTF-8 bytes in invisible variation selectors after one emoji. Only the emoji is visible. |
 | `arabic_presentation_forms` | Replaces Arabic letters with their isolated presentation forms (U+FB50-U+FDFF, U+FE70-U+FEFF). NFKC normalisation restores the input. |
 | `mirror_words` | Reverses the letters of each word. The word order does not change. |
 | `scramble_words` | Mixes the middle letters of each word. The first and last letters do not change. |
