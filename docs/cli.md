@@ -82,27 +82,50 @@ agesec ci
 
 If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
 
+## setup
+
+In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with `--json`, it prints JSON.
+
+`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
+
+## guide
+
+`agesec guide` prints instructions for coding agents.
+
+## datasets
+
+`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter and `--json` for JSON.
+
+## check
+
+`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
+
 ## scan
 
-Does a scan without a configuration file.
+Does a scan without a configuration file and saves the results in `.agesec/scans/`.
 
 ```bash
 agesec scan --spec=target.http --max_th=0.3
-cat target.http | agesec scan
+cat target.http | agesec scan --datasets prompt-injection,data-leak
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `--spec` | `-` | A file path, the HTTP spec as text, or `-` to read stdin. |
-| `--max_budget` | `1000000` | The token budget for the scan. |
+| `--datasets` | `basic` | Names from `agesec datasets`, or CSV files, separated by commas. |
+| `--limit` | `50` | The most prompts for each dataset. `0` removes the limit. |
+| `--all` | `False` | Scans every dataset. |
 | `--max_th` | `0.3` | The failure-rate threshold (0 to 1). |
+| `--json` | `False` | Prints the JSON summary also in a terminal. |
+| `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
-| `--json` | `False` | Prints JSON lines also in a terminal. |
 
-In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it writes JSON lines to stdout and the table to stderr.
+In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
 
-The command scans all datasets in the registry. The exit code is 1 if one or more modules have a final failure rate above `--max_th`, or return no result. Otherwise, the exit code is 0.
+## report
+
+`agesec report` shows the latest scan. `agesec report ID` shows a scan or a pentest run. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one shape for scans and runs, for your own charts and pages; `agesec guide` describes the fields.
 
 ## Local datasets
 

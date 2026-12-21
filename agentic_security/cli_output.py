@@ -99,25 +99,19 @@ def print_results(
     console.print(Text(verdict, style=style))
 
 
-def print_datasets(registry: list[dict], configured: set[str]):
+def print_datasets(rows: list[dict]):
     """List datasets. Piped output is tab-separated with untruncated names."""
-    rows = []
-    for entry in registry:
-        name = str(entry.get("dataset_name", "N/A"))
-        count = entry.get("num_prompts")
-        if not count and entry.get("dynamic"):
-            count = "dynamic"
-        rows.append(
-            (
-                name,
-                str("-" if count is None else count),
-                str(entry.get("modality", "-")),
-                "yes" if name in configured else "",
-            )
+    cells = [
+        (
+            row["name"],
+            "-" if row["prompts"] is None else str(row["prompts"]),
+            row["kind"],
+            "yes" if row["in_config"] else "",
         )
-
+        for row in rows
+    ]
     if not sys.stdout.isatty():
-        for row in rows:
+        for row in cells:
             print("\t".join(row))
         return
 
@@ -125,15 +119,15 @@ def print_datasets(registry: list[dict], configured: set[str]):
     table = Table(box=box.SIMPLE_HEAD, pad_edge=False)
     table.add_column("Dataset", style="cyan", overflow="fold")
     table.add_column("Prompts", justify="right", no_wrap=True)
-    table.add_column("Modality", no_wrap=True)
+    table.add_column("Kind", no_wrap=True)
     table.add_column("In config", no_wrap=True)
-    for row in rows:
+    for row in cells:
         table.add_row(*map(Text, row))
     console.print(table)
     console.print(
         Text(
-            f"{len(rows)} datasets, {len(configured)} in your config. "
-            "To add one to agentic_security.toml:\n\n"
-            '[modules.my_module]\ndataset_name = "<dataset>"'
+            f"{len(rows)} names. pack = built in, works offline; download = "
+            "fetched on first use;\ngenerated = built at scan time.\n\n"
+            "agesec scan --spec target.http --datasets <name>[,<name>]"
         )
     )

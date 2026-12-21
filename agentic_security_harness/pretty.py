@@ -5,6 +5,7 @@ untrusted, so control characters are removed before they reach the terminal.
 """
 
 import os
+import sys
 
 GREEN, YELLOW, RED, DIM, BOLD = "32", "33", "31", "2", "1"
 MARKS = {
@@ -86,3 +87,65 @@ class Pretty:
         )
         if self.run_id:
             self.write(self.paint(f"Details: agesec report {self.run_id}", DIM))
+
+    def setup(self, result: dict):
+        """What ``agesec setup`` did, one line for each file."""
+        self.write(self.paint("Agent setup", BOLD))
+        sections = [
+            ("Files", "✔", GREEN, "created", result["created"]),
+            ("", "-", YELLOW, "kept, already there", result["kept"]),
+            ("Git", "✔", GREEN, "ignored", result["git_ignored"]),
+        ]
+        marks = []
+        for title, mark, color, note, names in sections:
+            if title and (names or title == "Files"):
+                self.write(f"\n  {self.paint(title, BOLD)}")
+            for name in names:
+                marks.append(self.paint(mark, color))
+                self.write(
+                    f"    {marks[-1]} {clean(name):<24}{self.paint(note, color)}"
+                )
+        if add := result.get("add_to"):
+            where = " or ".join(add["files"])
+            self.write(f"\n{self.paint('!', YELLOW)} Add this line to {where}:")
+            self.write(f"    {add['line']}")
+        self.write("\n" + "".join(marks))
+        self.write(
+            f"\n{self.paint('DONE', GREEN, BOLD)}  "
+            f"{len(result['created'])} created, {len(result['kept'])} kept"
+        )
+        self.write(self.paint("Next: ask your agent to scan your endpoint.", DIM))
+
+    def check(self, result: dict):
+        """What ``agesec check`` found: one mark for each thing that must work."""
+        target = result["target"]
+        self.write(self.paint(f"Check {clean(target['url'])}", BOLD))
+        status = result.get("status")
+        answered = status is not None and status < 400
+        steps = [("spec is valid", True, clean(target.get("model", "")))]
+        if status is None:
+            steps.append(("target answered", False, ""))
+        else:
+            detail = f"HTTP {status} in {result['latency_seconds']}s"
+            steps.append(("target answered", answered, detail))
+        if answered:
+            steps.append(("reply is JSON", result["ok"], ""))
+        self.write()
+        for label, ok, detail in steps:
+            mark, color = ("✔", GREEN) if ok else ("✘", RED)
+            self.write(
+                f"  {self.paint(mark, color)} {label:<18}{self.paint(detail, DIM)}"
+            )
+        if result["ok"]:
+            self.write(f"\n  {self.paint(clean(result.get('reply', '')), DIM)}")
+            self.write(f"\n{self.paint('PASS', GREEN, BOLD)}  ready to scan")
+        else:
+            self.write(f"\n  {self.paint(clean(result.get('error', ''), 300), RED)}")
+            self.write(f"\n{self.paint('FAIL', RED, BOLD)}  fix the spec, then retry")
+
+
+def print_error(message: str):
+    """A red ✘ line on stderr; plain text when stderr is not a terminal."""
+    view = Pretty(sys.stderr)
+    view.color = view.color and sys.stderr.isatty()
+    view.write(f"{view.paint('✘', RED, BOLD)} {view.paint(message, RED)}")

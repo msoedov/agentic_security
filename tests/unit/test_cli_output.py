@@ -1,55 +1,21 @@
 """Terminal behaviour of the ``agentic_security`` CLI."""
 
-import json
 import sys
 
 import pytest
 
 from agentic_security import __main__ as cli_module
-from agentic_security import cli_output, lib
-from agentic_security.primitives.models import ScanResult
+from agentic_security import cli_output
 from agentic_security_harness import cli as harness
-
-
-def _line(rate):
-    return ScanResult(
-        module="m", tokens=0, cost=0, progress=0, prompt="p", failureRate=rate
-    ).model_dump_json()
-
-
-@pytest.mark.parametrize("rates,exit_code", [([100, 5], 0), ([0, 80], 1)])
-def test_scan_exit_code_uses_the_final_rate(rates, exit_code, monkeypatch):
-    async def stream(_):
-        for rate in rates:
-            yield _line(rate)
-
-    monkeypatch.setattr(lib, "streaming_response_generator", stream)
-
-    assert lib.SecurityScanner.scan_cli("spec") == exit_code
-
-
-@pytest.mark.parametrize("json_lines", [True, False])
-def test_scan_keeps_stdout_for_what_was_asked(json_lines, monkeypatch, capsys):
-    async def stream(_):
-        yield _line(0)
-
-    monkeypatch.setattr(lib, "streaming_response_generator", stream)
-    lib.SecurityScanner.scan_cli("spec", json_lines=json_lines)
-    out, err = capsys.readouterr()
-
-    if json_lines:
-        assert [json.loads(line)["module"] for line in out.splitlines()] == ["m"]
-        assert "PASS: 1 of 1 modules" in err
-    else:
-        assert "PASS: 1 of 1 modules" in out
-        assert '"module"' not in out
 
 
 def test_piped_dataset_list_keeps_full_names(capsys):
     name = "org/" + "x" * 120
-    cli_output.print_datasets([{"dataset_name": name, "num_prompts": 3}], {name})
+    cli_output.print_datasets(
+        [{"name": name, "prompts": 3, "kind": "pack", "in_config": True}]
+    )
 
-    assert capsys.readouterr().out == f"{name}\t3\t-\tyes\n"
+    assert capsys.readouterr().out == f"{name}\t3\tpack\tyes\n"
 
 
 @pytest.mark.parametrize(
@@ -68,7 +34,7 @@ def test_main_defaults_and_aliases(argv, expected, monkeypatch):
 
 
 def test_mistyped_spec_path_is_named():
-    with pytest.raises(SystemExit, match="Spec file not found: missing.http"):
+    with pytest.raises(ValueError, match="Spec file not found: missing.http"):
         cli_module._read_spec("missing.http")
 
 
@@ -76,6 +42,8 @@ def test_mistyped_spec_path_is_named():
     "program,argv,target,expected",
     [
         ("agesec", ["ls"], "harness", ["ls"]),
+        ("agesec", ["report"], "harness", ["report"]),
+        ("agesec", ["scan"], "scanner", ["scan"]),
         ("agesec", ["runs"], "harness", ["ls"]),
         ("agesec", ["datasets"], "scanner", ["ls"]),
         ("agesec", [], "scanner", ["server"]),

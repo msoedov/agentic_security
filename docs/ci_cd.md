@@ -4,7 +4,7 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 
 | Command | Datasets | Exit code |
 | --- | --- | --- |
-| `agentic_security scan` | All datasets in the registry. | 1 if a module is above `--max_th`. Otherwise 0. |
+| `agesec scan` | `--datasets` (default: the 24-prompt `basic` pack). | 1 if a dataset is above `--max_th`; 2 if something could not be measured. |
 | `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | 1 if a configured module is above `max_th`; 0 otherwise. A missing configuration file also exits 1. |
 
 > Both `scan` and `ci` return a non-zero exit code when a module fails, so either can stop a CI pipeline.
@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.15"
       - run: pip install agentic_security
-      - run: agentic_security scan --spec=target.http --max_th=0.3
+      - run: agesec scan --spec=target.http --max_th=0.3
 ```
 
 Keep `target.http` in the repository. Do not put credentials in the file. Refer to [HTTP spec](http_spec.md).
@@ -38,7 +38,7 @@ Keep `target.http` in the repository. Do not put credentials in the file. Refer 
 
 1. Install Python 3.15 or newer.
 2. Run `pip install agentic_security`.
-3. Run `agentic_security scan --spec=target.http`.
+3. Run `agesec scan --spec=target.http`.
 4. Use the exit code to set the result of the job.
 
 ## Agent harness in CI

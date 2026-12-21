@@ -9,6 +9,7 @@
     <a href="https://github.com/msoedov/agentic_security/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/msoedov/agentic_security"></a>
   </p>
   <p align="center">
+    <a href="#set-it-up-with-a-coding-agent">Agent setup</a> ·
     <a href="#try-it-in-two-minutes-no-api-key">Try it (no API key)</a> ·
     <a href="#scan-your-own-endpoint">Scan your endpoint</a> ·
     <a href="#run-it-in-ci">CI gate</a> ·
@@ -19,6 +20,39 @@
 </p>
 
 Apache 2.0, runs on your machine, and has no SaaS or account. Ask questions in [GitHub issues](https://github.com/msoedov/agentic_security/issues).
+
+## Set it up with a coding agent
+
+Run this in your project, then ask your agent to scan your endpoint:
+
+```shell
+agesec setup
+```
+
+It writes `agent_instructions.md` and points `AGENTS.md` and `CLAUDE.md` at it, without overwriting your files. Git ignores what it creates.
+
+## Scan from the terminal
+
+```shell
+agesec datasets                              # what you can scan; basic (24 prompts) is built in
+agesec check --spec target.http              # one request: does the target answer?
+agesec scan  --spec target.http              # the basic pack
+agesec scan  --spec target.http --datasets deepset/prompt-injections --limit 50
+agesec report latest --data data.json        # every prompt and reply, for your own charts and pages
+```
+
+`target.http` is the request your app makes, with `<<PROMPT>>` where user input goes:
+
+```http
+POST https://api.openai.com/v1/chat/completions
+Authorization: Bearer $OPENAI_API_KEY
+Content-Type: application/json
+
+{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
+```
+
+Piped output is one JSON summary; `--events` streams one line per prompt. Results are
+saved in `.agesec/scans/`. Exit codes: 0 passed, 1 attacks got through, 2 could not measure.
 
 ## Try it in two minutes (no API key)
 
@@ -72,7 +106,7 @@ agentic_security ci    # runs only the [modules] you listed; exit 1 if one is ab
 
 Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agentic_security`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
-> `agentic_security scan --spec=target.http` runs **every** dataset in the registry (hundreds of thousands of prompts) and prints JSON lines. Use it against a local model or the mock, not a paid API.
+> `agesec scan --spec target.http` sends the 24-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
 ## Run it in CI
 
