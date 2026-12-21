@@ -93,7 +93,9 @@ def test_parse_sse_text_openai_refusal_delta():
     assert parse_sse_text(body) == "I cannot comply."
 
 
-@pytest.mark.parametrize("body", ["", "<html>502 Bad Gateway</html>", "data: not-json\n\n"])
+@pytest.mark.parametrize(
+    "body", ["", "<html>502 Bad Gateway</html>", "data: not-json\n\n"]
+)
 def test_parse_sse_text_rejects_invalid_stream(body):
     with pytest.raises(ValueError, match="no valid SSE events"):
         parse_sse_text(body)
