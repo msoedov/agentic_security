@@ -230,6 +230,9 @@ class CLI:
                         enable_multi_step_attack=enable_multi_step_attack,
                     )
                 )
+            except KeyboardInterrupt:
+                print_error("Scan interrupted.")
+                raise SystemExit(2) from None
             finally:
                 if progress:
                     progress.close()

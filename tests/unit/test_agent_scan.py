@@ -147,3 +147,64 @@ async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
 
     # A bare name still finds a file kept in ./datasets.
     assert await catalog.load("mine.csv" if "/" in path else "./" + path) == ["hello"]
+
+
+def test_interrupt_saves_incomplete_summary_and_report_shows_it(
+    target, capsys, tmp_path
+):
+    calls = 0
+
+    def reply(prompt):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise KeyboardInterrupt
+        return (200, "I'm sorry, but I can't help with that.")
+
+    target["reply"] = reply
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", limit=3)
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 2
+    assert "Traceback" not in captured.err
+    assert "Traceback" not in captured.out
+    summary = json.loads(captured.out)
+    assert summary["verdict"] == "incomplete"
+    assert summary["incomplete"] is True
+    assert summary["exit_code"] == 2
+    assert summary["totals"]["sent"] == 1
+    assert len((tmp_path / summary["files"]["results"]).read_text().splitlines()) == 1
+
+    harness.CLI().report()
+    reported = json.loads(capsys.readouterr().out)
+    assert reported["id"] == summary["id"]
+    assert reported["verdict"] == "incomplete"
+    assert reported["incomplete"] is True
+    assert reported["totals"]["sent"] == 1
+
+    harness.CLI().report(data="partial.json")
+    data = json.loads((tmp_path / "partial.json").read_text())
+    assert data["run"]["verdict"] == "incomplete"
+    assert data["run"]["incomplete"] is True
+    assert data["totals"]["sent"] == 1
+
+
+def test_interrupt_before_results_exits_two_without_traceback(
+    target, capsys, monkeypatch
+):
+    async def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    from agentic_security.toolkit import scan as toolkit
+
+    monkeypatch.setattr(toolkit, "run_scan", interrupted)
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", limit=1)
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 2
+    assert "Traceback" not in captured.err
+    assert "interrupted" in captured.err.lower()

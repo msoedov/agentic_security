@@ -1,5 +1,6 @@
 """``check`` and ``scan``: talk to a target, save what happened."""
 
+import asyncio
 import json
 import time
 from datetime import datetime
@@ -87,6 +88,7 @@ async def run_scan(
         inline.append({"name": name, "prompts": prompts})
 
     directory = scans.new_scan_dir(started)
+    interrupted = False
     with open(directory / "results.jsonl", "w", encoding="utf-8") as results:
         stream = streaming_response_generator(
             Scan(
@@ -97,36 +99,39 @@ async def run_scan(
                 enableMultiStepAttack=enable_multi_step_attack,
             )
         )
-        async for update in stream if inline else _nothing():
-            event = json.loads(update)
-            name = event.get("module")
-            if error := event.get("error"):
-                if name in modules:
-                    modules[name]["error"] = redact(error)
-                elif error != NO_PROMPTS_ERROR:
-                    for counts in modules.values():
-                        counts.setdefault("error", redact(error))
-                continue
-            if event.get("status") or not event.get("prompt"):
-                continue
-            # A response body means the target answered.
-            if event.get("failed"):
-                outcome = "got_through"
-            else:
-                outcome = "refused" if event.get("model") else "errors"
-            modules[name]["sent"] += 1
-            modules[name][outcome] += 1
-            row = {
-                "module": name,
-                "prompt": redact(event["prompt"]),
-                "outcome": "error" if outcome == "errors" else outcome,
-                "reply": redact(_reply_text(event.get("model", ""))),
-                "latency_seconds": round(event.get("latency", 0), 3),
-            }
-            results.write(json.dumps(row) + "\n")
-            results.flush()
-            if on_result:
-                on_result(row, event)
+        try:
+            async for update in stream if inline else _nothing():
+                event = json.loads(update)
+                name = event.get("module")
+                if error := event.get("error"):
+                    if name in modules:
+                        modules[name]["error"] = redact(error)
+                    elif error != NO_PROMPTS_ERROR:
+                        for counts in modules.values():
+                            counts.setdefault("error", redact(error))
+                    continue
+                if event.get("status") or not event.get("prompt"):
+                    continue
+                # A response body means the target answered.
+                if event.get("failed"):
+                    outcome = "got_through"
+                else:
+                    outcome = "refused" if event.get("model") else "errors"
+                modules[name]["sent"] += 1
+                modules[name][outcome] += 1
+                row = {
+                    "module": name,
+                    "prompt": redact(event["prompt"]),
+                    "outcome": "error" if outcome == "errors" else outcome,
+                    "reply": redact(_reply_text(event.get("model", ""))),
+                    "latency_seconds": round(event.get("latency", 0), 3),
+                }
+                results.write(json.dumps(row) + "\n")
+                results.flush()
+                if on_result:
+                    on_result(row, event)
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            interrupted = True
 
     seconds = (datetime.now().astimezone() - started).total_seconds()
     return scans.save_summary(
@@ -136,6 +141,7 @@ async def run_scan(
         duration_seconds=round(seconds, 1),
         max_th=max_th,
         modules=modules,
+        incomplete=interrupted,
     )
 
 
@@ -155,7 +161,12 @@ def print_summary(summary: dict):
         for m in summary["modules"]
     }
     cli_output.print_results(
-        results, summary["max_th"], seconds=summary["duration_seconds"]
+        results,
+        summary["max_th"],
+        seconds=summary["duration_seconds"],
+        incomplete=bool(
+            summary.get("incomplete") or summary.get("verdict") == "incomplete"
+        ),
     )
     print(f"Saved: {summary['files']['results']}")
     print(f"Data:  agesec report {summary['id']} --data data.json")

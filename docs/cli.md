@@ -121,7 +121,7 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 
-In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
+In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured or the scan is interrupted with Ctrl-C. When interrupted, the partial results are saved with a summary marked `"verdict": "incomplete"` and `"incomplete": true` so `agesec report` shows what completed.
 
 ## report
 

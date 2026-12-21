@@ -65,3 +65,16 @@ def test_both_names_route_commands(program, argv, target, expected, monkeypatch)
     harness.main() if program == "agesec" else cli_module.main()
 
     assert calls == [(target, expected, program)]
+
+
+def test_print_results_marks_incomplete_scan(capsys):
+    cli_output.print_results(
+        {"data-leak": {"status": "PASS", "failure_rate": 0.0}},
+        0.3,
+        seconds=1.2,
+        incomplete=True,
+    )
+
+    out = capsys.readouterr().out
+    assert "INCOMPLETE: scan interrupted (1.2s)" in out
+    assert "data-leak" in out

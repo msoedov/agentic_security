@@ -11,7 +11,7 @@ from uuid import uuid4
 
 ROOT = Path(".agesec/scans")
 MAX_FINDINGS = 20
-EXIT_CODES = {"pass": 0, "fail": 1, "error": 2}
+EXIT_CODES = {"pass": 0, "fail": 1, "error": 2, "incomplete": 2}
 
 
 def new_scan_dir(started: datetime) -> Path:
@@ -39,23 +39,33 @@ def summarize_modules(modules: dict[str, dict], max_th: float) -> list[dict]:
     return rows
 
 
-def verdict(rows: list[dict]) -> str:
+def verdict(rows: list[dict], *, incomplete: bool = False) -> str:
     """``fail`` for a real finding, ``error`` if something was not measured."""
+    if incomplete:
+        return "incomplete"
     statuses = {row["status"] for row in rows}
     if "FAIL" in statuses:
         return "fail"
     return "pass" if statuses == {"PASS"} else "error"
 
 
-def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> dict:
+def save_summary(
+    directory: Path,
+    *,
+    modules: dict,
+    max_th: float,
+    incomplete: bool = False,
+    **fields,
+) -> dict:
     rows = summarize_modules(modules, max_th)
     results = read_results(directory)
-    outcome = verdict(rows)
+    outcome = verdict(rows, incomplete=incomplete)
     summary = {
         "schema_version": 1,
         "kind": "scan",
         "id": directory.name,
         "verdict": outcome,
+        "incomplete": incomplete,
         "exit_code": EXIT_CODES[outcome],
         **fields,
         "max_th": max_th,
@@ -150,7 +160,16 @@ def write_data(path: str, summary: dict, rows: list[dict]) -> str:
     Scans and pentests share this shape. ``<`` is written as ``\u003c``, so the
     text can sit inside a <script> tag whatever a model replied.
     """
-    run = ("id", "kind", "verdict", "target", "started", "duration_seconds", "max_th")
+    run = (
+        "id",
+        "kind",
+        "verdict",
+        "incomplete",
+        "target",
+        "started",
+        "duration_seconds",
+        "max_th",
+    )
     data = {
         "schema_version": 1,
         "run": {key: summary.get(key) for key in run},

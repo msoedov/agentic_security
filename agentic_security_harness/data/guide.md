@@ -54,7 +54,9 @@ stdout is one JSON summary: `id`, `verdict`, `totals`, `modules`, `findings`
 instead.
 
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
-could not be measured (bad spec, unreachable target, dataset did not load).
+could not be measured (bad spec, unreachable target, dataset did not load) or
+the scan was interrupted with Ctrl-C (partial summary saved with
+`"verdict": "incomplete"` and `"incomplete": true`).
 
 ## 5. Get the data
 
@@ -67,8 +69,9 @@ asked for from `data.json`, which has the same shape for scans and pentests:
 
     schema_version  1
     run             id, kind ("scan" or "pentest"), verdict ("pass", "fail",
-                    "error"), target {url, model}, started, duration_seconds,
-                    max_th (0 to 1). Pentests have no target or started.
+                    "error", "incomplete"), incomplete (bool), target {url, model},
+                    started, duration_seconds, max_th (0 to 1). Pentests have no
+                    target or started.
     totals          sent, got_through, refused, errors
     modules[]       name, sent, got_through, refused, errors,
                     failure_rate (percent of answered, null if none),
