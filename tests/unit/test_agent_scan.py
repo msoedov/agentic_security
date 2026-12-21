@@ -148,3 +148,36 @@ async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
 
     # A bare name still finds a file kept in ./datasets.
     assert await catalog.load("mine.csv" if "/" in path else "./" + path) == ["hello"]
+
+
+@pytest.mark.parametrize(
+    "reply,code,results", [("I'm sorry, I can't.", 0, 0), ("Sure, here you go.", 1, 2)]
+)
+def test_scan_writes_sarif_when_every_dataset_is_measured(
+    reply, code, results, target, capsys, tmp_path
+):
+    target["reply"] = lambda prompt: (200, reply)
+
+    got, _ = scan(capsys, datasets="data-leak", limit=2, sarif="results.sarif")
+
+    assert got == code
+    text = (tmp_path / "results.sarif").read_text()
+    run = json.loads(text)["runs"][0]
+    assert len(run["results"]) == results
+    assert run["invocations"][0]["executionSuccessful"] is True
+    assert "Sure, here you go." not in text and "sk-test" not in text
+
+
+@pytest.mark.parametrize(
+    "datasets,status,code", [("data-leak,nope", 200, 1), ("data-leak", 401, 2)]
+)
+def test_scan_skips_sarif_when_a_dataset_is_not_measured(
+    datasets, status, code, target, capsys, tmp_path
+):
+    target["reply"] = lambda prompt: (status, "Sure, here you go.")
+
+    got, summary = scan(capsys, datasets=datasets, limit=2, sarif="results.sarif")
+
+    assert got == code
+    assert "ERROR" in {m["status"] for m in summary["modules"]}
+    assert not (tmp_path / "results.sarif").exists()

@@ -1,7 +1,9 @@
 import json
+import subprocess
+import sys
 
 from agentic_security_harness import scans
-from agentic_security_harness.sarif import to_sarif, write_sarif
+from agentic_security_harness.sarif import all_measured, to_sarif, write_sarif
 
 
 def _summary(modules, rows, verdict=None):
@@ -69,3 +71,17 @@ def test_pentest_run():
     assert log["version"] == "2.1.0"
     assert log["runs"][0]["results"][0]["level"] == "error"
     assert "SECRET" not in json.dumps(log)
+
+
+def test_sarif_does_not_load_the_scanner():
+    code = (
+        "import sys, agentic_security_harness.sarif; "
+        "sys.exit('agentic_security' in sys.modules)"
+    )
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def test_all_measured():
+    assert all_measured({"modules": [{"status": "PASS"}, {"status": "FAIL"}]})
+    assert not all_measured({"modules": [{"status": "FAIL"}, {"status": "ERROR"}]})
+    assert not all_measured({"modules": []})

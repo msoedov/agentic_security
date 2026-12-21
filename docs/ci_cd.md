@@ -38,31 +38,32 @@ Keep `target.http` in the repository. Do not put credentials in the file. Refer 
 
 ### SARIF for code scanning
 
-    agesec report latest --sarif results.sarif
-    agesec report RUN_ID --sarif results.sarif   # pentest runs too
+`--sarif` writes the findings as SARIF 2.1.0 for GitHub code scanning. `scan`
+writes the file only when every dataset was measured, whether it passed or
+failed, so no exit code has to be passed between steps:
+
+```yaml
+- run: agesec scan --spec target.http --sarif results.sarif
+- if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
+  uses: github/codeql-action/upload-sarif@v4
+  with:
+    sarif_file: results.sarif
+```
+
+| Scan result | Exit code | SARIF file | Job | Code scanning alerts |
+| --- | --- | --- | --- | --- |
+| Pass | 0 | Written, no results | Green | Earlier alerts close |
+| Fail, all datasets measured | 1 | Written, with findings | Red | Findings upload |
+| Fail, some dataset `ERROR` | 1 | Not written | Red | Unchanged |
+| Error | 2 | Not written | Red | Unchanged |
 
 Findings are the prompts that got through. Model replies are not written, and
 prompts pass through `redact()`. Findings point at `target.http` line 1; use
 `--sarif_location PATH` to change the file.
 
-An errored scan (exit code 2) has `executionSuccessful: false` and may have no
-results. GitHub can close earlier alerts when an upload has no results, so
-upload only when the scan did not error:
-
-```yaml
-- run: agesec scan --spec target.http
-  id: scan
-  continue-on-error: true
-- run: agesec report latest --sarif results.sarif
-- uses: github/codeql-action/upload-sarif@v3
-  if: steps.scan.outputs.exit_code != '2' && hashFiles('results.sarif') != ''
-  with:
-    sarif_file: results.sarif
-```
-
-Set `exit_code` from the scan step (for example `echo "exit_code=$?" >> "$GITHUB_OUTPUT"`
-after running `agesec scan` without failing the shell), and fail the job
-afterwards when the code is not 0.
+`agesec report RUN_ID --sarif results.sarif` writes the same format for a saved
+scan or a pentest run. It writes the file even when something could not be
+measured, with `executionSuccessful: false`.
 
 ## Other CI systems
 

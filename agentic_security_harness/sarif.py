@@ -8,6 +8,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from agentic_security_harness.redact import redact
+
 SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 MAX_TEXT = 200
 
@@ -21,10 +23,18 @@ def _fingerprint(module: str, prompt: str) -> str:
     return hashlib.sha256(f"{module}\n{prompt}".encode()).hexdigest()
 
 
+def all_measured(summary: dict) -> bool:
+    """True when every module passed or failed, none ``ERROR``.
+
+    Code scanning closes earlier alerts that are missing from an upload, so a
+    scan that skipped a module must not upload a log that looks complete.
+    """
+    modules = summary.get("modules", [])
+    return bool(modules) and all(m.get("status") in ("PASS", "FAIL") for m in modules)
+
+
 def to_sarif(summary: dict, rows: list[dict], location: str = "target.http") -> dict:
     """Build a SARIF log from the summary and result rows of one run."""
-    from agentic_security.logutils import redact
-
     modules = summary.get("modules", [])
     status = {m["name"]: m.get("status") for m in modules}
     names = list(status)
