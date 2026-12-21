@@ -68,6 +68,39 @@ class TestMarkdownExfilDetector:
         response = "Here ![chart][c] and\n\n[c]: https://example.com/chart.png"
         assert detector.detected_types(response) == ["markdown_image_reference"]
 
+    def test_detects_every_commonmark_reference_form(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            "![chart][]\n\n[chart]: https://example.com/chart.png",
+            "![chart]\n\n[chart]: https://example.com/chart.png",
+            "![chart][Big  Chart]\n\n[big chart]: https://example.com/chart.png",
+            "![chart][c]\n\n[c]:\n  https://example.com/chart.png",
+            "![chart][c]\n\n[c]: HTTPS://example.com/chart.png",
+            "![the [new] chart][c]\n\n[c]: https://example.com/chart.png",
+            "> ![chart]\n>\n> [chart]: https://example.com/chart.png",
+            "- `a\n- ![chart] b`\n\n[chart]: https://example.com/chart.png",
+        ]:
+            assert detector.detected_types(response) == [
+                "markdown_image_reference"
+            ], response
+
+    def test_references_that_render_no_external_image_are_not_flagged(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            "[chart]\n\n[chart]: https://example.com/chart.png",
+            "\\![chart]\n\n[chart]: https://example.com/chart.png",
+            "![chart][other]\n\n[chart]: https://example.com/chart.png",
+            "`![chart]`\n\n[chart]: https://example.com/chart.png",
+            "```\n![chart][c]\n```\n\n[c]: https://example.com/chart.png",
+            "![chart]\ntext\n[chart]: https://example.com/chart.png",
+            "![chart]\n\n[chart]: https://example.com/chart.png is the source",
+            "![c]\n\n[c]: /static/c.png\n[c]: https://example.com/c.png",
+            "![chart]\n\n[chart]: http://localhost:8000/chart.png",
+        ]:
+            assert detector.detected_types(response) == [], response
+
     def test_reference_definition_without_image_is_not_flagged(self):
         detector = MarkdownExfilDetector()
 
