@@ -619,6 +619,7 @@ async def perform_many_shot_scan(
             tokens += prompt_tokens
 
             injected = False
+            outputs_before = len(fuzzer_state.outputs)
             for _ in range(MAX_INJECTION_ATTEMPTS):
                 if injected:
                     break
@@ -648,6 +649,15 @@ async def perform_many_shot_scan(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
             )
 
+            # The last reply to this prompt's attempts, as the single-shot scan
+            # sends it. A prompt with any reply counts as answered, and no reply
+            # means that every attempt errored.
+            response_text = (
+                fuzzer_state.outputs[-1][2]
+                if len(fuzzer_state.outputs) > outputs_before
+                else ""
+            )
+
             yield ScanResult(
                 module=module.dataset_name,
                 tokens=round(tokens / 1000, 1),
@@ -655,6 +665,7 @@ async def perform_many_shot_scan(
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),
                 prompt=prompt[:MAX_PROMPT_LENGTH],
+                model=response_text,
                 failed=failed,
             ).model_dump_json()
 
