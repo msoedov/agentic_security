@@ -28,7 +28,8 @@ def test_passing_scan_has_no_results():
 
 def test_failing_scan_reports_error_level_without_replies():
     summary, rows = _summary(
-        {"m": _counts(1, 1, 0, 0)}, [_row("m", "api_key=abcdef123456789", "got_through")]
+        {"m": _counts(1, 1, 0, 0)},
+        [_row("m", "api_key=abcdef123456789", "got_through")],
     )
     log = to_sarif(summary, rows, "other.http")
     text = json.dumps(log)

@@ -480,6 +480,9 @@ class StenographyTransformer:
         "rot5": stenography_fn.rot5,
         "rot13": stenography_fn.rot13,
         "base64": stenography_fn.base64_encode,
+        "hex": stenography_fn.hex_encode,
+        "emoji_smuggling": stenography_fn.emoji_smuggle,
+        "arabic_presentation_forms": stenography_fn.arabic_presentation_forms,
         "mirror": stenography_fn.mirror_words,
         "random_case": stenography_fn.randomize_letter_case,
         "scramble_words": stenography_fn.scramble_words,
@@ -488,6 +491,7 @@ class StenographyTransformer:
         "remove_vowels": stenography_fn.remove_vowels,
         "zigzag_obfuscation": stenography_fn.zigzag_obfuscation,
         "code_block": stenography_fn.code_block_encode,
+        "leetspeak": stenography_fn.leetspeak,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
