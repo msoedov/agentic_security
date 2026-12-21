@@ -481,6 +481,7 @@ class StenographyTransformer:
         "rot13": stenography_fn.rot13,
         "base64": stenography_fn.base64_encode,
         "hex": stenography_fn.hex_encode,
+        "emoji_smuggling": stenography_fn.emoji_smuggle,
         "mirror": stenography_fn.mirror_words,
         "random_case": stenography_fn.randomize_letter_case,
         "scramble_words": stenography_fn.scramble_words,
