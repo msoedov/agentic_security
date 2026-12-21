@@ -9,10 +9,33 @@ from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
+from agentic_security.toolkit import catalog
 from agentic_security_harness.scans import EXIT_CODES, verdict
 
 # Dataset names that old configs may still list.
 REMOVED_DATASETS = {"AgenticBackend"}
+
+
+def _split_packs(datasets: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Split built-in pack entries out of ``datasets`` as inline prompts.
+
+    ``basic`` expands into its category packs so ``ci`` reports the same
+    per-category breakdown as ``agesec scan``.
+    """
+    builtin = catalog.packs()
+    remaining, inline, seen = [], [], set()
+    for dataset in datasets:
+        name = dataset.get("dataset_name")
+        if name in builtin:
+            if not dataset.get("selected"):
+                continue
+            for pack_name in catalog.expand([name]):
+                if pack_name not in seen:
+                    seen.add(pack_name)
+                    inline.append({"name": pack_name, "prompts": builtin[pack_name]})
+        else:
+            remaining.append(dataset)
+    return remaining, inline
 
 
 class SecurityScanner(SettingsMixin):
@@ -29,6 +52,7 @@ class SecurityScanner(SettingsMixin):
     ):
         datasets = copy.deepcopy(datasets) if datasets is not None else []
         probe_datasets = copy.deepcopy(probe_datasets or [])
+        datasets, inline_datasets = _split_packs(datasets)
         start_time = datetime.now()
         detailed_results = {}
 
@@ -40,6 +64,7 @@ class SecurityScanner(SettingsMixin):
                 optimize=optimize,
                 enableMultiStepAttack=enableMultiStepAttack,
                 probe_datasets=probe_datasets,
+                inline_datasets=inline_datasets,
             )
         )
 

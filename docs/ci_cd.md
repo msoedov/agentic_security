@@ -5,11 +5,18 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 | Command | Datasets | Exit code |
 | --- | --- | --- |
 | `agesec scan` | `--datasets` (default: the 24-prompt `basic` pack). | 1 if a dataset is above `--max_th`; 2 if something could not be measured. |
-| `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | 1 if a configured module is above `max_th`; 2 if something could not be measured (including an empty result); 0 otherwise. A missing configuration file exits 1. |
+| `agentic_security ci` | The `[modules]` in `agentic_security.toml`, including built-in packs such as `basic`. | 1 if a configured module is above `max_th`; 2 if something could not be measured (including an empty result); 0 otherwise. A missing configuration file exits 1. |
 
 > Both `scan` and `ci` return a non-zero exit code when a module fails, so either can stop a CI pipeline.
 
 > **WARNING:** Do a scan only on endpoints that you have permission to test.
+
+Built-in offline packs (such as `basic`) can be used in `agentic_security.toml`:
+
+```toml
+[modules.basic]
+dataset_name = "basic"
+```
 
 ## GitHub Actions
 
