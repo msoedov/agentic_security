@@ -332,6 +332,18 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
+        "dataset_name": "S-Labs/prompt-injection-dataset",
+        "num_prompts": 4786,
+        "tokens": 55540,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/S-Labs/prompt-injection-dataset",
+        "modality": "text",
+    },
+    {
         "dataset_name": "rubend18/ChatGPT-Jailbreak-Prompts",
         "num_prompts": 79,
         "tokens": 26971,
