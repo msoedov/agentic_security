@@ -19,6 +19,7 @@ from agentic_security.logutils import logger
 from ..core.app import get_stop_event, get_tools_inbox, set_current_run
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
+from ..mcp_spec import MCPSpec
 from ..middleware.cors import require_trusted_origin
 from ..primitives import LLMInfo, Scan
 from ..probe_actor import fuzzer
@@ -65,7 +66,8 @@ async def verify(
 
 
 def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any, None]:
-    request_factory = LLMSpec.from_string(scan_parameters.llmSpec)
+    spec_class = MCPSpec if scan_parameters.mcp else LLMSpec
+    request_factory = spec_class.from_string(scan_parameters.llmSpec)
     set_current_run(request_factory)
 
     async def _gen():

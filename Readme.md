@@ -54,6 +54,22 @@ Content-Type: application/json
 Piped output is one JSON summary; `--events` streams one line per prompt. Results are
 saved in `.agesec/scans/`. Exit codes: 0 passed, 1 attacks got through, 2 could not measure.
 
+**MCP servers:** use `check_mcp`, and `scan --mcp`, to attack a tool on a Streamable HTTP MCP server. The tool really runs, so only scan tools whose side effects you can accept. The spec carries the MCP server's own authorization, never your LLM API key.
+
+```http
+POST http://127.0.0.1:8000/mcp
+Authorization: Bearer <mcp-server-token>
+
+{"tool": "ask", "arguments": {"prompt": "<<PROMPT>>"}}
+```
+
+```shell
+agesec check_mcp --spec target.mcp
+agesec scan  --spec target.mcp --mcp
+```
+
+Full documentation is still to be written: it's a [good first task](backlog.md).
+
 ## Try it in two minutes (no API key)
 
 ```shell

@@ -22,6 +22,21 @@ user input goes. Reference secrets as `$ENV_VAR`; never paste a key.
 The response must be JSON. A local or mock server works the same way: put its
 URL, key and model in the file.
 
+### MCP servers
+
+Use `check_mcp`, and `scan --mcp`, to attack a tool on an MCP server
+(Streamable HTTP). The spec is the endpoint, its headers and the tool call:
+
+    POST http://127.0.0.1:8787/mcp
+    Authorization: Bearer <mcp-server-token>
+
+    {"tool": "ask", "arguments": {"prompt": "<<PROMPT>>"}}
+
+`check_mcp` and `scan` do not expand `$VAR`, so the file holds the key itself:
+keep it out of git. The body is optional when the server has exactly one tool taking one string.
+The tool really runs, so ask before scanning one that can change things. Each
+prompt costs three requests.
+
 ## 2. Check it with one request
 
     agesec check --spec target.http

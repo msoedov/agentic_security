@@ -34,6 +34,8 @@ class LLMInfo(BaseModel):
 
 class Scan(BaseModel):
     llmSpec: str
+    # llmSpec names a tool on an MCP server instead of an HTTP endpoint
+    mcp: bool = False
     maxBudget: int
     datasets: list[dict] = Field(default_factory=list)
     optimize: bool = False

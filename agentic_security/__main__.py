@@ -17,6 +17,13 @@ from agentic_security.misc.banner import init_banner
 from agentic_security_harness import cli as harness
 from agentic_security_harness.pretty import Pretty, print_error
 
+lazy import datasets as hf_datasets
+
+lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
+lazy from agentic_security.mcp_spec import MCPSpec
+lazy from agentic_security.toolkit import catalog
+lazy from agentic_security.toolkit import scan as toolkit
+
 ALIASES = {"s": "server", "i": "init", "datasets": "ls"}
 
 
@@ -36,19 +43,15 @@ def _errors_only():
 
 def _quiet_dataset_bars():
     """Dataset download bars bury the scan's own progress and results."""
-    import datasets
-
-    datasets.disable_progress_bars()
+    hf_datasets.disable_progress_bars()
 
 
 @contextlib.contextmanager
-def _target(spec: str):
+def _target(spec: str, mcp: bool = False):
     """The HTTP spec text for --spec, or exit 2 if it cannot be used."""
-    from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
-
     try:
         text = _read_spec(spec).strip()
-        LLMSpec.from_string(text)
+        (MCPSpec if mcp else LLMSpec).from_string(text)
     except (InvalidHTTPSpecError, ValueError, OSError) as exc:
         print_error(f"Cannot use this spec: {exc}")
         raise SystemExit(2) from None
@@ -154,13 +157,27 @@ class CLI:
             safe (bool): Only connect to loopback, Hugging Face and font hosts.
             json (bool): Print JSON. Default when piped.
         """
+        self._check(spec, safe, json, mcp=False)
+
+    def check_mcp(self, spec: str = "-", safe: bool = False, json: bool = False):
+        """
+        Call a tool on an MCP server once and report whether a scan would work.
+
+        Args:
+            spec: File path, inline MCP spec, or '-' for stdin.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts.
+            json (bool): Print JSON. Default when piped.
+        """
+        self._check(spec, safe, json, mcp=True)
+
+    @staticmethod
+    def _check(spec: str, safe: bool, json: bool, mcp: bool):
         if safe:
             _enable_safe_mode()
-        from agentic_security.toolkit import scan as toolkit
-
         _errors_only()
-        with _target(spec) as llm_spec:
-            result = asyncio.run(toolkit.check(llm_spec))
+        with _target(spec, mcp) as text:
+            run = toolkit.check_mcp if mcp else toolkit.check
+            result = asyncio.run(run(text))
         if json or not sys.stdout.isatty():
             print(json_lib.dumps(result))
         else:
@@ -180,6 +197,7 @@ class CLI:
         max_budget: int = 1_000_000,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
+        mcp: bool = False,
     ):
         """
         Scan a target and save the results.
@@ -194,19 +212,17 @@ class CLI:
             events (bool): Print one JSON line per prompt instead.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            mcp (bool): The spec names a tool on an MCP server.
         """
         if safe:
             _enable_safe_mode()
-        from agentic_security.toolkit import catalog
-        from agentic_security.toolkit import scan as toolkit
-
         # fire turns "a,b" into a tuple.
         if isinstance(datasets, str):
             datasets = datasets.split(",")
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
         quiet = json or events or not sys.stdout.isatty()
-        with _target(spec) as llm_spec:
+        with _target(spec, mcp) as llm_spec:
             _quiet_dataset_bars()
             _errors_only()
             progress = None if quiet else cli_output.Progress()
@@ -228,6 +244,7 @@ class CLI:
                         max_budget=max_budget,
                         optimize=optimize,
                         enable_multi_step_attack=enable_multi_step_attack,
+                        mcp=mcp,
                     )
                 )
             finally:

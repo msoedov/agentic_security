@@ -191,6 +191,7 @@ Start here
 
 Scan
   check      Send one request: does the target work?
+  check_mcp  The same for a tool on an MCP server; scan it with --mcp
   datasets   What can be scanned (--search, --json)
   scan       Scan and save the results (--datasets, --limit)
   report     Show a saved scan or run; --data for charts and pages

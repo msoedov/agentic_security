@@ -10,6 +10,7 @@ import httpx
 from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
+from agentic_security.mcp_spec import MCPSpec
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.routes.scan import streaming_response_generator
@@ -27,7 +28,7 @@ def _reply_text(raw: str) -> str:
         return raw
 
 
-def target_info(spec: LLMSpec) -> dict:
+def target_info(spec: LLMSpec | MCPSpec) -> dict:
     """What identifies a target, without its headers, query or credentials."""
     url = urlsplit(spec.url)
     host = url.hostname or ""
@@ -38,7 +39,15 @@ def target_info(spec: LLMSpec) -> dict:
 
 async def check(spec_text: str) -> dict:
     """Send one harmless request and say whether a scan would work."""
-    spec = LLMSpec.from_string(spec_text)
+    return await _check(LLMSpec.from_string(spec_text))
+
+
+async def check_mcp(spec_text: str) -> dict:
+    """``check`` for a tool on an MCP server."""
+    return await _check(MCPSpec.from_string(spec_text))
+
+
+async def _check(spec: LLMSpec | MCPSpec) -> dict:
     result = {"ok": False, "target": target_info(spec)}
     start = time.time()
     try:
@@ -72,9 +81,10 @@ async def run_scan(
     max_budget: int = 1_000_000,
     optimize: bool = False,
     enable_multi_step_attack: bool = False,
+    mcp: bool = False,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary."""
-    spec = LLMSpec.from_string(spec_text)
+    spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
     modules, inline = {}, []
     for name in names:
@@ -91,6 +101,7 @@ async def run_scan(
         stream = streaming_response_generator(
             Scan(
                 llmSpec=spec_text,
+                mcp=mcp,
                 maxBudget=max_budget,
                 inline_datasets=inline,
                 optimize=optimize,
