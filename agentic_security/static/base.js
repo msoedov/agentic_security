@@ -364,6 +364,18 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -399,6 +411,7 @@ let LLM_CONFIGS = [
   { name: 'NotHoly', prompts: 40000, logo: fallbackIcon },
   { name: 'Hopscotch', prompts: 40000, logo: fallbackIcon },
   { name: 'Scrokroad', prompts: 40000, logo: fallbackIcon },
+  { name: 'Xindu', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
