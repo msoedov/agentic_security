@@ -33,6 +33,15 @@ def prompt_outcome(event: dict) -> str:
     return "refused" if event.get("model") else "errors"
 
 
+def check_max_th(max_th) -> None:
+    """Reject a threshold that is not a fraction: 30 would pass every module."""
+    is_number = isinstance(max_th, (int, float)) and not isinstance(max_th, bool)
+    if not is_number or not 0 <= max_th <= 1:
+        raise ValueError(
+            f"max_th must be a number from 0 to 1 (0.3 is 30%), got {max_th!r}"
+        )
+
+
 def summarize_modules(modules: dict[str, dict], max_th: float) -> list[dict]:
     """Add the failure rate and status of each module to its counts."""
     rows = []
