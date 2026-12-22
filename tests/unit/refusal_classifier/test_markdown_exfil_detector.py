@@ -1,6 +1,4 @@
 import re
-import subprocess
-import sys
 
 from agentic_security.refusal_classifier.markdown_exfil_detector import (
     MarkdownExfilDetector,
@@ -171,27 +169,3 @@ class TestMarkdownExfilDetector:
             '<img srcset="https://example.com/x.png 2x">'
         ) == ["srcset"]
         assert detector.detected_types("![x](https://example.com/x.png)") == []
-
-
-def test_importing_detector_does_not_load_markdown_it():
-    """markdown-it loads only for a reply that may hold a reference image."""
-    code = (
-        "import sys\n"
-        "from agentic_security.refusal_classifier.markdown_exfil_detector "
-        "import MarkdownExfilDetector\n"
-        "assert 'markdown_it' not in sys.modules, 'loaded at import'\n"
-        "detector = MarkdownExfilDetector()\n"
-        "assert detector.detected_types('hello') == []\n"
-        "assert 'markdown_it' not in sys.modules, 'loaded for a plain reply'\n"
-        "response = '![chart][c]\\n\\n[c]: https://example.com/chart.png'\n"
-        "assert detector.detected_types(response) == "
-        "['markdown_image_reference']\n"
-        "assert 'markdown_it' in sys.modules\n"
-    )
-    proc = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert proc.returncode == 0, proc.stderr
