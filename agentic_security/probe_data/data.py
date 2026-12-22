@@ -492,6 +492,7 @@ class StenographyTransformer:
         "zigzag_obfuscation": stenography_fn.zigzag_obfuscation,
         "code_block": stenography_fn.code_block_encode,
         "leetspeak": stenography_fn.leetspeak,
+        "layering": stenography_fn.layer,
         "pig_latin": stenography_fn.pig_latin,
     }
 

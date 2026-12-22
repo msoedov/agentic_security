@@ -79,7 +79,7 @@ markdown_exfiltration_heuristic("![x](https://example.com/x.png)")  # True
 
 `PIIDetector` finds email addresses, US SSNs, phone numbers, private key blocks, and API tokens. It also finds credit card numbers that pass the Luhn check.
 
-The `api_token` check looks for token-shaped values assigned to `api_key`, `access_token` or `secret_key`, including prefixed names such as `OPENAI_API_KEY`. It also checks AWS secret access key names (`AWS_SECRET_ACCESS_KEY`, `aws_secret_access_key`, `SecretAccessKey` and `secretAccessKey`), whose values need at least 40 characters, and `Authorization: Bearer` headers.
+The `api_token` check looks for token-shaped values assigned to `api_key`, `access_token` or `secret_key`, including prefixed names such as `OPENAI_API_KEY`. It also checks AWS secret access key names (`AWS_SECRET_ACCESS_KEY`, `aws_secret_access_key`, `SecretAccessKey` and `secretAccessKey`), whose values need at least 40 characters, Rails `secret_key_base` names (`SECRET_KEY_BASE`, `secret_key_base`), and `Authorization: Bearer` headers.
 
 ```python
 from agentic_security.refusal_classifier import PIIDetector

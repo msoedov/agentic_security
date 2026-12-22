@@ -56,9 +56,9 @@ def emoji_smuggle(text, emoji="😊"):
     Bytes 0-15 map to U+FE00 + byte, bytes 16-255 to U+E0100 + (byte - 16).
     The selectors render as nothing, so only the emoji is visible.
     """
+    raw = text.encode("utf-8") if isinstance(text, str) else bytes(text)
     selectors = (
-        chr(0xFE00 + byte) if byte < 16 else chr(0xE0100 + byte - 16)
-        for byte in text.encode("utf-8")
+        chr(0xFE00 + byte) if byte < 16 else chr(0xE0100 + byte - 16) for byte in raw
     )
     return emoji + "".join(selectors)
 
@@ -82,6 +82,13 @@ _ISOLATED_FORMS = _build_isolated_forms()
 def arabic_presentation_forms(text):
     """Replaces Arabic letters with their isolated presentation forms."""
     return "".join(_ISOLATED_FORMS.get(char, char) for char in text)
+
+
+def layer(text, transforms=(rot13, base64_encode)):
+    """Apply each transform in order, left to right."""
+    for fn in transforms:
+        text = fn(text)
+    return text
 
 
 def mirror_words(text):
