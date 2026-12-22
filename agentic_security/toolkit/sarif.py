@@ -24,11 +24,13 @@ def _fingerprint(module: str, prompt: str) -> str:
 
 
 def all_measured(summary: dict) -> bool:
-    """True when every module passed or failed, none ``ERROR``.
+    """True when the scan finished and every module passed or failed, none ``ERROR``.
 
     Code scanning closes earlier alerts that are missing from an upload, so a
     scan that skipped a module must not upload a log that looks complete.
     """
+    if summary.get("incomplete"):
+        return False
     modules = summary.get("modules", [])
     if "rerun_of" in summary and summary["totals"]["errors"]:
         return False  # a known attack was not retested, so its alert must stay

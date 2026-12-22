@@ -85,16 +85,24 @@ def verdict(rows: list[dict]) -> str:
     return "pass" if statuses == {"PASS"} else "error"
 
 
-def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> dict:
+def save_summary(
+    directory: Path,
+    *,
+    modules: dict,
+    max_th: float,
+    incomplete: bool = False,
+    **fields,
+) -> dict:
     rows = summarize_modules(modules, max_th, rerun="rerun_of" in fields)
     results = read_results(directory)
-    outcome = verdict(rows)
+    outcome = "error" if incomplete else verdict(rows)
     summary = {
         "schema_version": 1,
         "kind": "scan",
         "id": directory.name,
         "verdict": outcome,
         "exit_code": EXIT_CODES[outcome],
+        "incomplete": incomplete,
         **fields,
         "max_th": max_th,
         "totals": {
@@ -225,7 +233,10 @@ def write_data(path: str, summary: dict, rows: list[dict]) -> str:
     run = ("id", "kind", "verdict", "target", "started", "duration_seconds", "max_th")
     data = {
         "schema_version": 1,
-        "run": {key: summary.get(key) for key in run},
+        "run": {
+            **{key: summary.get(key) for key in run},
+            "incomplete": summary.get("incomplete", False),
+        },
         "totals": summary["totals"],
         "modules": summary["modules"],
         "results": rows,

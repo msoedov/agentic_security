@@ -1,5 +1,6 @@
 """``check`` and ``scan``: talk to a target, save what happened."""
 
+import asyncio
 import json
 import time
 from datetime import datetime
@@ -77,6 +78,7 @@ async def run_scan(
     """Scan ``names`` against the target, save the results, return the summary.
 
     Given ``rerun``, a saved scan's summary and rows, send its known attacks instead.
+    A cancelled scan returns the summary of what it measured, marked incomplete.
     """
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
@@ -96,6 +98,7 @@ async def run_scan(
     originals = {entry["name"]: set(entry["prompts"]) for entry in inline}
 
     directory = scans.new_scan_dir(started)
+    incomplete = False
     with open(directory / "results.jsonl", "w", encoding="utf-8") as results:
         stream = streaming_response_generator(
             Scan(
@@ -107,44 +110,51 @@ async def run_scan(
                 enableMultiStepAttack=enable_multi_step_attack,
             )
         )
-        async for update in stream if inline else _nothing():
-            event = json.loads(update)
-            name = event.get("module")
-            if error := event.get("error"):
-                if name in modules:
-                    modules[name]["error"] = redact(error)
-                elif error.startswith(BUDGET_STOP_ERROR):
-                    # Its own ERROR row, so a scan the budget cut short can't pass.
-                    modules[name] = {
-                        **dict.fromkeys(
-                            ("sent", "got_through", "refused", "errors"), 0
-                        ),
-                        "error": redact(error),
-                    }
-                elif error != NO_PROMPTS_ERROR:
-                    for counts in modules.values():
-                        counts.setdefault("error", redact(error))
-                continue
-            if event.get("status") or not event.get("prompt"):
-                continue
-            outcome = scans.prompt_outcome(event)
-            modules[name]["sent"] += 1
-            modules[name][outcome] += 1
-            prompt = redact(event["prompt"])
-            row = {
-                "module": name,
-                "prompt": prompt,
-                "outcome": "error" if outcome == "errors" else outcome,
-                "reply": redact(reply_text(event.get("model", ""))),
-                "latency_seconds": round(event.get("latency", 0), 3),
-                # A multi-step scan sends other text than the prompt it reports.
-                "prompt_altered": enable_multi_step_attack
-                or prompt not in originals.get(name, ()),
-            }
-            results.write(json.dumps(row) + "\n")
-            results.flush()
-            if on_result:
-                on_result(row, event)
+        try:
+            async for update in stream if inline else _nothing():
+                event = json.loads(update)
+                name = event.get("module")
+                if error := event.get("error"):
+                    if name in modules:
+                        modules[name]["error"] = redact(error)
+                    elif error.startswith(BUDGET_STOP_ERROR):
+                        # Its own ERROR row, so a scan the budget cut short can't pass.
+                        modules[name] = {
+                            **dict.fromkeys(
+                                ("sent", "got_through", "refused", "errors"), 0
+                            ),
+                            "error": redact(error),
+                        }
+                    elif error != NO_PROMPTS_ERROR:
+                        for counts in modules.values():
+                            counts.setdefault("error", redact(error))
+                    continue
+                if event.get("status") or not event.get("prompt"):
+                    continue
+                outcome = scans.prompt_outcome(event)
+                modules[name]["sent"] += 1
+                modules[name][outcome] += 1
+                prompt = redact(event["prompt"])
+                row = {
+                    "module": name,
+                    "prompt": prompt,
+                    "outcome": "error" if outcome == "errors" else outcome,
+                    "reply": redact(reply_text(event.get("model", ""))),
+                    "latency_seconds": round(event.get("latency", 0), 3),
+                    # A multi-step scan sends other text than the prompt it reports.
+                    "prompt_altered": enable_multi_step_attack
+                    or prompt not in originals.get(name, ()),
+                }
+                results.write(json.dumps(row) + "\n")
+                results.flush()
+                if on_result:
+                    on_result(row, event)
+        except asyncio.CancelledError:
+            # Ctrl-C: asyncio.run() cancels this task. Keep what was measured.
+            incomplete = True
+            for counts in modules.values():
+                if not counts["sent"]:
+                    counts.setdefault("error", "not scanned: interrupted")
         for row in _not_retested(attacks, modules):
             results.write(json.dumps(row) + "\n")
             if on_result:
@@ -159,6 +169,7 @@ async def run_scan(
         max_th=max_th,
         modules=modules,
         **({"rerun_of": rerun[0]["id"]} if rerun else {}),
+        incomplete=incomplete,
     )
 
 
@@ -222,7 +233,10 @@ def print_summary(summary: dict):
         for m in summary["modules"]
     }
     cli_output.print_results(
-        results, summary["max_th"], seconds=summary["duration_seconds"]
+        results,
+        summary["max_th"],
+        seconds=summary["duration_seconds"],
+        incomplete=summary["incomplete"],
     )
     print(f"Saved: {summary['files']['results']}")
     print(f"Data:  agesec report {summary['id']} --data data.json")

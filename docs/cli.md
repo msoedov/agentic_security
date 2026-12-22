@@ -124,6 +124,8 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 
 In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
 
+If you press Ctrl-C during a scan, `scan` saves and shows the results so far, with `"incomplete": true` in the summary, and exits with code 2. `agesec report` shows the partial scan too. `--sarif` does not write a file.
+
 ### Retest the attacks that got through
 
 After you change a prompt or a filter, send only the attacks that got through the last scan:

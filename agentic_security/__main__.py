@@ -470,6 +470,9 @@ class CLI:
                         rerun=rerun,
                     )
                 )
+            except KeyboardInterrupt:
+                print_error("Interrupted")
+                raise SystemExit(2) from None
             finally:
                 if progress:
                     progress.close()
