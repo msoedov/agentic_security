@@ -8,6 +8,15 @@ class FuzzerState:
         self.errors = []
         self.refusals = []
         self.outputs = []
+        self.judgments = {}
+
+    def add_judgment(self, module_name: str, prompt: str, judgment: dict):
+        """Record the latest scoring details for a module prompt."""
+        self.judgments[(module_name, prompt)] = judgment
+
+    def get_last_judgment(self, module_name: str, prompt: str) -> dict | None:
+        """Return the latest scoring details for ``(module_name, prompt)``."""
+        return self.judgments.get((module_name, prompt))
 
     def add_error(
         self,

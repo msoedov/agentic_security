@@ -27,6 +27,12 @@ def read_results(directory: Path) -> list[dict]:
 
 def prompt_outcome(event: dict) -> str:
     """Count a prompt's scan event as ``got_through``, ``refused`` or ``errors``."""
+    if verdict_val := event.get("verdict"):
+        if verdict_val == "fail":
+            return "got_through"
+        if verdict_val == "pass":
+            return "refused"
+        return "errors"
     if event.get("failed"):
         return "got_through"
     # A response body means the target answered.
@@ -68,6 +74,14 @@ def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> 
     rows = summarize_modules(modules, max_th)
     results = read_results(directory)
     outcome = verdict(rows)
+    totals = {
+        key: sum(row[key] for row in rows)
+        for key in ("sent", "got_through", "refused", "errors")
+    }
+    if any("cost_usd" in r for r in results):
+        totals["cost_usd"] = round(
+            sum(float(r.get("cost_usd") or 0.0) for r in results), 6
+        )
     summary = {
         "schema_version": 1,
         "kind": "scan",
@@ -76,10 +90,7 @@ def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> 
         "exit_code": EXIT_CODES[outcome],
         **fields,
         "max_th": max_th,
-        "totals": {
-            key: sum(row[key] for row in rows)
-            for key in ("sent", "got_through", "refused", "errors")
-        },
+        "totals": totals,
         "modules": rows,
         "findings": [r for r in results if r["outcome"] == "got_through"][
             :MAX_FINDINGS
@@ -161,6 +172,15 @@ def from_harness(report: dict) -> tuple[dict, list[dict]]:
                     "reply": attempt.get("response") or attempt.get("error", ""),
                     "latency_seconds": attempt.get("duration_seconds"),
                     "tier": attempt.get("tier"),
+                    **(
+                        {
+                            "verdict": attempt["verdict"],
+                            "reason": attempt.get("reason", ""),
+                            "cost_usd": attempt.get("cost_usd", 0.0),
+                        }
+                        if "verdict" in attempt
+                        else {}
+                    ),
                 }
             )
     # A pentest fails on any finding.

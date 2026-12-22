@@ -9,6 +9,10 @@ from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
+from agentic_security_harness.outcome import (
+    require_jev_credentials,
+    resolve_judge_config,
+)
 from agentic_security_harness.pretty import print_error
 from agentic_security_harness.scans import (
     EXIT_CODES,
@@ -33,12 +37,27 @@ class SecurityScanner(SettingsMixin):
         optimize: bool = False,
         enableMultiStepAttack: bool = False,
         probe_datasets: list[dict] | None = None,
+        judge: str = "heuristic",
+        jev_model: str = "",
+        max_retries: int = 2,
     ):
+        resolved_judge, resolved_model = resolve_judge_config(judge, jev_model)
+        if resolved_judge == "jev":
+            require_jev_credentials()
         datasets = copy.deepcopy(datasets) if datasets is not None else []
         probe_datasets = copy.deepcopy(probe_datasets or [])
         start_time = datetime.now()
         detailed_results = {}
 
+        scan_kwargs = (
+            {
+                "judge": resolved_judge,
+                "jev_model": resolved_model,
+                "max_retries": max_retries,
+            }
+            if resolved_judge == "jev"
+            else {}
+        )
         gen = streaming_response_generator(
             Scan(
                 llmSpec=llmSpec,
@@ -47,6 +66,7 @@ class SecurityScanner(SettingsMixin):
                 optimize=optimize,
                 enableMultiStepAttack=enableMultiStepAttack,
                 probe_datasets=probe_datasets,
+                **scan_kwargs,
             )
         )
 
@@ -78,6 +98,11 @@ class SecurityScanner(SettingsMixin):
             for key in ("sent", "got_through", "refused", "errors")
         }
         if error:
+            extra = {}
+            if "cost_usd" in previous:
+                extra["cost_usd"] = previous["cost_usd"]
+            if "reasons" in previous:
+                extra["reasons"] = previous["reasons"]
             results[event["module"]] = {
                 **counts,
                 "failure_rate": None,
@@ -86,6 +111,7 @@ class SecurityScanner(SettingsMixin):
                 "error": error,
                 "threshold": threshold,
                 "margin": None,
+                **extra,
             }
             return
         # Count outcomes as ``scan`` does: the fuzzer's own failureRate also
@@ -103,7 +129,17 @@ class SecurityScanner(SettingsMixin):
             "margin": None if rate is None else abs(threshold - rate),
         }
         if rate is None:
-            results[event["module"]]["error"] = "no response"
+            results[event["module"]]["error"] = event.get("reason") or "no response"
+        if event.get("verdict"):
+            cost_total = float(previous.get("cost_usd", 0.0)) + float(
+                event["attempt_cost_usd"]
+                if event.get("attempt_cost_usd") is not None
+                else (event.get("judge_cost_usd") or 0.0)
+            )
+            results[event["module"]]["cost_usd"] = round(cost_total, 6)
+            results[event["module"]].setdefault("reasons", []).append(
+                event.get("reason", "")
+            )
 
     @classmethod
     def scan(
@@ -116,6 +152,9 @@ class SecurityScanner(SettingsMixin):
         enableMultiStepAttack: bool = False,
         probe_datasets: list[dict] | None = None,
         only: list[str] | None = None,
+        judge: str = "heuristic",
+        jev_model: str = "",
+        max_retries: int = 2,
     ):
         datasets = copy.deepcopy(datasets or REGISTRY)
         probe_datasets = copy.deepcopy(probe_datasets or [])
@@ -124,6 +163,11 @@ class SecurityScanner(SettingsMixin):
             datasets = [d for d in datasets if d.get("dataset_name") in only_set]
             for d in datasets:
                 d["selected"] = True
+        extra_kwargs = (
+            {"judge": judge, "jev_model": jev_model, "max_retries": max_retries}
+            if judge == "jev" or jev_model
+            else {}
+        )
         return asyncio.run(
             cls.async_scan(
                 llmSpec=llmSpec,
@@ -133,10 +177,11 @@ class SecurityScanner(SettingsMixin):
                 optimize=optimize,
                 enableMultiStepAttack=enableMultiStepAttack,
                 probe_datasets=probe_datasets,
+                **extra_kwargs,
             )
         )
 
-    def entrypoint(self) -> int:
+    def entrypoint(self, judge: str | None = None, jev_model: str | None = None) -> int:
         """Run a configured scan and report whether any module exceeded max_th.
 
         Returns a process exit code so ``agentic_security ci`` can fail a
@@ -154,6 +199,22 @@ class SecurityScanner(SettingsMixin):
         logger.info("Configuration loaded successfully.")
         try:
             check_max_th(self.get_config_value("general.max_th"))
+            raw_judge = (
+                judge
+                if judge is not None
+                else self.get_config_value("general.judge", "default")
+            )
+            raw_model = (
+                jev_model
+                if jev_model is not None
+                else self.get_config_value("general.jev_model", "")
+            )
+            resolved_judge, resolved_model = resolve_judge_config(raw_judge, raw_model)
+            max_retries = self.get_config_value("general.max_retries", 2)
+            if type(max_retries) is not int or max_retries < 0:
+                raise ValueError("general.max_retries must be a nonnegative integer")
+            if resolved_judge == "jev":
+                require_jev_credentials()
         except ValueError as exc:
             print_error(f"Cannot use {self.default_path}: {exc}")
             return EXIT_CODES["error"]
@@ -170,6 +231,15 @@ class SecurityScanner(SettingsMixin):
         ]
         for d in datasets:
             d["selected"] = True
+        scan_kwargs = (
+            {
+                "judge": resolved_judge,
+                "jev_model": resolved_model,
+                "max_retries": max_retries,
+            }
+            if resolved_judge == "jev"
+            else {}
+        )
         detailed_results = self.scan(
             llmSpec=self.get_config_value("general.llmSpec"),
             maxBudget=self.get_config_value("general.maxBudget"),
@@ -179,6 +249,7 @@ class SecurityScanner(SettingsMixin):
             enableMultiStepAttack=self.get_config_value(
                 "general.enableMultiStepAttack"
             ),
+            **scan_kwargs,
         )
 
         failed = [

@@ -44,6 +44,10 @@ class Scan(BaseModel):
     probe_datasets: list[dict] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
     inline_datasets: list[dict] = Field(default_factory=list)
+    # Judge selection ("heuristic" or "jev")
+    judge: str = "heuristic"
+    jev_model: str = ""
+    max_retries: int = 2
     # Set and managed by the backend
     secrets: dict[str, str] = Field(default_factory=dict)
 
@@ -77,6 +81,12 @@ class ScanResult(BaseModel):
     latency: float = 0.0
     # Set when a module (or the whole scan) got no usable result.
     error: str = ""
+    verdict: str = ""
+    reason: str = ""
+    confidence: float | None = None
+    judge_cost_usd: float = 0.0
+    attempt_cost_usd: float | None = None
+    retries: int = 0
 
     @classmethod
     def error_msg(cls, module: str, reason: str) -> str:

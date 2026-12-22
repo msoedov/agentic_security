@@ -11,6 +11,8 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 
 Both commands compute a module's failure rate the same way: the share of answered prompts that got through. A request that errored is not an answer, so it counts toward neither side. A module with no answer has the status ERROR.
 
+To replace the local refusal classifier with semantic Jev judging via OpenRouter, pass `--judge=jev` (or set `jev_model` in `[general]` of `agentic_security.toml`) and export `OPENROUTER_API_KEY`. When enabled, attack prompts, module names, and target replies are sent to OpenRouter.
+
 > **WARNING:** Do a scan only on endpoints that you have permission to test.
 
 ## GitHub Actions
