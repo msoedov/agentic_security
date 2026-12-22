@@ -376,6 +376,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.lunomi.io/v1/chat/completions
+Authorization: Bearer $LUNOMI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -610,6 +621,7 @@ LLM_CONFIGS = [
     {"name": "Xindu", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Standard Compute", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "LLMTR", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Lunomi", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
