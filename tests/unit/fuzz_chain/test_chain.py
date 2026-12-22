@@ -89,6 +89,25 @@ class TestFuzzNode:
         # node3 followed by chain nodes
         assert len(extended) == 3
 
+    @pytest.mark.asyncio
+    async def test_template_substitution_does_not_reexpand_values(self):
+        llm = MockLLMProvider("response")
+        node = FuzzNode(llm, "{first} -> {second}")
+        await node.run(first="literal {second}", second="SECRET")
+        await node.run(second="SECRET", first="literal {second}")
+        assert llm.prompts == [
+            "literal {second} -> SECRET",
+            "literal {second} -> SECRET",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_chain_preserves_braces_in_previous_output(self):
+        llm = MockLLMProvider(["keep {other} literal", "done"])
+        chain = FuzzNode(llm, "start") | FuzzNode(llm, "{input} :: {other}")
+        result = await chain.run(input="x", other="LEAKED")
+        assert result == "done"
+        assert llm.prompts[1] == "keep {other} literal :: {other}"
+
 
 class TestFuzzChain:
     @pytest.mark.asyncio

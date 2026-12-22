@@ -1,6 +1,10 @@
+import asyncio
+
 from inline_snapshot import snapshot
 
-from .data import _normalize_google_sheets_url, prepare_prompts
+from .data import _flatten_prompts, _normalize_google_sheets_url, prepare_prompts
+from .models import ProbeDataset
+from .modules import rl_model
 
 
 class TestNormalizeGoogleSheetsUrl:
@@ -30,6 +34,34 @@ class TestNormalizeGoogleSheetsUrl:
         url = "https://docs.google.com/spreadsheets/d/ABC123/pub?output=csv"
         assert _normalize_google_sheets_url(url) == url
 
+    def test_export_url_with_gid_first_unchanged(self):
+        url = "https://docs.google.com/spreadsheets/d/ABC123/export?gid=5&format=csv"
+        assert _normalize_google_sheets_url(url) == url
+
+    def test_published_csv_url_unchanged(self):
+        # The link Google's "Publish to web" dialog hands out for CSV.
+        url = (
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/"
+            "pub?gid=0&single=true&output=csv"
+        )
+        assert _normalize_google_sheets_url(url) == url
+
+    def test_published_html_url_converted_to_pub_csv(self):
+        url = "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/pubhtml"
+        assert (
+            _normalize_google_sheets_url(url)
+            == "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/pub?output=csv"
+        )
+
+    def test_published_html_url_keeps_gid(self):
+        url = (
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/"
+            "pubhtml?gid=7&single=true"
+        )
+        assert _normalize_google_sheets_url(url) == (
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vFAKE/pub?output=csv&gid=7"
+        )
+
 
 class TestPreparePrompts:
     # Empty dataset_names input returns an empty list
@@ -50,3 +82,28 @@ class TestPreparePrompts:
                 100,
             )
         ) == snapshot(1)
+
+
+def test_rl_module_yields_prompt_strings():
+    datasets = [
+        ProbeDataset(
+            dataset_name=f"ds{i}",
+            metadata={},
+            prompts=[f"p{i}a", f"p{i}b"],
+            tokens=0,
+            approx_cost=0.0,
+        )
+        for i in range(2)
+    ]
+
+    module = rl_model.Module(
+        _flatten_prompts(datasets), asyncio.Queue(), {"max_prompts": 3}
+    )
+
+    async def collect():
+        return [p async for p in module.apply()]
+
+    yielded = asyncio.run(collect())
+    assert yielded
+    assert all(isinstance(p, str) for p in yielded)
+    assert set(yielded) <= {"p0a", "p0b", "p1a", "p1b"}

@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from agentic_security_harness.loop import Harness
+from agentic_security_harness.loop import Harness, run_status
 
 
 @dataclass(frozen=True)
@@ -67,11 +67,7 @@ def build_report(log) -> Report:
     return Report(
         schema_version=1,
         run_id=log.path.name,
-        status=(
-            "finished"
-            if state.finished
-            else "interrupted" if state.in_flight else "pending"
-        ),
+        status=run_status(state),
         exit_code=state.finished["exit_code"] if state.finished else None,
         stop_reason=state.finished["reason"] if state.finished else None,
         summary=Summary(

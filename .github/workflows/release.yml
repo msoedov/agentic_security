@@ -2,11 +2,9 @@ name: release
 
 on:
   push:
-    branches:
-      - main
-    # Sequence of patterns matched against refs/tags
+    # Publish only on a version tag such as 1.2.3, never on a branch push.
     tags:
-      - 0.*
+      - "[0-9]+.[0-9]+.[0-9]+"
 
 env:
   POETRY_VERSION: "2.4.1"
@@ -29,7 +27,12 @@ jobs:
       - name: Check Version
         id: check-version
         run: |
-          echo version=$(poetry version --short) >> $GITHUB_OUTPUT
+          version=$(poetry version --short)
+          echo version=$version >> $GITHUB_OUTPUT
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
       - name: Publish to PyPI
         env:
           POETRY_PYPI_TOKEN_PYPI: ${{ secrets.PYPI_API_TOKEN }}

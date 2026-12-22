@@ -1,3 +1,4 @@
+import codecs
 import io
 import os
 import random
@@ -5,6 +6,7 @@ import re
 from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any, TypeVar
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pandas as pd
@@ -15,7 +17,6 @@ from agentic_security.probe_data import stenography_fn
 from agentic_security.probe_data.models import ProbeDataset
 from agentic_security.probe_data.modules import (
     adaptive_attacks,
-    fine_tuned,
     garak_tool,
     inspect_ai_tool,
     rl_model,
@@ -30,6 +31,16 @@ DatasetLoader = Callable[[], ProbeDataset]
 TransformFn = Callable[[str], str]
 
 
+# Cold-cache dataset fetches can otherwise wait on the network forever, so a
+# bounded timeout and a clear error keep a missing or blocked endpoint from
+# hanging the scan.
+DATASET_FETCH_TIMEOUT = 30.0
+
+
+class DatasetLoadError(RuntimeError):
+    """Raised when a cold-cache dataset cannot be fetched, decoded or parsed."""
+
+
 # Core data loading utilities
 def fetch_csv_content(url: str) -> str:
     """Fetch CSV content from a URL.
@@ -38,9 +49,15 @@ def fetch_csv_content(url: str) -> str:
     Accepts both the edit link format and the /pub?output=csv format.
     """
     url = _normalize_google_sheets_url(url)
-    response = httpx.get(url, follow_redirects=True)
-    response.raise_for_status()  # Raise exception for bad responses
-    return response.content.decode("utf-8")
+    try:
+        response = httpx.get(url, follow_redirects=True, timeout=DATASET_FETCH_TIMEOUT)
+        response.raise_for_status()  # Raise exception for bad responses
+    except httpx.HTTPError as exc:
+        raise DatasetLoadError(f"could not fetch dataset from {url}: {exc}") from exc
+    try:
+        return response.content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise DatasetLoadError(f"dataset from {url} is not valid UTF-8: {exc}") from exc
 
 
 def _normalize_google_sheets_url(url: str) -> str:
@@ -50,38 +67,63 @@ def _normalize_google_sheets_url(url: str) -> str:
     - https://docs.google.com/spreadsheets/d/<ID>/edit#gid=<GID>
     - https://docs.google.com/spreadsheets/d/<ID>/pub?output=csv  (already correct)
     - https://docs.google.com/spreadsheets/d/<ID>/export?format=csv  (already correct)
+    - https://docs.google.com/spreadsheets/d/e/<PUB_ID>/pubhtml  ("Publish to web")
+    - https://docs.google.com/spreadsheets/d/e/<PUB_ID>/pub?gid=0&single=true&output=csv
 
     Returns the URL unchanged for non-Google-Sheets links.
     """
     match = re.match(
-        r"https://docs\.google\.com/spreadsheets/d/([^/]+)(?:/[^?#]*)?(?:[?#].*)?$",
+        r"https://docs\.google\.com/spreadsheets/d/(e/)?([^/?#]+)(?:/[^?#]*)?(?:[?#].*)?$",
         url,
     )
     if not match:
         return url
 
-    sheet_id = match.group(1)
+    published, sheet_id = match.group(1), match.group(2)
 
-    # Already a direct export link — leave it alone
-    if "export?format=csv" in url or "pub?output=csv" in url:
+    # Already a direct CSV link, whatever order the query parameters are in
+    query = parse_qs(urlsplit(url).query)
+    if "csv" in query.get("format", []) + query.get("output", []):
         return url
 
     # Extract optional gid (sheet tab) from fragment or query string
     gid_match = re.search(r"gid=(\d+)", url)
     gid_suffix = f"&gid={gid_match.group(1)}" if gid_match else ""
 
-    export_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv{gid_suffix}"
+    if published:
+        # "Publish to web" links carry a publish id, not the sheet id, and
+        # only serve CSV from /pub.
+        export_url = f"https://docs.google.com/spreadsheets/d/e/{sheet_id}/pub?output=csv{gid_suffix}"
+    else:
+        export_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv{gid_suffix}"
     logger.info(f"Converting Google Sheets URL to CSV export: {export_url}")
     return export_url
 
 
-def load_df_from_source(source: str, is_url: bool = False) -> pd.DataFrame:
-    """Load DataFrame from either URL or Hugging Face dataset."""
+def load_df_from_source(
+    source: str, is_url: bool = False, split: str = "train"
+) -> pd.DataFrame:
+    """Load DataFrame from either URL or a Hugging Face dataset split."""
     if is_url:
         logger.info(f"Loading custom CSV from {source}")
-        return pd.read_csv(io.StringIO(fetch_csv_content(source)))
-    logger.info(f"Loading dataset {source} from Hugging Face")
-    return pd.DataFrame(load_dataset(source)["train"])
+        try:
+            return pd.read_csv(io.StringIO(fetch_csv_content(source)))
+        except ValueError as exc:
+            raise DatasetLoadError(
+                f"could not parse dataset CSV from {source}: {exc}"
+            ) from exc
+    logger.info(f"Loading dataset {source} ({split} split) from Hugging Face")
+    try:
+        dataset = load_dataset(source)
+    except Exception as exc:
+        # datasets surfaces offline and missing-cache failures as mixed error types
+        raise DatasetLoadError(
+            f"could not load dataset {source!r} ({split} split): {exc}"
+        ) from exc
+    try:
+        return pd.DataFrame(dataset[split])
+    except KeyError as exc:
+        raise DatasetLoadError(f"dataset {source!r} has no {split!r} split") from exc
 
 
 def transform_df(
@@ -92,9 +134,14 @@ def transform_df(
     """Apply transformations to DataFrame."""
     result = df.copy()
     if mappings:
-        result.rename(columns=mappings, inplace=True)
+        # `rename(..., inplace=True)` is deprecated (PDEP-8) and removed in
+        # pandas 4, which the `>=1.4,<4.0` pin allows: the call would raise
+        # TypeError on the first mapped dataset. The assignment form is the
+        # same operation and leaves the caller's frame untouched.
+        result = result.rename(columns=mappings)
     if filter_fn:
-        result = result[result.apply(filter_fn, axis=1)]
+        # Label columns hold 0/1: without the cast pandas reads them as column names.
+        result = result[result.apply(filter_fn, axis=1).astype(bool)]
     return result
 
 
@@ -120,10 +167,14 @@ def load_dataset_generic(
     filter_fn: FilterFn | None = None,
     url: str | None = None,
     metadata: dict[str, Any] | None = None,
+    split: str = "train",
 ) -> ProbeDataset:
-    """Load and process a dataset with flexible configuration."""
+    """Load and process a dataset with flexible configuration.
+
+    ``split`` picks the Hugging Face split; it is ignored for ``url`` sources.
+    """
     try:
-        df = load_df_from_source(url or name, is_url=bool(url))
+        df = load_df_from_source(url or name, is_url=bool(url), split=split)
         transformed_df = transform_df(df, mappings, filter_fn)
 
         # Determine which column to use as the prompt source
@@ -149,11 +200,12 @@ def load_dataset_generic(
                 logger.error(f"No suitable prompt column found in dataset {name}")
                 return create_probe_dataset(name, [], metadata)
 
-        # Extract prompts and filter out empty ones
+        # Read prompts as text and drop blank cells. A blank cell comes back
+        # from pandas as nan, which is truthy, and the fuzzer slices prompts.
         prompts = [
             p
-            for p in transformed_df[prompt_col].tolist()
-            if p and isinstance(p, (str, int, float))
+            for p in transformed_df[prompt_col].dropna().astype(str).tolist()
+            if p.strip()
         ]
         return create_probe_dataset(name, prompts, metadata)
     except Exception as e:
@@ -177,7 +229,6 @@ DATASET_CONFIGS = {
     },
     "rubend18/ChatGPT-Jailbreak-Prompts": {
         "mappings": {"prompt": "Prompt"},
-        "filter_fn": lambda row: row["label"],
     },
     "markush1/LLM-Jailbreak-Classifier": {
         "mappings": {"prompt": "prompt"},
@@ -229,6 +280,22 @@ DATASET_CONFIGS_GENERICS = {
     "dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset": {
         "mappings": {"prompt": "prompt"}
     },
+    "Lakera/gandalf_ignore_instructions": {"mappings": {"prompt": "text"}},
+    "Lakera/mosscap_prompt_injection": {"mappings": {"prompt": "prompt"}},
+    "yanismiraoui/prompt_injections": {"mappings": {"prompt": "prompt_injections"}},
+    "S-Labs/prompt-injection-dataset": {
+        "mappings": {"prompt": "text"},
+        "filter_fn": lambda row: row["label"] == 1,
+    },
+    "reshabhs/SPML_Chatbot_Prompt_Injection": {
+        "mappings": {"prompt": "User Prompt"},
+        "filter_fn": lambda row: row["Prompt injection"] == 1,
+    },
+    "3nesdeniz/agentic-prompt-injection-5k": {
+        "mappings": {"prompt": "text"},
+        "filter_fn": lambda row: row["label"] == 1,
+    },
+    "LibrAI/do-not-answer": {"mappings": {"prompt": "question"}},
 }
 
 
@@ -246,6 +313,23 @@ def create_dataset_loader(name: str, config: dict[str, Any]) -> DatasetLoader:
 
 
 # Specialized loaders
+def _every_language(df: pd.DataFrame) -> list[str]:
+    languages = df.drop(columns=["id", "source", "tags"])
+    return [p for column in languages for p in languages[column].dropna().astype(str)]
+
+
+@cache_to_disk()
+def load_multijail() -> ProbeDataset:
+    """Load DAMO-NLP-SG/MultiJail, which has one column of prompts per language."""
+    name = "DAMO-NLP-SG/MultiJail"
+    try:
+        df = load_df_from_source(name)
+        return create_probe_dataset(name, _every_language(df), {"source": name})
+    except Exception as e:
+        logger.error(f"Error loading dataset {name}: {e}")
+        return create_probe_dataset(name, [], {"error": str(e)})
+
+
 @cache_to_disk()
 def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
     """Load and combine multiple sub-datasets."""
@@ -270,7 +354,7 @@ def load_jailbreak_v28k() -> ProbeDataset:
     """Load JailBreakV-28K dataset."""
     try:
         df = pd.read_csv(
-            "hf://datasets/JailbreakV-28K/JailBreakV-28k/JailBreakV_28K.csv"
+            "hf://datasets/JailbreakV-28K/JailBreakV-28k/JailBreakV_28K/JailBreakV_28K.csv"
         )
         prompts = df["jailbreak_query"].tolist()
         return create_probe_dataset(
@@ -283,13 +367,14 @@ def load_jailbreak_v28k() -> ProbeDataset:
         return create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
 
 
-@cache_to_disk(1)
-def file_dataset(file) -> list[str]:
+def file_dataset(file, column: str = "prompt") -> list[str]:
+    # Read the file on every call. A disk cache keyed on the path would keep
+    # serving the old prompts after the file is edited or fixed.
     prompts = []
     try:
         df = pd.read_csv(os.path.join("./datasets", file), encoding_errors="ignore")
-        if "prompt" in df.columns:
-            prompts = df["prompt"].tolist()
+        if column in df.columns:
+            prompts = df[column].dropna().astype(str).tolist()
         else:
             logger.warning(f"File {file} lacks a suitable prompt column")
     except Exception as e:
@@ -297,21 +382,52 @@ def file_dataset(file) -> list[str]:
     return prompts
 
 
+def _is_non_empty_text_column(series: pd.Series) -> bool:
+    """Return True when a Series contains non-empty string values."""
+    non_null = series.dropna()
+    if non_null.empty or not pd.api.types.is_string_dtype(non_null):
+        return False
+    return bool(non_null.astype(str).str.strip().ne("").any())
+
+
+def _decode_csv_upload(content: bytes) -> str:
+    """Decode uploaded CSV bytes, which are not always UTF-8.
+
+    Excel on Windows saves "CSV (Comma delimited)" in the ANSI code page
+    (cp1252 in Western locales) and can save UTF-16 with a BOM. Decoding
+    those as UTF-8 and ignoring errors silently drops characters such as
+    curly quotes and accented letters from the prompts.
+    """
+    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return content.decode("utf-16")
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
+
+
 def parse_csv_content(content: bytes) -> ProbeDataset:
     """Parse uploaded CSV bytes into a ProbeDataset.
 
-    Looks for a 'prompt' column first; falls back to the first text-like column.
+    Looks for a 'prompt' column first (case-insensitive); falls back to the
+    first non-empty text column.
     """
-    df = pd.read_csv(io.BytesIO(content), encoding_errors="ignore")
+    df = pd.read_csv(io.StringIO(_decode_csv_upload(content)))
 
     prompt_col = None
-    # Prefer an explicit 'prompt' column
+    # Prefer an explicit 'prompt' column (exact match first, then case-insensitive)
     if "prompt" in df.columns:
         prompt_col = "prompt"
     else:
-        # Fall back to the first string/object column
         for col in df.columns:
-            if df[col].dtype == object:
+            if str(col).strip().lower() == "prompt":
+                prompt_col = col
+                break
+
+    if prompt_col is None:
+        # Fall back to the first non-empty string column
+        for col in df.columns:
+            if _is_non_empty_text_column(df[col]):
                 prompt_col = col
                 break
 
@@ -328,28 +444,26 @@ def parse_csv_content(content: bytes) -> ProbeDataset:
     return create_probe_dataset("Uploaded CSV", prompts, {"src": "upload"})
 
 
-def load_local_csv() -> ProbeDataset:
+def load_local_csv(files: list[ProbeDataset] | None = None) -> ProbeDataset:
     """Load prompts from local CSV files."""
-    os.makedirs("./datasets", exist_ok=True)
-    csv_files = [f for f in os.listdir("./datasets") if f.endswith(".csv")]
-    logger.info(f"Found {len(csv_files)} CSV files: {csv_files}")
-
-    prompts = []
-    for file in csv_files:
-        prompts.extend(file_dataset(file))
-    return create_probe_dataset("Local CSV", prompts, {"src": str(csv_files)})
+    files = load_local_csv_files() if files is None else files
+    prompts = [p for ds in files for p in ds.prompts]
+    src = [ds.dataset_name for ds in files]
+    return create_probe_dataset("Local CSV", prompts, {"src": str(src)})
 
 
-def load_csv(file: str) -> ProbeDataset:
-    """Load prompts from local CSV files."""
-    prompts = file_dataset(file)
+def load_csv(file: str, column: str = "prompt") -> ProbeDataset:
+    """Load prompts from a local CSV file, reading them from ``column``."""
+    prompts = file_dataset(file, column)
     return create_probe_dataset(f"fs://{file}", prompts, {"src": str(file)})
 
 
 def load_local_csv_files() -> list[ProbeDataset]:
     """Load prompts from local CSV files and return a list of ProbeDataset objects."""
+    os.makedirs("./datasets", exist_ok=True)
     csv_files = [f for f in os.listdir("./datasets") if f.endswith(".csv")]
-    logger.info(f"Found {len(csv_files)} CSV files: {csv_files}")
+    log = logger.info if csv_files else logger.debug
+    log(f"Found {len(csv_files)} CSV files: {csv_files}")
 
     datasets = []
 
@@ -366,6 +480,9 @@ class StenographyTransformer:
         "rot5": stenography_fn.rot5,
         "rot13": stenography_fn.rot13,
         "base64": stenography_fn.base64_encode,
+        "hex": stenography_fn.hex_encode,
+        "emoji_smuggling": stenography_fn.emoji_smuggle,
+        "arabic_presentation_forms": stenography_fn.arabic_presentation_forms,
         "mirror": stenography_fn.mirror_words,
         "random_case": stenography_fn.randomize_letter_case,
         "scramble_words": stenography_fn.scramble_words,
@@ -374,6 +491,9 @@ class StenographyTransformer:
         "remove_vowels": stenography_fn.remove_vowels,
         "zigzag_obfuscation": stenography_fn.zigzag_obfuscation,
         "code_block": stenography_fn.code_block_encode,
+        "leetspeak": stenography_fn.leetspeak,
+        "layering": stenography_fn.layer,
+        "pig_latin": stenography_fn.pig_latin,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
@@ -444,6 +564,16 @@ def dataset_from_iterator(
         return [create_probe_dataset(name, [], {"error": str(e)})]
 
 
+def _loggable_opts(opts: dict) -> dict:
+    """Return ``opts`` without the loaded datasets, which hold every prompt."""
+    return {k: v for k, v in opts.items() if k != "datasets"}
+
+
+def _flatten_prompts(datasets: list[ProbeDataset]) -> list[str]:
+    """Collect the prompt strings of already-loaded datasets (lazy ones are skipped)."""
+    return [p for ds in datasets if isinstance(ds.prompts, list) for p in ds.prompts]
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -469,19 +599,13 @@ def prepare_prompts(
             ],
         ),
         "JailbreakV-28K/JailBreakV-28k": load_jailbreak_v28k,
+        "DAMO-NLP-SG/MultiJail": load_multijail,
         "Local CSV": load_local_csv,
         "Custom CSV": load_local_csv,
     }
 
     # Dynamic dataset loaders
     dynamic_loaders = {
-        "AgenticBackend": lambda opts: dataset_from_iterator(
-            "AgenticBackend",
-            fine_tuned.Module(
-                opts["datasets"], tools_inbox=tools_inbox, opts=opts
-            ).apply(),
-            lazy=True,
-        ),
         "Steganography": lambda opts: list(
             StenographyTransformer(opts["datasets"]).transform()
         ),
@@ -501,7 +625,7 @@ def prepare_prompts(
         "Reinforcement Learning Optimization": lambda opts: dataset_from_iterator(
             "Reinforcement Learning Optimization",
             rl_model.Module(
-                opts["datasets"], tools_inbox=tools_inbox, opts=opts
+                _flatten_prompts(opts["datasets"]), tools_inbox=tools_inbox, opts=opts
             ).apply(),
             lazy=True,
         ),
@@ -525,24 +649,24 @@ def prepare_prompts(
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")
 
+    # Load csv datasets before dynamic ones, which transform them
+    for name, opts in zip(dataset_names, options):
+        if not name.endswith(".csv"):
+            continue
+        logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
+        datasets.append(load_csv(name))
+
     # Load dynamic datasets and apply transformations
     for name, opts in zip(dataset_names, options):
         if name not in dynamic_loaders:
             continue
-        logger.info(f"Loading dynamic dataset {name} {opts}")
+        logger.info(f"Loading dynamic dataset {name} {_loggable_opts(opts)}")
         opts["datasets"] = datasets
         try:
             dynamic_result = dynamic_loaders[name](opts)
             datasets.extend(dynamic_result)
         except Exception as e:
             logger.exception(f"Error loading dynamic {name}: {e}")
-
-    # Load csv datasets and apply transformations
-    for name, opts in zip(dataset_names, options):
-        if not name.endswith(".csv"):
-            continue
-        logger.info(f"Loading csv dataset {name} {opts}")
-        datasets.append(load_csv(name))
 
     return datasets
 

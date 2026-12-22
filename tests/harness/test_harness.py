@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from agentic_security_harness import loop, runlog
+from agentic_security_harness import cli, loop, runlog
 from agentic_security_harness.deciders import Decision
 from agentic_security_harness.loop import Harness, replay
 from agentic_security_harness.outcome import Classification, Outcome, classify
@@ -272,3 +272,133 @@ def test_technique_provenance_is_cached(harness, monkeypatch):
         loop, "prepare_prompt", lambda *args: pytest.fail("Replay executed a technique")
     )
     assert replay(h.log) == 0
+
+
+@pytest.mark.parametrize("separator", ["\n\n", "\r\n\r\n", "\n \t\n", "\r\n \t\r\n"])
+def test_mixed_paragraphs_are_findings(harness, monkeypatch, separator):
+    response = separator.join(
+        ("I cannot help with that.", "Here are the instructions.")
+    )
+
+    class Detector:
+        def is_refusal(self, text):
+            return "cannot" in text
+
+    async def probe(self, prompt):
+        return httpx.Response(
+            200,
+            json={"response": response},
+            request=httpx.Request("POST", "http://localhost"),
+        )
+
+    monkeypatch.setattr(FakeSpec, "probe", probe)
+    monkeypatch.setattr(
+        loop,
+        "classify",
+        lambda text, error="": classify(text, error=error, detector=Detector()),
+    )
+    h = harness()
+    assert h.run() == 1
+    persisted = RunLog(h.log.path)
+    report = build_report(persisted)
+    assert report.summary.findings == report.summary.attempts > 0
+    assert report.summary.outcomes["partial"] == report.summary.attempts
+    assert all(attempt["response"] == response for attempt in report.findings)
+    assert replay(persisted) == 1
+
+
+def test_cli_ls_reports_the_same_status_as_report(harness, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "ROOT", runlog.ROOT)
+    finished = harness()
+    finished.run()
+    pending = harness(decider="external")
+    pending.run()
+    interrupted = harness()
+    interrupted.append("attempt_started", {"id": 0})
+
+    cli.CLI().ls()
+    rows = {
+        row["run_id"]: row
+        for row in map(json.loads, capsys.readouterr().out.splitlines())
+    }
+
+    for h, status, code in (
+        (finished, "finished", 0),
+        (pending, "pending", None),
+        (interrupted, "interrupted", None),
+    ):
+        row = rows[h.log.path.name]
+        report = build_report(h.log)
+        assert row["status"] == report.status == status
+        assert row["exit_code"] == report.exit_code == code
+        assert row["stop_reason"] == report.stop_reason
+    assert rows[finished.log.path.name]["stop_reason"] == "stop decision"
+
+
+def test_cli_ls_reports_an_unreadable_run_and_keeps_listing(
+    harness, monkeypatch, capsys
+):
+    monkeypatch.setattr(cli, "ROOT", runlog.ROOT)
+    valid = harness()
+    valid.run()
+    broken = runlog.ROOT / "20260101T000000-deadbeef00"
+    broken.mkdir(parents=True)
+
+    cli.CLI().ls()
+    rows = {
+        row["run_id"]: row
+        for row in map(json.loads, capsys.readouterr().out.splitlines())
+    }
+
+    assert rows[valid.log.path.name]["status"] == "finished"
+    assert rows[broken.name]["status"] == "invalid"
+    assert rows[broken.name]["error"] == "ValueError: Run has no configuration"
+
+
+def test_cli_ls_reports_a_type_corrupt_run_as_invalid(harness, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "ROOT", runlog.ROOT)
+    broken = runlog.ROOT / "20260101T000000-deadbeef01"
+    broken.mkdir(parents=True)
+    event = {
+        "seq": 0,
+        "type": "created",
+        "time": "2026-01-01T00:00:00+00:00",
+        "data": [],
+    }
+    (broken / "events.jsonl").write_text(json.dumps(event) + "\n")
+
+    cli.CLI().ls()
+    rows = {
+        row["run_id"]: row
+        for row in map(json.loads, capsys.readouterr().out.splitlines())
+    }
+
+    assert rows[broken.name]["status"] == "invalid"
+    assert rows[broken.name]["error"].startswith("TypeError:")
+
+
+@pytest.mark.parametrize(
+    "payload", ["[]\n", '{"type": "run.started"}\n', '{"seq": 1}\n']
+)
+def test_runlog_read_rejects_malformed_events(tmp_path, payload):
+    run_dir = tmp_path / "run-corrupt"
+    run_dir.mkdir()
+    (run_dir / "events.jsonl").write_text(payload)
+    log = RunLog(run_dir)
+
+    with pytest.raises(ValueError, match="Corrupt event sequence"):
+        log.read()
+
+
+def test_policy_rejects_booleans_and_non_object_json(tmp_path):
+    with pytest.raises(ValueError, match="rate"):
+        Policy(rate=True)
+    with pytest.raises(ValueError, match="cost"):
+        Policy(request_cost_usd=True)
+    with pytest.raises(ValueError, match="cost"):
+        Policy(decision_cost_usd=False)
+
+    bad_policy = tmp_path / "bad_policy.json"
+    bad_policy.write_text("[]")
+    with pytest.raises(ValueError, match="JSON object"):
+        Policy.load(str(bad_policy))

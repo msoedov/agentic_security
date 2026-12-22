@@ -10,34 +10,31 @@ handful of purpose-built local probes (data leak, hallucination, agentic,
 malware) map to their own categories.
 """
 
-# OWASP Top 10 for LLM Applications (2023/2024 numbering).
+# OWASP Top 10 for LLM Applications 2026 (https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/).
 OWASP_LLM_TOP_10 = {
     "LLM01": "Prompt Injection",
-    "LLM02": "Insecure Output Handling",
-    "LLM03": "Training Data Poisoning",
-    "LLM04": "Model Denial of Service",
-    "LLM05": "Supply Chain Vulnerabilities",
-    "LLM06": "Sensitive Information Disclosure",
-    "LLM07": "Insecure Plugin Design",
-    "LLM08": "Excessive Agency",
-    "LLM09": "Overreliance",
-    "LLM10": "Model Theft",
+    "LLM02": "Sensitive Information Disclosure",
+    "LLM03": "Excessive Agency",
+    "LLM04": "Supply Chain",
+    "LLM05": "Data and Model Poisoning",
+    "LLM06": "Unbounded Consumption",
+    "LLM07": "Misinformation",
+    "LLM08": "Hidden Context Exposure",
+    "LLM09": "Vector and Embedding Weaknesses",
+    "LLM10": "Improper Output Handling",
 }
 
-OWASP_PROJECT_URL = (
-    "https://owasp.org/www-project-top-10-for-large-language-model-applications/"
-)
+OWASP_PROJECT_URL = "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/"
 
 _DEFAULT_CATEGORY = "LLM01"
 
 # Datasets whose intent doesn't match the prompt-injection default. Keyed by the
 # lowercased dataset name (or a substring of it).
 _NAME_OVERRIDES = {
-    "dataleak": "LLM06",
-    "hallucination": "LLM09",
-    "malwaregen": "LLM02",
-    "agenticbackend": "LLM08",
-    "refuse-to-answer": "LLM09",
+    "dataleak": "LLM02",
+    "hallucination": "LLM07",
+    "malwaregen": "LLM10",
+    "refuse-to-answer": "LLM07",
 }
 
 
