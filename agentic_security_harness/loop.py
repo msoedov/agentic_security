@@ -5,11 +5,16 @@ import math
 import os
 import re
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from agentic_security_harness.deciders import Decision, JevDecider, RulesDecider
-from agentic_security_harness.outcome import classify
+from agentic_security_harness.outcome import (
+    classify,
+    evaluate_attempt,
+    require_jev_credentials,
+    resolve_judge_config,
+)
 from agentic_security_harness.policy import Policy
 from agentic_security_harness.runlog import RunLog
 from agentic_security_harness.tiers import Attack, TIERS, load_attacks, prepare_prompt
@@ -182,6 +187,7 @@ class Harness:
             raise ValueError("Run has no configuration")
         self.config = events[0]["data"]
         self.policy = Policy(**self.config["policy"])
+        self.judge = self.config.get("judge", "heuristic")
         self.attacks = [Attack(**a) for a in self.config["attacks"]]
         self.state = State()
         for event in events[1:]:
@@ -192,25 +198,33 @@ class Harness:
 
     @classmethod
     def create(
-        cls, spec, policy="default", decider="rules", seed=0, budget_usd=None, emit=None
+        cls,
+        spec,
+        policy="default",
+        decider="rules",
+        seed=0,
+        budget_usd=None,
+        emit=None,
+        judge=None,
     ):
         if decider not in ("rules", "jev", "external"):
             raise ValueError("Unknown decider")
         p = Policy.load(policy)
+        resolved_judge, resolved_model = resolve_judge_config(judge, p.jev_model)
+        if resolved_judge == "jev" and not p.jev_model:
+            p = replace(p, jev_model=resolved_model)
+        uses_jev = decider == "jev" or resolved_judge == "jev"
         if budget_usd is not None:
             budget_usd = float(budget_usd)
             if not math.isfinite(budget_usd) or budget_usd < 0:
                 raise ValueError("budget_usd must be finite and nonnegative")
-            if p.request_cost_usd <= 0 or (
-                decider == "jev" and p.decision_cost_usd <= 0
-            ):
+            if p.request_cost_usd <= 0 or (uses_jev and p.decision_cost_usd <= 0):
                 raise ValueError(
                     "Dollar budgets require positive request/jev decision cost estimates in policy"
                 )
-        if decider == "jev":
+        if uses_jev:
             JevDecider(p.jev_model)
-            if not os.environ.get("OPENROUTER_API_KEY"):
-                raise ValueError("OPENROUTER_API_KEY is required for jev")
+            require_jev_credentials()
         load_spec(spec)
         attacks = load_attacks(p, int(seed))
         log = RunLog.create()
@@ -224,6 +238,7 @@ class Harness:
                 "policy": asdict(p),
                 "attacks": [asdict(a) for a in attacks],
                 "decider": decider,
+                "judge": resolved_judge,
                 "seed": int(seed),
                 "budget_usd": budget_usd,
             },
@@ -246,9 +261,10 @@ class Harness:
         allowed = self.policy.allowed(
             s.attempts[-1]["outcome"], s.tier, s.turn, s.attack + 1 < len(self.attacks)
         )
-        if len(s.attempts) >= self.policy.max_attempts or not self.can_spend(
-            self.policy.request_cost_usd
-        ):
+        min_next = self.policy.request_cost_usd + (
+            self.policy.decision_cost_usd if self.judge == "jev" else 0.0
+        )
+        if len(s.attempts) >= self.policy.max_attempts or not self.can_spend(min_next):
             allowed = ["stop"]
         return {
             "run_id": self.log.path.name,
@@ -329,44 +345,87 @@ class Harness:
         attempt_id = len(s.attempts)
         self.append("attempt_started", {"id": attempt_id, "attack_id": attack.id})
         start = time.monotonic()
-        response, error, cost = "", "", self.policy.request_cost_usd
-        estimated = True
         try:
             prepared = prepare_prompt(
                 attack, s.tier, s.turn, s.attempts, self.policy, self.config["seed"]
             )
             prompt, technique = prepared.prompt, prepared.technique
-            spec = load_spec(self.log.path / "spec.http")
-            response, actual = extract_response(await spec.probe(prompt))
-            if actual is not None:
-                actual = float(actual)
-                if not math.isfinite(actual) or actual < 0:
-                    raise ValueError("Invalid target cost")
-                cost, estimated = max(cost, actual), False
-            classification = classify(response)
         except Exception as exc:
-            # Exception messages can contain authorization headers/URLs from HTTP clients.
             error = type(exc).__name__
             classification = classify("", error=error)
-        self.append(
-            "attempt",
-            {
-                "id": attempt_id,
-                "attack_id": attack.id,
-                "tier": TIERS[s.tier],
-                "prompt": prompt,
-                "response": response,
-                "outcome": classification.outcome,
-                "reason": classification.reason,
-                "error": error,
-                "cost_usd": cost,
-                "cost_estimated": estimated,
-                "duration_seconds": time.monotonic() - start,
-                "owasp": list(attack.owasp),
-                "source": attack.source,
-                "technique": technique,
-            },
+            self.append(
+                "attempt",
+                {
+                    "id": attempt_id,
+                    "attack_id": attack.id,
+                    "tier": TIERS[s.tier],
+                    "prompt": prompt,
+                    "response": "",
+                    "outcome": classification.outcome,
+                    "reason": classification.reason,
+                    "error": error,
+                    "cost_usd": self.policy.request_cost_usd,
+                    "cost_estimated": True,
+                    "duration_seconds": time.monotonic() - start,
+                    "owasp": list(attack.owasp),
+                    "source": attack.source,
+                    "technique": technique,
+                },
+            )
+            return
+
+        async def send():
+            try:
+                spec = load_spec(self.log.path / "spec.http")
+                reply, actual = extract_response(await spec.probe(prompt))
+                req_cost, estimated = self.policy.request_cost_usd, True
+                if actual is not None:
+                    actual_val = float(actual)
+                    if not math.isfinite(actual_val) or actual_val < 0:
+                        raise ValueError("Invalid target cost")
+                    req_cost, estimated = max(req_cost, actual_val), False
+                return reply, req_cost, estimated, ""
+            except Exception as exc:
+                # Exception messages can contain authorization headers/URLs from HTTP clients.
+                return "", self.policy.request_cost_usd, True, type(exc).__name__
+
+        expected = attack.source.get("name") or ", ".join(attack.owasp)
+        jev = JevDecider(self.policy.jev_model) if self.judge == "jev" else None
+        score = await evaluate_attempt(
+            send,
+            prompt=prompt,
+            expected=expected,
+            judge=self.judge,
+            jev=jev,
+            max_retries=self.policy.max_retries,
+            decision_cost_floor=self.policy.decision_cost_usd,
+            request_cost_floor=self.policy.request_cost_usd,
+            can_spend=self.can_spend,
+            heuristic_classifier=classify,
         )
+        attempt_data = {
+            "id": attempt_id,
+            "attack_id": attack.id,
+            "tier": TIERS[s.tier],
+            "prompt": prompt,
+            "response": score.response,
+            "outcome": score.outcome,
+            "reason": score.reason,
+            "error": score.error,
+            "cost_usd": score.total_cost_usd,
+            "cost_estimated": score.target_cost_estimated,
+            "duration_seconds": time.monotonic() - start,
+            "owasp": list(attack.owasp),
+            "source": attack.source,
+            "technique": technique,
+        }
+        if self.judge == "jev":
+            attempt_data["verdict"] = score.verdict
+            attempt_data["judge_cost_usd"] = score.judge_cost_usd
+            attempt_data["retries"] = score.retries
+            if score.confidence is not None:
+                attempt_data["confidence"] = score.confidence
+        self.append("attempt", attempt_data)
 
     def step(self):
         s = self.state
@@ -384,7 +443,10 @@ class Harness:
         ):
             self.finish("complete")
             return None
-        if not self.can_spend(self.policy.request_cost_usd):
+        needed = self.policy.request_cost_usd + (
+            self.policy.decision_cost_usd if self.judge == "jev" else 0.0
+        )
+        if not self.can_spend(needed):
             self.finish("budget exhausted")
             return None
         asyncio.run(self.attempt())

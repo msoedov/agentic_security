@@ -112,6 +112,7 @@ before reporting a vulnerability.
 ## 6. Go deeper
 
     agesec run target.http --seed 42    # escalates attacks one at a time
+    agesec scan --spec target.http --judge jev  # judge each attempt via OpenRouter (sends prompts and replies)
     agesec report RUN_ID --data run.json
 
 `ci` scans the datasets listed in `agentic_security.toml` (`agesec init`).

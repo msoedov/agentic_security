@@ -16,6 +16,10 @@ from agentic_security.lib import SecurityScanner
 from agentic_security.middleware.cors import setup_cors
 from agentic_security.misc.banner import init_banner
 from agentic_security_harness import cli as harness
+from agentic_security_harness.outcome import (
+    require_jev_credentials,
+    resolve_judge_config,
+)
 from agentic_security_harness.pretty import Pretty, print_error
 from agentic_security_harness.scans import check_max_th
 
@@ -129,19 +133,27 @@ class CLI:
         server = uvicorn.Server(config)
         server.run()
 
-    def ci(self, safe: bool = False):
+    def ci(self, safe: bool = False, judge: str = "", jev_model: str = ""):
         """
         Scan the modules in agentic_security.toml; exit 1 if one fails, 2 if unmeasured.
 
         Args:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            judge (str): Optional scoring judge override (``"jev"``).
+            jev_model (str): Optional OpenRouter model when using Jev judging.
         """
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
         _quiet_dataset_bars()
-        raise SystemExit(SecurityScanner().entrypoint())
+        scanner = SecurityScanner()
+        kwargs = {}
+        if judge:
+            kwargs["judge"] = judge
+        if jev_model:
+            kwargs["jev_model"] = jev_model
+        raise SystemExit(scanner.entrypoint(**kwargs))
 
     def init(self, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
         """
@@ -221,6 +233,9 @@ class CLI:
         mcp: bool = False,
         sarif: str | None = None,
         sarif_location: str = "target.http",
+        judge: str = "default",
+        jev_model: str = "",
+        max_retries: int = 2,
     ):
         """
         Scan a target and save the results.
@@ -239,11 +254,19 @@ class CLI:
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
             sarif_location: File the SARIF findings point at.
+            judge (str): Scoring judge (``"default"`` or ``"jev"``).
+            jev_model (str): OpenRouter model for Jev judging.
+            max_retries (int): Max prompt resends when Jev returns ``retry``.
         """
         if safe:
             _enable_safe_mode()
         try:
             check_max_th(max_th)
+            resolved_judge, resolved_model = resolve_judge_config(judge, jev_model)
+            if type(max_retries) is not int or max_retries < 0:
+                raise ValueError("max_retries must be a nonnegative integer")
+            if resolved_judge == "jev":
+                require_jev_credentials()
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
@@ -265,6 +288,15 @@ class CLI:
                     progress.update(event)
 
             try:
+                scan_kwargs = (
+                    {
+                        "judge": resolved_judge,
+                        "jev_model": resolved_model,
+                        "max_retries": max_retries,
+                    }
+                    if resolved_judge == "jev"
+                    else {}
+                )
                 summary = asyncio.run(
                     toolkit.run_scan(
                         llm_spec,
@@ -276,6 +308,7 @@ class CLI:
                         optimize=optimize,
                         enable_multi_step_attack=enable_multi_step_attack,
                         mcp=mcp,
+                        **scan_kwargs,
                     )
                 )
             finally:

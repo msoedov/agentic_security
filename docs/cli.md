@@ -82,6 +82,8 @@ agesec ci
 
 If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
 
+Pass `--judge=jev` (and optionally `--jev_model=MODEL`) to evaluate each attempt with the Jev OpenRouter judge instead of the local refusal classifier. This requires `OPENROUTER_API_KEY` and sends prompts, category labels, and target replies to OpenRouter.
+
 ## setup
 
 In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with `--json`, it prints JSON.
@@ -120,6 +122,9 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
+| `--judge` | `default` | Scoring judge (`default` or `jev`). `jev` uses `OPENROUTER_API_KEY` and sends prompts and replies to OpenRouter. |
+| `--jev_model` | `""` | OpenRouter model id when using `--judge=jev` (defaults to `openai/gpt-4o-mini`). |
+| `--max_retries` | `2` | Maximum resends of the same prompt when the Jev judge returns `retry`. |
 
 In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
 

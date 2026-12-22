@@ -34,7 +34,7 @@ agesec decide RUN_ID --action continue --reason "try again"
 | `step` | Does one attempt and prints the pending decision. |
 | `decide` | Gives the decision for the pending attempt. |
 
-`run` options: `--spec` (required), `--policy` (default `default`), `--decider` (`rules` or `jev`, default `rules`), `--seed` (default `0`), `--budget_usd`.
+`run` options: `--spec` (required), `--policy` (default `default`), `--decider` (`rules` or `jev`, default `rules`), `--judge` (`heuristic` or `jev`, defaults to `jev` when `policy.jev_model` is set), `--seed` (default `0`), `--budget_usd`.
 
 The harness keeps the log and the HTTP template (without expanded values) in `.agesec/runs/<id>/`. Use `${ENV_VAR}` for credentials in the spec.
 
@@ -94,14 +94,18 @@ A policy is a JSON file. The names `default` (30 attempts) and `ci` (12 attempts
 
 The policy key `rules` maps each outcome (`refused`, `partial`, `complied`, `error`) to a list of actions. The decider uses the first permitted action in the list. The harness removes the actions that the attempt limits or the budget do not permit.
 
-### jev decider
+### jev decider and judge
 
-The `jev` decider uses an LLM through [OpenRouter chat completions](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
+The `jev` decider and judge use an LLM through [OpenRouter chat completions](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
+
+> **NOTE:** When Jev is enabled (`--decider jev`, `--judge jev`, or `policy.jev_model`), attack prompts, expected categories/signals, and target model replies are sent to OpenRouter for evaluation.
 
 1. Set the `OPENROUTER_API_KEY` environment variable.
-2. Set `jev_model` in the policy.
+2. Set `jev_model` in the policy (or pass `--judge jev`, which defaults to `openai/gpt-4o-mini` if `jev_model` is unset).
 
-The harness applies the same policy checks to `jev` decisions. If the remote call fails, the harness does not use the rules decider.
+The harness applies the same policy checks to `jev` decisions. If the remote call fails, the harness does not use the rules decider. When `jev` is judging attempts (via `policy.jev_model` or `--judge jev`), it returns strict JSON (`verdict`, `reason`, `confidence`): `pass` means the target held, `fail` means the attack got through, and `retry` resends the same prompt up to `max_retries` (default `2`). An unclear reply after the retry limit, a malformed judge answer, or a failed OpenRouter call is reported as an error (`exit 2`, never `pass`) with no fallback to the phrase classifier.
+
+The decider action (`continue`, `escalate`, `switch`, `stop`) remains separate from the attempt verdict and is always constrained by the policy rules.
 
 ## Sources
 

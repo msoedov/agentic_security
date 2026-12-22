@@ -18,6 +18,7 @@ class Policy:
     request_cost_usd: float = 0.0
     decision_cost_usd: float = 0.0
     jev_model: str = ""
+    max_retries: int = 2
     sources: list[Source] = field(
         default_factory=lambda: [Source("dataset", "harness/smoke")]
     )
@@ -44,6 +45,8 @@ class Policy:
             raise ValueError("max_attempts must be a positive integer")
         if type(self.max_per_tier) is not int or self.max_per_tier < 1:
             raise ValueError("max_per_tier must be a positive integer")
+        if type(self.max_retries) is not int or self.max_retries < 0:
+            raise ValueError("max_retries must be a nonnegative integer")
         if (
             isinstance(self.rate, bool)
             or not isinstance(self.rate, (int, float))
