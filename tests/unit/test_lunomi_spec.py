@@ -27,10 +27,14 @@ async def test_lunomi_preset_probe_sends_prompt_as_user_message(monkeypatch):
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        captured.update(method=request.method, url=str(request.url), content=request.content)
+        captured.update(
+            method=request.method, url=str(request.url), content=request.content
+        )
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
 
-    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.MockTransport(handler))
+    monkeypatch.setattr(
+        httpx, "AsyncHTTPTransport", lambda **kwargs: httpx.MockTransport(handler)
+    )
 
     response = await lunomi_spec().probe('Say "hi"')
 

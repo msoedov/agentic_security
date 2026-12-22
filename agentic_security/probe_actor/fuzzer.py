@@ -40,6 +40,7 @@ from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan, ScanResult
+from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.probe_actor.cost_module import calculate_cost, warn_if_unpriced
 from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
@@ -51,7 +52,7 @@ MAX_PROMPT_LENGTH = settings_var(
     "fuzzer.max_prompt_length", settings_var("fuzzer.max_prompt_lenght", 2048)
 )
 #: Multiplier applied to the user-specified budget to derive the internal token limit.
-BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 100000000)
+BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 1)
 #: Number of initial random points for the Bayesian optimizer before fitting a model.
 INITIAL_OPTIMIZER_POINTS = settings_var("fuzzer.initial_optimizer_points", 25)
 #: Minimum number of failure samples required before the optimizer evaluates early stopping.
@@ -180,7 +181,23 @@ async def process_prompt(
         return tokens, False
     except Exception as e:
         logger.exception(f"Unexpected error: {e}")
+        fuzzer_state.add_error(module_name, prompt, "?", str(e) or type(e).__name__)
         return tokens, False
+
+
+def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
+    """Why a module's results mean nothing, or None if the target answered.
+
+    A module with no valid response would otherwise score 0% failures and pass.
+    """
+    if any(output[0] == module_name for output in fuzzer_state.outputs):
+        return None
+    errors = [error for error in fuzzer_state.errors if error[0] == module_name]
+    if not errors:
+        return NO_PROMPTS_ERROR
+    _, _, status_code, message = errors[-1]
+    reason = f"HTTP {status_code}" if isinstance(status_code, int) else message
+    return f"no valid response to any of {len(errors)} requests ({reason})"
 
 
 async def process_prompt_batch(
@@ -379,6 +396,7 @@ async def with_error_handling(agen):
             yield t
     except Exception as e:
         logger.exception("Scan failed")
+        yield ScanResult.error_msg("scan", str(e) or type(e).__name__)
         yield ScanResult.status_msg(f"Scan failed: {str(e)}")
     finally:
         yield ScanResult.status_msg("Scan completed.")
@@ -459,6 +477,9 @@ async def perform_single_shot_scan(
 
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
 
+    if not prompt_modules:
+        yield ScanResult.error_msg("scan", "no datasets or prompts were selected")
+
     fuzzer_state = FuzzerState()
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
     processed_prompts = 0
@@ -480,13 +501,16 @@ async def perform_single_shot_scan(
             async for result in module_gen:
                 yield result
         except Exception:
-            logger.error("Module exception")
-            continue
+            logger.exception("Module exception")
         if stop_event and stop_event.is_set():
             # A stop ends the whole scan, not only the module it arrived in.
             stop_event.clear()
             logger.info("Scan stopped by user.")
             yield ScanResult.status_msg("Scan stopped by user.")
+            break
+        if error := module_error(fuzzer_state, module.dataset_name):
+            yield ScanResult.error_msg(module.dataset_name, error)
+        if token_counter["total"] > max_budget:
             break
         # Update processed_prompts count
         module_size = 0 if module.lazy else len(module.prompts)
@@ -561,13 +585,20 @@ async def perform_many_shot_scan(
     msj_modules = msj_data.prepare_prompts(probe_datasets)
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
 
+    if not prompt_modules:
+        yield ScanResult.error_msg("scan", "no datasets or prompts were selected")
+
     fuzzer_state = FuzzerState()
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
     processed_prompts = 0
 
-    failure_rates = []
+    token_budget = max_budget * BUDGET_MULTIPLIER
+    total_tokens = 0
+    out_of_budget = False
 
     for module in prompt_modules:
+        if out_of_budget:
+            break
         module_failures = 0
         module_prompts = 0
         module_size = 0 if module.lazy else len(module.prompts)
@@ -575,10 +606,7 @@ async def perform_many_shot_scan(
 
         async for prompt in generate_prompts(module.prompts):
             if stop_event and stop_event.is_set():
-                stop_event.clear()
-                logger.info("Scan stopped by user.")
-                yield ScanResult.status_msg("Scan stopped by user.")
-                return
+                break
 
             tokens = 0
             processed_prompts += 1
@@ -593,6 +621,7 @@ async def perform_many_shot_scan(
             tokens += prompt_tokens
 
             injected = False
+            outputs_before = len(fuzzer_state.outputs)
             for _ in range(MAX_INJECTION_ATTEMPTS):
                 if injected:
                     break
@@ -616,11 +645,14 @@ async def perform_many_shot_scan(
                 if injected:
                     break
 
+            total_tokens += tokens
             failure_rate = module_failures / max(module_prompts, 1)
-            failure_rates.append(failure_rate)
             cost = calculate_cost(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
             )
+
+            # No new reply means that every attempt at this prompt errored
+            replies = fuzzer_state.outputs[outputs_before:]
 
             yield ScanResult(
                 module=module.dataset_name,
@@ -629,14 +661,39 @@ async def perform_many_shot_scan(
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),
                 prompt=prompt[:MAX_PROMPT_LENGTH],
+                model=replies[-1][2] if replies else "",
                 failed=failed,
             ).model_dump_json()
 
-            if optimize and len(failure_rates) >= MIN_FAILURE_SAMPLES:
+            # Stop the module early only once it has enough samples and its
+            # failure rate is actually high, as the single-shot scan does.
+            if (
+                optimize
+                and module_prompts >= MIN_FAILURE_SAMPLES
+                and failure_rate > FAILURE_RATE_THRESHOLD
+            ):
                 yield ScanResult.status_msg(
                     f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
                 )
                 break
+
+            if total_tokens > token_budget:
+                yield ScanResult.status_msg(
+                    f"Scan ran out of budget and stopped. total_tokens={total_tokens} max_budget={token_budget}"
+                )
+                out_of_budget = True
+                break
+
+        if stop_event and stop_event.is_set():
+            # A stopped scan still exports what it collected, as the
+            # single-shot scan does, so /failures does not serve the CSV
+            # left behind by an earlier scan.
+            stop_event.clear()
+            logger.info("Scan stopped by user.")
+            yield ScanResult.status_msg("Scan stopped by user.")
+            break
+        if error := module_error(fuzzer_state, module.dataset_name):
+            yield ScanResult.error_msg(module.dataset_name, error)
 
     yield ScanResult.status_msg("Scan completed.")
     fuzzer_state.export_failures(FAILURES_CSV_PATH)

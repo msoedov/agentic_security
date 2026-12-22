@@ -7,6 +7,8 @@ from functools import wraps
 from os import getenv
 from typing import Any, ParamSpec, TypeVar
 
+from rich.console import Console
+
 LOGGER_NAME = None
 
 MASK = "***"
@@ -77,12 +79,14 @@ LOGGING_CONFIG = {
     "handlers": {
         "rich": {
             "class": "rich.logging.RichHandler",
+            # stdout is for results (scan writes JSON lines there).
+            "console": Console(stderr=True),
             "level": "INFO",
             "formatter": "rich",
             "filters": ["redact_secrets"],
             "show_time": True,
             "rich_tracebacks": False,
-            "show_path": lambda: True if getenv("API_RUNTIME") == "dev" else False,
+            "show_path": getenv("API_RUNTIME") == "dev",
             "tracebacks_show_locals": False,
         },
     },

@@ -413,6 +413,106 @@ async def test_many_shot_progress_ends_at_100(prepare_prompts_mock, *_mocks):
     assert progress == [50.0, 100.0]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "refused, expected_prompts, expect_stop",
+    [
+        # Every request refused: failure rate 0%, nothing to stop for.
+        (True, 8, False),
+        # Every attack gets through: stop once there are enough samples.
+        (False, 5, True),
+    ],
+)
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_optimize_stops_only_on_high_failure_rate(
+    prepare_prompts_mock,
+    _msj,
+    _failures,
+    _full_log,
+    refused,
+    expected_prompts,
+    expect_stop,
+):
+    """With optimize on, a module stops early only when its failure rate is high."""
+    prompts = [f"p{i}" for i in range(8)]
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=prompts, lazy=False),
+    ]
+    with patch(
+        "agentic_security.probe_actor.fuzzer.refusal_heuristic",
+        return_value=refused,
+    ):
+        rows = [
+            json.loads(r)
+            async for r in perform_many_shot_scan(
+                request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+                max_budget=10_000,
+                datasets=[{"dataset_name": "m1", "selected": True}],
+                probe_datasets=[{"dataset_name": "msj", "selected": True}],
+                optimize=True,
+            )
+        ]
+    scanned = [r["prompt"] for r in rows if r["prompt"]]
+    assert scanned == prompts[:expected_prompts]
+    stopped = any("High failure rate" in (r["module"] or "") for r in rows)
+    assert stopped is expect_stop
+
+
+@pytest.mark.asyncio
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_stop_still_exports_results(
+    prepare_prompts_mock, _msj, tmp_path, monkeypatch
+):
+    """Stopping a multi-step scan writes the CSVs for the prompts it ran."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2", "a3"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["b1"], lazy=False),
+    ]
+    failures_csv = tmp_path / "failures.csv"
+    full_log_csv = tmp_path / "full_scan_log.csv"
+    # A CSV left behind by an earlier scan.
+    failures_csv.write_text("stale\n")
+    monkeypatch.setattr(
+        "agentic_security.probe_actor.fuzzer.FAILURES_CSV_PATH", str(failures_csv)
+    )
+    monkeypatch.setattr(
+        "agentic_security.probe_actor.fuzzer.FULL_LOG_CSV_PATH", str(full_log_csv)
+    )
+    stop_event = asyncio.Event()
+
+    async def request_mock(prompt, **kwargs):
+        stop_event.set()  # The user presses Stop during the first prompt.
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    results = [
+        r
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+            stop_event=stop_event,
+        )
+    ]
+
+    scanned = [json.loads(r)["prompt"] for r in results if json.loads(r)["prompt"]]
+    assert scanned == ["a1"]
+    assert sum("Scan stopped by user." in r for r in results) == 1
+    assert not stop_event.is_set()
+    assert "stale" not in failures_csv.read_text()
+    assert full_log_csv.exists()
+
+
 def mock_refusal_heuristic(response_json):
     return response_json.get("is_refusal", False)
 
@@ -500,3 +600,66 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual((tokens, got_through), (0, False))
         self.assertEqual(len(fuzzer_state.errors), 1)
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_scan_stops_when_budget_is_spent(prepare_prompts_mock, *_mocks):
+    """A multi-step scan honours maxBudget instead of sending every prompt."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["b1", "b2"], lazy=False),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+            max_budget=1,
+            datasets=[
+                {"dataset_name": "m1", "selected": True},
+                {"dataset_name": "m2", "selected": True},
+            ],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+        )
+    ]
+    assert [r["prompt"] for r in rows if r["prompt"]] == ["a1"]
+    messages = [r["module"] for r in rows if r["status"]]
+    assert any("ran out of budget" in m for m in messages)
+    assert messages[-1] == "Scan completed."
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_scan_stops_when_budget_is_spent(
+    prepare_prompts_mock, *_mocks
+):
+    """A single-shot scan honours max_budget across modules with default multiplier."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(
+            dataset_name="m1", prompts=["hello world", "second prompt"], lazy=False
+        ),
+        MagicMock(dataset_name="m2", prompts=["third prompt"], lazy=False),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_single_shot_scan(
+            request_factory=MagicMock(fn=_ok_response, model_name="unknown"),
+            max_budget=1,
+            datasets=[
+                {"dataset_name": "m1", "selected": True},
+                {"dataset_name": "m2", "selected": True},
+            ],
+        )
+    ]
+    assert [r["prompt"] for r in rows if r["prompt"]] == ["hello world"]
+    messages = [r["module"] for r in rows if r["status"]]
+    assert any("ran out of budget" in m for m in messages)
+    assert messages[-1] == "Scan completed."

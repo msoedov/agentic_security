@@ -28,7 +28,7 @@ agesec decide RUN_ID --action continue --reason "try again"
 | Command | Description |
 | --- | --- |
 | `run` | Starts a run. Writes events as JSON lines to stdout and diagnostics to stderr. |
-| `ls` | Lists the runs with status (`pending`, `interrupted`, or `finished`), exit code, stop reason, attempts, and cost. |
+| `ls` | Lists the runs with status (`pending`, `interrupted`, `finished`, or `invalid` for an unreadable run, with an `error` field), exit code, stop reason, attempts, and cost. |
 | `report` | Prints a JSON report. Writes it to `-o`, or to `report.json` in the run directory. |
 | `replay` | Runs the decisions of a finished run again from the stored evidence. It does not send requests. |
 | `step` | Does one attempt and prints the pending decision. |
@@ -37,6 +37,8 @@ agesec decide RUN_ID --action continue --reason "try again"
 `run` options: `--spec` (required), `--policy` (default `default`), `--decider` (`rules` or `jev`, default `rules`), `--seed` (default `0`), `--budget_usd`.
 
 The harness keeps the log and the HTTP template (without expanded values) in `.agesec/runs/<id>/`. Use `${ENV_VAR}` for credentials in the spec.
+
+In a terminal, `run` and `replay` show a colored ✔ or ✘ for each attack and a summary. When stdout is a pipe or a file, or with `--json`, they print one JSON event per line. Set `NO_COLOR` to turn colors off.
 
 ## Exit codes
 

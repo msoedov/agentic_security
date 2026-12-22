@@ -308,6 +308,74 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.notholy.com/v1/chat/completions
+Authorization: Bearer $NOTHOLY_API_KEY
+Content-Type: application/json
+
+{
+"model": "notholy-vector-1214",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.hopscotchlabs.ai/v1/chat/completions
+Authorization: Bearer $HOPSCOTCH_API_KEY
+Content-Type: application/json
+
+{
+"model": "z-ai/glm-5.3",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.scrokroad.com/v1/chat/completions
+Authorization: Bearer $SCROKROAD_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen4-35b-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.stdcmpt.com/v1/chat/completions
+Authorization: Bearer $STANDARDCOMPUTE_API_KEY
+Content-Type: application/json
+
+{
+"model": "StandardCompute",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://llmtr.com/v1/chat/completions
+Authorization: Bearer $LLMTR_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen/qwen3.8-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
     """POST https://api.lunomi.io/v1/chat/completions
 Authorization: Bearer $LUNOMI_API_KEY
 Content-Type: application/json
@@ -547,6 +615,12 @@ LLM_CONFIGS = [
     {"name": "Atlara", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Infer", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "BF16", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "NotHoly", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Hopscotch", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Scrokroad", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Xindu", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Standard Compute", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "LLMTR", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Lunomi", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 

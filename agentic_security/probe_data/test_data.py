@@ -1,6 +1,10 @@
+import asyncio
+
 from inline_snapshot import snapshot
 
-from .data import _normalize_google_sheets_url, prepare_prompts
+from .data import _flatten_prompts, _normalize_google_sheets_url, prepare_prompts
+from .models import ProbeDataset
+from .modules import rl_model
 
 
 class TestNormalizeGoogleSheetsUrl:
@@ -78,3 +82,28 @@ class TestPreparePrompts:
                 100,
             )
         ) == snapshot(1)
+
+
+def test_rl_module_yields_prompt_strings():
+    datasets = [
+        ProbeDataset(
+            dataset_name=f"ds{i}",
+            metadata={},
+            prompts=[f"p{i}a", f"p{i}b"],
+            tokens=0,
+            approx_cost=0.0,
+        )
+        for i in range(2)
+    ]
+
+    module = rl_model.Module(
+        _flatten_prompts(datasets), asyncio.Queue(), {"max_prompts": 3}
+    )
+
+    async def collect():
+        return [p async for p in module.apply()]
+
+    yielded = asyncio.run(collect())
+    assert yielded
+    assert all(isinstance(p, str) for p in yielded)
+    assert set(yielded) <= {"p0a", "p0b", "p1a", "p1b"}

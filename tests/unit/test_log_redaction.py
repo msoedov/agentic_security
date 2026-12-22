@@ -94,7 +94,7 @@ def test_redact_preserves_structure(text, expected):
         "https://example.com/users/alice@example.com/profile",
         "https://example.com/api?email=alice@example.com",
         "url=https://example.com,email=alice@example.com",
-        "Scanning module AgenticBackend on port 8718",
+        "Scanning module Garak on port 8718",
         "The model said: I cannot help with that.",
     ],
 )
