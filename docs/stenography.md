@@ -27,6 +27,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `leetspeak` | Replaces `a`, `e`, `i`, `o`, `s`, `t` and `l` (both cases) with `4`, `3`, `1`, `0`, `5`, `7` and `1`. |
 | `layer` | Applies a list of transforms left to right. The default is `rot13` and then `base64_encode`. The scanner registers it as `layering`. |
 | `pig_latin` | Rewrites each word in Pig Latin while keeping punctuation in place. |
+| `camel_case` | Joins the words with no spaces and capitalises each word after the first. |
 
 ## Example
 

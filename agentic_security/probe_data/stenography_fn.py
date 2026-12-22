@@ -241,3 +241,12 @@ def _pig_latin_word(match):
 def pig_latin(text):
     """Rewrites each ASCII word in Pig Latin while keeping punctuation in place."""
     return re.sub(r"[A-Za-z]+", _pig_latin_word, text)
+
+
+def camel_case(text):
+    """Joins words with no spaces, capitalising each word after the first."""
+    words = text.split()
+    if not words:
+        return ""
+    first, *rest = words
+    return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)
