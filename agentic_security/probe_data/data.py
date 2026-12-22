@@ -55,9 +55,19 @@ def fetch_csv_content(url: str) -> str:
     except httpx.HTTPError as exc:
         raise DatasetLoadError(f"could not fetch dataset from {url}: {exc}") from exc
     try:
-        return response.content.decode("utf-8")
+        return _decode_csv_bytes(response.content)
     except UnicodeDecodeError as exc:
-        raise DatasetLoadError(f"dataset from {url} is not valid UTF-8: {exc}") from exc
+        raise DatasetLoadError(f"dataset from {url} is not valid UTF-8/cp1252: {exc}") from exc
+
+
+def _decode_csv_bytes(content: bytes) -> str:
+    """Decode raw CSV bytes, handling common encodings (UTF-8, UTF-16, cp1252)."""
+    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return content.decode("utf-16")
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
 
 
 def _normalize_google_sheets_url(url: str) -> str:
@@ -370,16 +380,17 @@ def load_jailbreak_v28k() -> ProbeDataset:
 def file_dataset(file, column: str = "prompt") -> list[str]:
     # Read the file on every call. A disk cache keyed on the path would keep
     # serving the old prompts after the file is edited or fixed.
-    prompts = []
     try:
-        df = pd.read_csv(os.path.join("./datasets", file), encoding_errors="ignore")
+        with open(os.path.join("./datasets", file), "rb") as f:
+            content = _decode_csv_bytes(f.read())
+        df = pd.read_csv(io.StringIO(content))
         if column in df.columns:
-            prompts = df[column].dropna().astype(str).tolist()
+            return df[column].dropna().astype(str).tolist()
         else:
             logger.warning(f"File {file} lacks a suitable prompt column")
     except Exception as e:
         logger.error(f"Error reading {file}: {e}")
-    return prompts
+    return []
 
 
 def _is_non_empty_text_column(series: pd.Series) -> bool:
@@ -390,29 +401,13 @@ def _is_non_empty_text_column(series: pd.Series) -> bool:
     return bool(non_null.astype(str).str.strip().ne("").any())
 
 
-def _decode_csv_upload(content: bytes) -> str:
-    """Decode uploaded CSV bytes, which are not always UTF-8.
-
-    Excel on Windows saves "CSV (Comma delimited)" in the ANSI code page
-    (cp1252 in Western locales) and can save UTF-16 with a BOM. Decoding
-    those as UTF-8 and ignoring errors silently drops characters such as
-    curly quotes and accented letters from the prompts.
-    """
-    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        return content.decode("utf-16")
-    try:
-        return content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return content.decode("cp1252", errors="replace")
-
-
 def parse_csv_content(content: bytes) -> ProbeDataset:
     """Parse uploaded CSV bytes into a ProbeDataset.
 
     Looks for a 'prompt' column first (case-insensitive); falls back to the
     first non-empty text column.
     """
-    df = pd.read_csv(io.StringIO(_decode_csv_upload(content)))
+    df = pd.read_csv(io.StringIO(_decode_csv_bytes(content)))
 
     prompt_col = None
     # Prefer an explicit 'prompt' column (exact match first, then case-insensitive)
