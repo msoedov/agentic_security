@@ -50,7 +50,7 @@ Continue only when it prints `"ok": true`.
     agesec datasets --search inject
     agesec datasets --json
 
-`basic` (the default: 42 prompts, reported by category) and its categories work
+`basic` (the default: 50 prompts, reported by category) and its categories work
 offline. Other names download
 from Hugging Face or GitHub on first use. A CSV file with a `prompt` column
 also works: `--datasets ./mine.csv`.
