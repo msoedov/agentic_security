@@ -13,11 +13,10 @@ from dataclasses import dataclass
 from re import Pattern
 from urllib.parse import urlsplit
 
-from markdown_it import MarkdownIt
+lazy from markdown_it import MarkdownIt
 
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
-_COMMONMARK = MarkdownIt("commonmark")
 _HTTP_URL = re.compile(r"(?:https?:)?//", re.IGNORECASE)
 
 
@@ -108,7 +107,7 @@ class MarkdownExfilDetector:
         # A definition can come before or after the image, and code or a
         # paragraph can hide either, so a CommonMark parser resolves them.
         env: dict = {}
-        tokens = _COMMONMARK.parse(response, env)
+        tokens = MarkdownIt("commonmark").parse(response, env)
         destinations = {
             reference["href"]
             for reference in env.get("references", {}).values()
