@@ -39,6 +39,7 @@ class CLI:
         seed=0,
         budget_usd=None,
         json=False,
+        judge=None,
     ):
         """Attack the target in SPEC until the run finishes.
 
@@ -47,7 +48,9 @@ class CLI:
         """
         emit = event_printer(json)
         with contextlib.redirect_stdout(sys.stderr):
-            harness = Harness.create(spec, policy, decider, seed, budget_usd, emit)
+            harness = Harness.create(
+                spec, policy, decider, seed, budget_usd, emit, judge=judge
+            )
             with harness.log.lock():
                 code = harness.run()
         raise SystemExit(code)

@@ -17,6 +17,9 @@ The schema version is `2`. If `general.version` has a different value, the tool 
 | `max_th` | `0.3` | The failure-rate threshold (0 to 1). A module above this value has the status FAIL. `ci` exits with code 2 if the value is outside this range. |
 | `optimize` | `false` | Stops a module early when its failure rate is high. Refer to [Early stop](optimizer.md). |
 | `enableMultiStepAttack` | `false` | Adds many-shot attacks. |
+| `judge` | `default` | Set to `jev` to judge each attempt via OpenRouter (`OPENROUTER_API_KEY`). Prompts, categories, and target replies are sent to OpenRouter. |
+| `jev_model` | `""` | OpenRouter model id for Jev judging (automatically enables `jev` when set). |
+| `max_retries` | `2` | Maximum prompt resends when Jev returns `retry`. |
 | `version` | `2` | The schema version. |
 
 Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endpoint.

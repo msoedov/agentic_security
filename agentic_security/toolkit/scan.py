@@ -82,8 +82,19 @@ async def run_scan(
     optimize: bool = False,
     enable_multi_step_attack: bool = False,
     mcp: bool = False,
+    judge: str = "heuristic",
+    jev_model: str = "",
+    max_retries: int = 2,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary."""
+    from agentic_security_harness.outcome import (
+        require_jev_credentials,
+        resolve_judge_config,
+    )
+
+    resolved_judge, resolved_model = resolve_judge_config(judge, jev_model)
+    if resolved_judge == "jev":
+        require_jev_credentials()
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
     modules, inline = {}, []
@@ -98,6 +109,15 @@ async def run_scan(
 
     directory = scans.new_scan_dir(started)
     with open(directory / "results.jsonl", "w", encoding="utf-8") as results:
+        scan_kwargs = (
+            {
+                "judge": resolved_judge,
+                "jev_model": resolved_model,
+                "max_retries": max_retries,
+            }
+            if resolved_judge == "jev"
+            else {}
+        )
         stream = streaming_response_generator(
             Scan(
                 llmSpec=spec_text,
@@ -106,6 +126,7 @@ async def run_scan(
                 inline_datasets=inline,
                 optimize=optimize,
                 enableMultiStepAttack=enable_multi_step_attack,
+                **scan_kwargs,
             )
         )
         async for update in stream if inline else _nothing():
@@ -130,6 +151,16 @@ async def run_scan(
                 "reply": redact(_reply_text(event.get("model", ""))),
                 "latency_seconds": round(event.get("latency", 0), 3),
             }
+            if event.get("verdict"):
+                row["verdict"] = event["verdict"]
+                row["reason"] = redact(event.get("reason", ""))
+                row["cost_usd"] = (
+                    event["attempt_cost_usd"]
+                    if event.get("attempt_cost_usd") is not None
+                    else float(event.get("judge_cost_usd") or 0.0)
+                )
+                if event.get("confidence") is not None:
+                    row["confidence"] = event["confidence"]
             results.write(json.dumps(row) + "\n")
             results.flush()
             if on_result:
