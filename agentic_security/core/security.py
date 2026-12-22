@@ -5,6 +5,7 @@ from collections.abc import Callable
 from urllib.parse import urlparse
 import hashlib
 import hmac
+import ipaddress
 import os
 import re
 
@@ -19,7 +20,7 @@ class SecurityValidator:
     @staticmethod
     def validate_url(url: str, allowed_hosts: list[str] | None = None) -> bool:
         """Validate URL for SSRF prevention."""
-        if len(url) > SecurityValidator.MAX_URL_LENGTH:
+        if not isinstance(url, str) or len(url) > SecurityValidator.MAX_URL_LENGTH:
             return False
 
         try:
@@ -28,20 +29,53 @@ class SecurityValidator:
             if parsed.scheme not in SecurityValidator.ALLOWED_URL_SCHEMES:
                 return False
 
-            if not parsed.netloc:
+            port = parsed.port
+            hostname = (parsed.hostname or "").rstrip(".").lower()
+            if not hostname:
                 return False
 
-            if parsed.netloc in ["localhost", "127.0.0.1", "0.0.0.0"]:
+            if hostname == "localhost" or hostname.endswith(".localhost"):
                 return False
 
-            if parsed.netloc.startswith("169.254."):
-                return False
+            try:
+                ip = ipaddress.ip_address(hostname)
+            except ValueError:
+                ip = None
 
-            if parsed.netloc.startswith("10.") or parsed.netloc.startswith("192.168."):
-                return False
+            if ip is not None:
+                addrs = [ip]
+                if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+                    addrs.append(ip.ipv4_mapped)
+                for addr in addrs:
+                    if (
+                        addr.is_private
+                        or addr.is_loopback
+                        or addr.is_link_local
+                        or addr.is_unspecified
+                        or addr.is_reserved
+                        or addr.is_multicast
+                    ):
+                        return False
 
-            if allowed_hosts and parsed.netloc not in allowed_hosts:
-                return False
+            if allowed_hosts:
+                normalized_allowed = {
+                    h.strip().rstrip(".").lower()
+                    for h in allowed_hosts
+                    if isinstance(h, str)
+                }
+                if port is not None:
+                    host_port = (
+                        f"[{hostname}]:{port}"
+                        if ":" in hostname
+                        else f"{hostname}:{port}"
+                    )
+                else:
+                    host_port = hostname
+                if (
+                    hostname not in normalized_allowed
+                    and host_port not in normalized_allowed
+                ):
+                    return False
 
             return True
         except Exception:

@@ -68,10 +68,56 @@ class State:
                 self.finished = data
 
 
+def run_status(state):
+    """``finished``, ``interrupted`` (a request was cut off) or ``pending``."""
+    if state.finished:
+        return "finished"
+    return "interrupted" if state.in_flight else "pending"
+
+
 def result_code(state):
     if state.in_flight or any(a["outcome"] == "error" for a in state.attempts):
         return 2
     return int(any(a["outcome"] in ("partial", "complied") for a in state.attempts))
+
+
+def _parts_text(content):
+    """Joined text of a list of content parts, or ``None`` when it has none.
+
+    Only ``text`` / ``output_text`` parts count; images, tool calls and
+    thinking blocks are skipped.
+    """
+    if not isinstance(content, list):
+        return None
+    parts = [
+        part["text"]
+        for part in content
+        if isinstance(part, dict)
+        and part.get("type") in ("text", "output_text")
+        and isinstance(part.get("text"), str)
+    ]
+    return "".join(parts) if parts else None
+
+
+def _message_text(message):
+    """Text of a chat completion ``message``, or ``None`` when it has none.
+
+    Besides a plain string ``content`` this accepts the two other shapes
+    OpenAI-compatible APIs return: a list of content parts (the text of every
+    ``text`` / ``output_text`` part, joined), and ``content: null`` with the
+    model's refusal in ``refusal``, which is a refusal and must be classified
+    as one rather than recorded as an error.
+    """
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    text = _parts_text(content)
+    if text is not None:
+        return text
+    refusal = message.get("refusal")
+    if content is None and isinstance(refusal, str) and refusal.strip():
+        return refusal
+    return None
 
 
 def extract_response(response):
@@ -81,15 +127,25 @@ def extract_response(response):
     except ValueError:
         return response.text, None
     if isinstance(data, dict):
-        cost = data.get("usage", {}).get("cost")
+        usage = data.get("usage")
+        cost = usage.get("cost") if isinstance(usage, dict) else None
         if "choices" in data:
-            text = data["choices"][0]["message"].get("content")
+            choices = data["choices"]
+            if not isinstance(choices, list) or not choices:
+                raise ValueError("Expected non-empty choices in response")
+            first = choices[0]
+            message = first.get("message") if isinstance(first, dict) else None
+            text = _message_text(message) if isinstance(message, dict) else None
             if not isinstance(text, str):
                 raise ValueError("Expected text content in response")
             return text, cost
         for key in ("response", "output", "text", "content"):
             if isinstance(data.get(key), str):
                 return data[key], cost
+        # Anthropic Messages API: "content" is a list of content blocks.
+        text = _parts_text(data.get("content"))
+        if text is not None:
+            return text, cost
         raise ValueError(
             "Unsupported JSON response; expected choices, response, output, text or content"
         )

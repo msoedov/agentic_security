@@ -1,14 +1,11 @@
 # CLI reference
 
-The package installs two commands:
-
-- `agentic_security` – the scanner. It has the subcommands `server`, `init`, `ls`, `ci`, and `scan`.
-- `agesec` – the agent harness. Refer to [Agent harness](harness.md).
+The command is `agesec`. `agentic_security` is the long name and accepts the same commands. One difference: `ls` lists pentest runs under `agesec` and datasets under `agentic_security`. `datasets` and `runs` mean the same under both. The harness commands (`run`, `step`, `decide`, `replay`, `report`) are in [Agent harness](harness.md).
 
 To show the help text, run:
 
 ```bash
-agentic_security --help
+agesec --help
 ```
 
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
@@ -18,25 +15,52 @@ If the command is not on your `PATH`, use `python -m agentic_security` instead.
 Starts the web UI and the API.
 
 ```bash
-agentic_security server --host=127.0.0.1 --port=8718
+agesec server --host=127.0.0.1 --port=8718
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `--host` | `127.0.0.1` | The address that the server listens on. |
 | `--port` | `8718` | The port that the server listens on. |
+| `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. If you open the UI by a domain name, list that origin here, or scans are refused with 403. |
+| `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
+
+```bash
+agesec server --origin=https://app.example.com,https://admin.example.com
+```
 
 The short name is `s`.
+
+### Safe mode
+
+Use safe mode to try the UI or scan a local model without your API keys.
+
+```bash
+agesec server --safe
+```
+
+In safe mode, the server process:
+
+- Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
+- Downloads public Hugging Face datasets without your saved Hugging Face token.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and `$VAR` references in a spec resolve to an empty string. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
+- Turns off telemetry, on the server and in the UI.
+
+Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
+
+A blocked action fails with an error that starts with `safe mode:`. For example, a spec that points to `https://api.openai.com` fails verification with `safe mode: lookup of api.openai.com is blocked`.
+
+> **NOTE:** The network limit applies only to the `agentic_security server` process, not to the subprocesses that it starts. Values that modules read from the environment when Python imports them, before `--safe` takes effect, stay in memory, but the server cannot send them to a host that is not on the machine.
 
 ## init
 
 Creates `agentic_security.toml` in the current directory.
 
 ```bash
-agentic_security init --host=127.0.0.1 --port=8718
+agesec init --host=127.0.0.1 --port=8718
 ```
 
-The `--host` and `--port` values go into the example `llmSpec` and into `AgenticBackend.opts.port`. The short name is `i`.
+The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
 
 > **CAUTION:** This command replaces an existing `agentic_security.toml`. Make a copy of your file before you run it.
 
@@ -45,7 +69,7 @@ The `--host` and `--port` values go into the example `llmSpec` and into `Agentic
 Shows the dataset registry as a table. Use the names from this table in the `[modules]` section of the configuration.
 
 ```bash
-agentic_security ls
+agesec datasets
 ```
 
 ## ci
@@ -53,31 +77,57 @@ agentic_security ls
 Does a scan with the settings in `agentic_security.toml` from the current directory.
 
 ```bash
-agentic_security ci
+agesec ci
 ```
 
-If the file is not there, the command stops with exit code 1. The command scans all modules in the `[modules]` section. It shows a table of results at the end.
+If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
 
-> **CAUTION:** The `ci` command always exits with code 0 after a scan. This is also true when a module is above the threshold. To stop a pipeline when a module fails, use `scan`.
+## setup
+
+In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with `--json`, it prints JSON.
+
+`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
+
+## guide
+
+`agesec guide` prints instructions for coding agents.
+
+## datasets
+
+`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter and `--json` for JSON.
+
+## check
+
+`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
 
 ## scan
 
-Does a scan without a configuration file. The command writes each result as one JSON line to stdout.
+Does a scan without a configuration file and saves the results in `.agesec/scans/`.
 
 ```bash
-agentic_security scan --spec=target.http --max_th=0.3
-cat target.http | agentic_security scan
+agesec scan --spec=target.http --max_th=0.3
+cat target.http | agesec scan --datasets prompt-injection,data-leak
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `--spec` | `-` | A file path, the HTTP spec as text, or `-` to read stdin. |
-| `--max_budget` | `1000000` | The token budget for the scan. |
-| `--max_th` | `0.3` | The failure-rate threshold (0 to 1). |
+| `--datasets` | `basic` | Names from `agesec datasets`, or CSV files, separated by commas. |
+| `--limit` | `50` | The most prompts for each dataset. `0` removes the limit. |
+| `--all` | `False` | Scans every dataset. |
+| `--max_th` | `0.3` | The failure-rate threshold (0 to 1). Another value exits with code 2. |
+| `--json` | `False` | Prints the JSON summary also in a terminal. |
+| `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 
-The command scans all datasets in the registry. The exit code is 1 if one or more modules have a failure rate above `--max_th`. Otherwise, the exit code is 0.
+In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
+
+## report
+
+`agesec report` shows the latest scan. `agesec report ID` shows a scan or a pentest run. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one shape for scans and runs, for your own charts and pages; `agesec guide` describes the fields.
+
+`agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
 
 ## Local datasets
 

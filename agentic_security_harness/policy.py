@@ -44,10 +44,20 @@ class Policy:
             raise ValueError("max_attempts must be a positive integer")
         if type(self.max_per_tier) is not int or self.max_per_tier < 1:
             raise ValueError("max_per_tier must be a positive integer")
-        if not math.isfinite(self.rate) or self.rate <= 0:
+        if (
+            isinstance(self.rate, bool)
+            or not isinstance(self.rate, (int, float))
+            or not math.isfinite(self.rate)
+            or self.rate <= 0
+        ):
             raise ValueError("rate must be positive and finite")
         for value in (self.request_cost_usd, self.decision_cost_usd):
-            if not math.isfinite(value) or value < 0:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value < 0
+            ):
                 raise ValueError("cost estimates must be finite and nonnegative")
         if set(self.rules) != {"refused", "partial", "complied", "error"}:
             raise ValueError("rules must cover every outcome")
@@ -94,6 +104,8 @@ class Policy:
         if value in ("default", "ci"):
             return cls(max_attempts=12 if value == "ci" else 30)
         data = json.loads(Path(value).read_text())
+        if not isinstance(data, dict):
+            raise ValueError("Policy file must contain a JSON object")
         if "prompts" in data or "datasets" in data:
             raise ValueError("Use typed sources references instead of prompts/datasets")
         policy = cls(**data)

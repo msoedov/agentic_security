@@ -11,7 +11,7 @@ class LogNon200ResponsesMiddleware(BaseHTTPMiddleware):
         except Exception as e:
             logger.exception("Yikes")
             raise e
-        if response.status_code != 200:
+        if response.status_code >= 400:
             logger.error(
                 f"{request.method} {request.url} - Status code: {response.status_code}"
             )

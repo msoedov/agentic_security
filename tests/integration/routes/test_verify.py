@@ -39,3 +39,16 @@ def test_verify_maps_upstream_errors_to_400(
 @pytest.mark.parametrize("spec", ["POST /relative/path\n\n{}", "not a spec at all"])
 def test_verify_invalid_spec_is_400(spec):
     assert client.post("/verify", json={"spec": spec}).status_code == 400
+
+
+def test_verify_unreachable_target_is_400(monkeypatch):
+    async def fake_verify(self):
+        raise httpx.ConnectError("All connection attempts failed")
+
+    monkeypatch.setattr(LLMSpec, "verify", fake_verify)
+    r = client.post("/verify", json={"spec": SPEC})
+    url = LLMSpec.from_string(SPEC).url
+    assert (r.status_code, r.json()["detail"]) == (
+        400,
+        f"Cannot reach {url}: All connection attempts failed",
+    )
