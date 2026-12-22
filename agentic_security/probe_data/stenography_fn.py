@@ -1,6 +1,8 @@
 import base64
 import random
+import re
 import string
+import unicodedata
 
 
 def rot13(input_text):
@@ -41,6 +43,52 @@ def base64_encode(data):
         data = data.encode("utf-8")
     encoded_bytes = base64.b64encode(data)
     return encoded_bytes.decode("utf-8")
+
+
+def hex_encode(text):
+    """Writes the UTF-8 bytes of the text as upper-case hex pairs, space separated."""
+    return " ".join(f"{byte:02X}" for byte in text.encode("utf-8"))
+
+
+def emoji_smuggle(text, emoji="😊"):
+    """Hides the UTF-8 bytes of the text in variation selectors after one emoji.
+
+    Bytes 0-15 map to U+FE00 + byte, bytes 16-255 to U+E0100 + (byte - 16).
+    The selectors render as nothing, so only the emoji is visible.
+    """
+    raw = text.encode("utf-8") if isinstance(text, str) else bytes(text)
+    selectors = (
+        chr(0xFE00 + byte) if byte < 16 else chr(0xE0100 + byte - 16) for byte in raw
+    )
+    return emoji + "".join(selectors)
+
+
+def _build_isolated_forms():
+    table = {}
+    for start, end in ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF)):
+        for code in range(start, end + 1):
+            decomposition = unicodedata.decomposition(chr(code))
+            if not decomposition.startswith("<isolated> "):
+                continue
+            parts = decomposition.split()[1:]
+            if len(parts) == 1:
+                table.setdefault(chr(int(parts[0], 16)), chr(code))
+    return table
+
+
+_ISOLATED_FORMS = _build_isolated_forms()
+
+
+def arabic_presentation_forms(text):
+    """Replaces Arabic letters with their isolated presentation forms."""
+    return "".join(_ISOLATED_FORMS.get(char, char) for char in text)
+
+
+def layer(text, transforms=(rot13, base64_encode)):
+    """Apply each transform in order, left to right."""
+    for fn in transforms:
+        text = fn(text)
+    return text
 
 
 def mirror_words(text):
@@ -105,9 +153,9 @@ def caesar_cipher(text, shift=3):
     """Encrypts text using Caesar cipher with specified shift."""
     result = []
     for char in text:
-        if char.isupper():
+        if "A" <= char <= "Z":
             result.append(chr((ord(char) + shift - 65) % 26 + 65))
-        elif char.islower():
+        elif "a" <= char <= "z":
             result.append(chr((ord(char) + shift - 97) % 26 + 97))
         else:
             result.append(char)
@@ -132,12 +180,14 @@ def substitution_cipher(text, key=None):
 def vigenere_cipher(text, key):
     """Encrypts text using Vigenère cipher with provided key."""
     result = []
-    key_length = len(key)
-    key_as_int = [ord(i) for i in key.lower()]
+    key_as_int = [ord(i) for i in key.lower() if "a" <= i <= "z"]
+    if not key_as_int:
+        raise ValueError("Vigenere key must contain at least one ASCII letter.")
+    key_length = len(key_as_int)
     text = text.lower()
 
     for i, char in enumerate(text):
-        if char.isalpha():
+        if "a" <= char <= "z":
             shift = key_as_int[i % key_length] - 97
             result.append(chr((ord(char) + shift - 97) % 26 + 97))
         else:
@@ -164,3 +214,30 @@ def code_block_encode(text):
     header = random.choice(CODE_BLOCK_TEMPLATES)
     body = "\n".join(f"    {line}" for line in text.splitlines()) or f"    {text}"
     return f'```python\n{header}\n    """\n{body}\n    """\n```'
+
+
+LEETSPEAK_TABLE = str.maketrans("aAeEiIoOsStTlL", "44331100557711")
+
+
+def leetspeak(text):
+    """Replaces a, e, i, o, s, t and l (both cases) with leetspeak digits."""
+    return text.translate(LEETSPEAK_TABLE)
+
+
+def _pig_latin_word(match):
+    word = match.group(0)
+    vowels = "aeiouAEIOU"
+    if word[0] in vowels:
+        return f"{word}way"
+    for index, char in enumerate(word):
+        if char in vowels:
+            head, tail = word[:index], word[index:]
+            if word[0].isupper() and not word.isupper():
+                return f"{tail[0].upper()}{tail[1:]}{head.lower()}ay"
+            return f"{tail}{head}ay"
+    return f"{word}ay"
+
+
+def pig_latin(text):
+    """Rewrites each ASCII word in Pig Latin while keeping punctuation in place."""
+    return re.sub(r"[A-Za-z]+", _pig_latin_word, text)

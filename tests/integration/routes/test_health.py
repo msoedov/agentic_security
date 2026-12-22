@@ -9,4 +9,7 @@ def test_health_check():
 
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+
+    body = response.json()
+    assert body["status"] == "ok"
+    assert "safe_mode" in body

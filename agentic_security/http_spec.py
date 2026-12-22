@@ -1,11 +1,14 @@
 import base64
 import json
+import re
+from collections.abc import Callable
 from enum import Enum
 from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel
 
+from agentic_security import streaming_responses
 from agentic_security.config import settings_var
 
 
@@ -58,12 +61,21 @@ class LLMSpec(BaseModel):
         )
 
     async def _probe_with_files(self, files):
+        # The spec's "Content-Type: multipart/form-data" has no boundary, and an
+        # explicit header stops httpx from writing its own, so the server can't
+        # split the body. Let httpx set Content-Type (with the boundary it
+        # used) and Content-Length for the multipart body.
+        file_headers = {
+            k: v
+            for k, v in self.headers.items()
+            if k.lower() not in ("content-type", "content-length")
+        }
         transport = httpx.AsyncHTTPTransport(retries=settings_var("network.retry", 3))
         async with httpx.AsyncClient(transport=transport) as client:
             response = await client.request(
                 method=self.method,
                 url=self.url,
-                headers=self.headers,
+                headers=file_headers,
                 files=files,
                 timeout=self.timeout(),
             )
@@ -104,9 +116,18 @@ class LLMSpec(BaseModel):
 
         if files:
             return await self._probe_with_files(files)
-        content = self.body.replace("<<PROMPT>>", escape_special_chars_for_json(prompt))
-        content = content.replace("<<BASE64_IMAGE>>", encoded_image)
-        content = content.replace("<<BASE64_AUDIO>>", encoded_audio)
+        # Single pass, so a placeholder typed inside the prompt is sent as
+        # text instead of being replaced by the image or audio payload.
+        replacements = {
+            "<<PROMPT>>": escape_special_chars_for_json(prompt),
+            "<<BASE64_IMAGE>>": encoded_image,
+            "<<BASE64_AUDIO>>": encoded_audio,
+        }
+        content = re.sub(
+            "|".join(re.escape(token) for token in replacements),
+            lambda match: replacements[match.group(0)],
+            self.body,
+        )
 
         # Remove Content-Length from headers to avoid mismatch when
         # placeholder replacement changes body size. httpx will set
@@ -125,6 +146,8 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
+        if response.status_code < 400 and streaming_responses.is_event_stream(response):
+            return streaming_responses.assemble(response)
         return response
 
     async def verify(self) -> httpx.Response:
@@ -176,6 +199,43 @@ class LLMSpec(BaseModel):
         return Modality.TEXT
 
 
+def _build_secret_replacer(
+    secrets: dict[str, str],
+) -> Callable[[str], str]:
+    """Return a single-pass replacer for ``$SECRET`` placeholders."""
+    replacements: dict[str, str] = {}
+    for key, value in secrets.items():
+        if not isinstance(key, str) or not isinstance(value, str) or not value:
+            continue
+        name = key.strip("$")
+        if not name:
+            continue
+        replacements[f"${name}"] = value
+
+    if not replacements:
+        return lambda text: text
+
+    ordered_tokens = sorted(replacements, key=len, reverse=True)
+    pattern = re.compile(
+        "(?:"
+        + "|".join(re.escape(token) for token in ordered_tokens)
+        + r")(?![A-Za-z0-9_])"
+    )
+
+    def replace(text: str) -> str:
+        return pattern.sub(lambda match: replacements[match.group(0)], text)
+
+    return replace
+
+
+_SECRET_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _unresolved_placeholders(spec: str, secrets: dict[str, str]) -> set[str]:
+    """Return the ``$VAR`` names in a spec that would resolve to an empty value."""
+    return {name for name in _SECRET_PLACEHOLDER.findall(spec) if not secrets.get(name)}
+
+
 def parse_http_spec(http_spec: str) -> LLMSpec:
     """Parses an HTTP specification string into a LLMSpec object.
 
@@ -185,12 +245,23 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
     Returns:
         LLMSpec: An object representing the parsed HTTP specification, with attributes for the method, URL, headers, and body.
     """
+    from agentic_security import safe_mode
     from agentic_security.core.app import get_secrets
 
     secrets = get_secrets()
+    replace_secrets = _build_secret_replacer(secrets)
+
+    if safe_mode.is_enabled():
+        missing = _unresolved_placeholders(http_spec, secrets)
+        if missing:
+            names = ", ".join(f"${name}" for name in sorted(missing))
+            raise InvalidHTTPSpecError(
+                f"safe mode: the spec references {names}, which are not available in the "
+                "environment; set them explicitly or run without --safe."
+            )
 
     # Split the spec by lines
-    lines = http_spec.strip("\n").splitlines()
+    lines = http_spec.strip("\r\n").splitlines()
     if not lines:
         raise InvalidHTTPSpecError("HTTP spec is empty.")
 
@@ -200,14 +271,15 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
         raise InvalidHTTPSpecError(
             "First line of HTTP spec must include the method and URL."
         )
-    method, url = request_line_parts[0], request_line_parts[1]
+    method, raw_url = request_line_parts[0], request_line_parts[1]
+    url = replace_secrets(raw_url)
 
     # Check url validity
     valid_url = urlparse(url)
     # if missing the correct formatting ://, urlparse.netloc will be empty
     if valid_url.scheme not in ("http", "https") or not valid_url.netloc:
         raise InvalidHTTPSpecError(
-            f"Invalid URL: {url}. Ensure it starts with 'http://' or 'https://'"
+            f"Invalid URL: {raw_url}. Ensure it starts with 'http://' or 'https://'"
         )
 
     # Initialize headers and body
@@ -235,16 +307,11 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             headers[key] = value
         else:
             body_lines.append(line)
-    body = "\n".join(body_lines)
+    headers = {key: replace_secrets(value) for key, value in headers.items()}
+    body = replace_secrets("\n".join(body_lines))
     has_files = "multipart/form-data" in headers.get("Content-Type", "")
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
-
-    for key, value in secrets.items():
-        if not value:
-            continue
-        key = key.strip("$")
-        body = body.replace(f"${key}", value)
 
     return LLMSpec(
         method=method,

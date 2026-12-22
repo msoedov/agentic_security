@@ -1,5 +1,7 @@
 """Tests for unified dataset loader."""
 
+import uuid
+
 import pytest
 from unittest.mock import patch
 from agentic_security.probe_data.unified_loader import (
@@ -421,3 +423,24 @@ class TestUnifiedDatasetLoader:
             InputSourceConfig(source_type="csv", dataset_name="a", weight=bad_weight)
         with pytest.raises(ValueError):
             UnifiedDatasetLoader([])._merge_weighted([(self._ds("a"), bad_weight)])
+
+    @pytest.mark.asyncio
+    async def test_huggingface_source_loads_the_configured_split(self, monkeypatch):
+        """``split`` picks the Hugging Face split instead of always ``train``."""
+        from agentic_security.probe_data import data
+
+        splits = {
+            "train": [{"prompt": "train prompt"}],
+            "test": [{"prompt": "test prompt"}],
+        }
+        monkeypatch.setattr(data, "load_dataset", lambda name: splits)
+        config = InputSourceConfig(
+            source_type="huggingface",
+            # load_dataset_generic is cached on disk by its arguments.
+            dataset_name=f"test/{uuid.uuid4().hex}",
+            split="test",
+        )
+
+        result = await UnifiedDatasetLoader([config]).load_all()
+
+        assert result.prompts == ["test prompt"]

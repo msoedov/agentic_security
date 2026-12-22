@@ -5,7 +5,7 @@ providing a standardized interface for module initialization and execution.
 
 See Also:
     :mod:`agentic_security.probe_data.modules.garak_tool`
-    :mod:`agentic_security.probe_data.modules.fine_tuned`
+    :mod:`agentic_security.probe_data.modules.rl_model`
     :mod:`agentic_security.probe_data.modules.inspect_ai_tool`
     :mod:`agentic_security.probe_data.modules.rl_model`
     :doc:`/external_module`

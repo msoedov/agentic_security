@@ -25,7 +25,7 @@ This page shows the main parts of Agentic Security and the flow of a scan.
 6. The detectors examine the response. The fuzzer counts the prompt as a failure if a detector finds a refusal. A request error or a response that is not JSON is also a failure.
 7. The fuzzer sends the failure rate of each module as a JSON line. The failure rate is the failures divided by the prompts sent.
 8. At the end, the fuzzer writes `failures.csv` and `full_scan_log.csv`.
-9. The CLI shows a table. A module with a failure rate above `max_th` has the status FAIL.
+9. The CLI shows a table. Its failure rate is not the fuzzer's: it counts only the prompts that the target answered, so it leaves out request errors. A module with a failure rate above `max_th` has the status FAIL, and a module with no answer has the status ERROR.
 
 ## Extension points
 

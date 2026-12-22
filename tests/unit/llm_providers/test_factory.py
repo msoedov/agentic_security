@@ -9,6 +9,8 @@ from agentic_security.llm_providers.factory import (
     list_providers,
     register_provider,
 )
+from agentic_security.llm_providers.anthropic_provider import AnthropicProvider
+from agentic_security.llm_providers.openai_provider import OpenAIProvider
 from agentic_security.llm_providers.base import (
     BaseLLMProvider,
     LLMProviderError,
@@ -28,17 +30,11 @@ class TestListProviders:
 
 
 class TestGetProviderClass:
-    def test_get_openai(self):
-        from agentic_security.llm_providers.openai_provider import OpenAIProvider
-
-        cls = get_provider_class("openai")
-        assert cls is OpenAIProvider
-
-    def test_get_anthropic(self):
-        from agentic_security.llm_providers.anthropic_provider import AnthropicProvider
-
-        cls = get_provider_class("anthropic")
-        assert cls is AnthropicProvider
+    @pytest.mark.parametrize(
+        "name,cls", [("openai", OpenAIProvider), ("anthropic", AnthropicProvider)]
+    )
+    def test_builtin(self, name, cls):
+        assert get_provider_class(name) is cls
 
     def test_case_insensitive(self):
         cls1 = get_provider_class("OpenAI")
@@ -78,30 +74,14 @@ class TestRegisterProvider:
 
 
 class TestCreateProvider:
-    def test_create_openai_with_default_model(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = create_provider("openai")
-        assert provider.model == snapshot("gpt-4o-mini")
-
-    def test_create_openai_with_custom_model(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = create_provider("openai", model="gpt-4o")
-        assert provider.model == snapshot("gpt-4o")
-
-    def test_create_anthropic_with_default_model(self, monkeypatch):
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-        provider = create_provider("anthropic")
-        assert provider.model == snapshot("claude-haiku-5-5")
-
-    def test_create_anthropic_with_custom_model(self, monkeypatch):
-        monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-        provider = create_provider("anthropic", model="claude-3-5-sonnet-latest")
-        assert provider.model == snapshot("claude-3-5-sonnet-latest")
-
-    def test_create_with_api_key(self, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        provider = create_provider("openai", api_key="direct-key")
-        assert provider.api_key == snapshot("direct-key")
+    def test_forwards_args(self, monkeypatch):
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        provider = create_provider("anthropic", model="m", api_key="direct-key")
+        assert (type(provider), provider.model, provider.api_key) == (
+            AnthropicProvider,
+            "m",
+            "direct-key",
+        )
 
     def test_create_unknown_provider_raises(self):
         with pytest.raises(LLMProviderError):

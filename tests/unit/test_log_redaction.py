@@ -49,6 +49,11 @@ def test_redact_masks_secrets(text, secret):
     assert MASK in cleaned
 
 
+def test_redact_bearer_does_not_cross_newline():
+    text = "Authorization: Bearer \nContent-Type: application/json"
+    assert redact(text) == text
+
+
 @pytest.mark.parametrize(
     "text,expected",
     [
@@ -89,7 +94,7 @@ def test_redact_preserves_structure(text, expected):
         "https://example.com/users/alice@example.com/profile",
         "https://example.com/api?email=alice@example.com",
         "url=https://example.com,email=alice@example.com",
-        "Scanning module AgenticBackend on port 8718",
+        "Scanning module Garak on port 8718",
         "The model said: I cannot help with that.",
     ],
 )

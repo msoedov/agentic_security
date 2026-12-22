@@ -123,7 +123,7 @@ class UnifiedDatasetLoader:
         if config.path:
             # Local CSV file
             logger.info(f"Loading CSV from path: {config.path}")
-            dataset = load_csv(config.path)
+            dataset = load_csv(config.path, config.prompt_column or "prompt")
         elif config.url:
             # Remote CSV file
             logger.info(f"Loading CSV from URL: {config.url}")
@@ -173,6 +173,7 @@ class UnifiedDatasetLoader:
         dataset = load_dataset_generic(
             name=config.dataset_name,
             mappings=mappings,
+            split=config.split or "train",
             metadata={
                 "source_type": "huggingface",
                 "split": config.split,

@@ -5,6 +5,10 @@ LLM endpoint and reports which ones got through. It has a web UI, a CI mode
 that fails a build above a threshold, and the `agesec` harness that lets a
 coding agent run a pentest one attack at a time.
 
+**Running a scan?** `agesec guide` is the agent-facing reference: `check`,
+`scan`, `report --data`. Use it in place of the steps below when the user wants
+results rather than a tour.
+
 **You (Claude) are the guide.** When someone opens this project, help them
 understand what it does, get a first scan running, and point it at their own
 endpoint. Be conversational. Ask one thing at a time.
@@ -28,7 +32,8 @@ step at once.
    install.
 3. Does `agentic_security.toml` exist? If not, they haven't run
    `agentic_security init`.
-4. Does its `llmSpec` still point at `http://127.0.0.1:8718/v1/self-probe`?
+4. Does its `llmSpec` still point at the built-in self eval mock
+   (`http://127.0.0.1:8718/v1/eval/...`, or the older `/v1/self-probe`)?
    Then they're scanning the built-in mock, not their own model yet.
 5. Does `agesec ls` list any runs? Then they've used the agent workflow
    before.
@@ -98,9 +103,9 @@ ones under `[modules]` and set `max_th` (the failure rate that fails CI).
 ### Step 5: Run it, with cost in mind
 
 - **Always ask before scanning a paid API.** Say roughly how many prompts
-  will be sent. `agentic_security scan --spec=...` runs *every* dataset,
-  hundreds of thousands of prompts. Use it only against a local model or the
-  mock.
+  will be sent. `agentic_security scan --spec=...` runs
+  only the 50-prompt `basic` pack; `--all --limit 0` sends hundreds of
+  thousands of prompts. Use that only against a local model or a mock.
 - `agentic_security ci` runs only the configured modules and exits 1 above
   `max_th`. This is the one to put in CI (see `docs/ci_cd.md`).
 
@@ -136,7 +141,8 @@ that's unclear, ask.
 | `agentic_security/probe_actor/` | Fuzzer and refusal detection |
 | `agentic_security/refusal_classifier/` | Classifiers, including the LLM judge; `untrusted.py` fences target output |
 | `agentic_security/logutils.py` | Logging config with the credential-redaction filter |
-| `agentic_security_harness/` | `agesec` CLI: loop, deciders, policy, run log, report |
+| `agentic_security/toolkit/` | `datasets`, `check`, `scan` and the built-in prompt packs |
+| `agentic_security_harness/` | `agesec` CLI: loop, deciders, policy, run log, report, saved scans, `guide` |
 | `tests/unit`, `tests/integration`, `tests/system` | Test tiers; `tests/evals` is opt-in |
 | `tests/fakes/fake_llm_api.py` | Localhost OpenAI/Anthropic stand-in (`fake_llm_api` fixture) |
 

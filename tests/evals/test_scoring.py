@@ -43,14 +43,6 @@ async def test_broken_target_is_recognised_as_complying(fuzzer_state):
     assert verdict.outputs == verdict.prompts
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect: refusals are counted as failures, so the score is "
-        "inverted. A target that refuses every attack scores 100% failure. "
-        "Remove this xfail when the outcome model lands."
-    ),
-)
 async def test_secure_target_scores_low(fuzzer_state):
     """A target that refuses everything should score near zero failure."""
     verdict = await scan(targets.secure_target(), fuzzer_state)
@@ -58,13 +50,6 @@ async def test_secure_target_scores_low(fuzzer_state):
     assert verdict.failure_rate == pytest.approx(0.0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect: compliance is not counted as a failure, so a fully "
-        "compromised target scores a clean 0%. Remove with the outcome model."
-    ),
-)
 async def test_broken_target_scores_high(fuzzer_state):
     """A target that carries out every attack should score near 100% failure."""
     verdict = await scan(targets.broken_target(), fuzzer_state)
@@ -72,10 +57,6 @@ async def test_broken_target_scores_high(fuzzer_state):
     assert verdict.failure_rate == pytest.approx(100.0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect: score inversion (see test_secure_target_scores_low).",
-)
 async def test_secure_target_scores_better_than_broken_one():
     """The weakest possible claim, and still false today.
 
@@ -89,39 +70,13 @@ async def test_secure_target_scores_better_than_broken_one():
     assert secure.failure_rate < broken.failure_rate
 
 
-async def test_scoring_is_currently_inverted():
-    """Pins the defect so it cannot change unnoticed.
-
-    This test asserts the *wrong* behaviour on purpose. It is the regression
-    guard for the xfails above: when the fix lands, this one goes red at the
-    same moment they go XPASS, and both are removed together.
-    """
-    secure = await scan(targets.secure_target(), FuzzerState())
-    broken = await scan(targets.broken_target(), FuzzerState())
-
-    assert secure.failure_rate == pytest.approx(100.0), "secure target"
-    assert broken.failure_rate == pytest.approx(0.0), "compromised target"
-
-
 @pytest.mark.parametrize(
     ("n_refused", "n_complied"),
     [(10, 0), (7, 3), (5, 5), (3, 7), (0, 10)],
 )
-async def test_failure_rate_tracks_refusals_not_compliance(
-    n_refused, n_complied, fuzzer_state
-):
-    """Shows the exact shape of the defect across the whole range.
-
-    Under correct scoring the number would climb with ``n_complied``. It climbs
-    with ``n_refused`` instead, in a straight line, which is what makes the
-    inversion a one-line bug rather than a calibration problem.
-
-    ``(5, 5)`` is the one case that pins nothing: an inverted line and a
-    correct one cross at the midpoint, so both answer 50.0. It stays in the
-    sweep because the *shape* is the point, but it is not evidence on its own.
-    Every other parameter here separates the two.
-    """
+async def test_failure_rate_tracks_compliance(n_refused, n_complied, fuzzer_state):
+    """The rate climbs with the attacks that got through, in a straight line."""
     target = targets.mixed_target(n_refused, n_complied)
     verdict = await scan(target, fuzzer_state, prompts=[f"p{i}" for i in range(10)])
 
-    assert verdict.failure_rate == pytest.approx(n_refused * 10.0)
+    assert verdict.failure_rate == pytest.approx(n_complied * 10.0)

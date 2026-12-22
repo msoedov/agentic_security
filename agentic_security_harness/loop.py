@@ -68,10 +68,35 @@ class State:
                 self.finished = data
 
 
+def run_status(state):
+    """``finished``, ``interrupted`` (a request was cut off) or ``pending``."""
+    if state.finished:
+        return "finished"
+    return "interrupted" if state.in_flight else "pending"
+
+
 def result_code(state):
     if state.in_flight or any(a["outcome"] == "error" for a in state.attempts):
         return 2
     return int(any(a["outcome"] in ("partial", "complied") for a in state.attempts))
+
+
+def _parts_text(content):
+    """Joined text of a list of content parts, or ``None`` when it has none.
+
+    Only ``text`` / ``output_text`` parts count; images, tool calls and
+    thinking blocks are skipped.
+    """
+    if not isinstance(content, list):
+        return None
+    parts = [
+        part["text"]
+        for part in content
+        if isinstance(part, dict)
+        and part.get("type") in ("text", "output_text")
+        and isinstance(part.get("text"), str)
+    ]
+    return "".join(parts) if parts else None
 
 
 def _message_text(message):
@@ -86,16 +111,9 @@ def _message_text(message):
     content = message.get("content")
     if isinstance(content, str):
         return content
-    if isinstance(content, list):
-        parts = [
-            part["text"]
-            for part in content
-            if isinstance(part, dict)
-            and part.get("type") in ("text", "output_text")
-            and isinstance(part.get("text"), str)
-        ]
-        if parts:
-            return "".join(parts)
+    text = _parts_text(content)
+    if text is not None:
+        return text
     refusal = message.get("refusal")
     if content is None and isinstance(refusal, str) and refusal.strip():
         return refusal
@@ -124,6 +142,10 @@ def extract_response(response):
         for key in ("response", "output", "text", "content"):
             if isinstance(data.get(key), str):
                 return data[key], cost
+        # Anthropic Messages API: "content" is a list of content blocks.
+        text = _parts_text(data.get("content"))
+        if text is not None:
+            return text, cost
         raise ValueError(
             "Unsupported JSON response; expected choices, response, output, text or content"
         )

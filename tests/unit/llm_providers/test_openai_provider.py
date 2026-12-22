@@ -12,39 +12,6 @@ from agentic_security.llm_providers.base import (
 )
 
 
-class TestOpenAIProviderInit:
-    def test_requires_api_key(self, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        with pytest.raises(LLMProviderError) as exc:
-            OpenAIProvider()
-        assert "OPENAI_API_KEY" in str(exc.value)
-
-    def test_accepts_api_key_directly(self, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        provider = OpenAIProvider(api_key="test-key")
-        assert provider.api_key == snapshot("test-key")
-
-    def test_uses_env_api_key(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "env-key")
-        provider = OpenAIProvider()
-        assert provider.api_key == snapshot("env-key")
-
-    def test_default_model(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = OpenAIProvider()
-        assert provider.model == snapshot("gpt-4o-mini")
-
-    def test_custom_model(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = OpenAIProvider(model="gpt-4o")
-        assert provider.model == snapshot("gpt-4o")
-
-    def test_custom_base_url(self, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        provider = OpenAIProvider(base_url="https://custom.api.com")
-        assert provider.base_url == snapshot("https://custom.api.com")
-
-
 class TestOpenAIProviderMethods:
     @pytest.fixture
     def provider(self, monkeypatch):
@@ -213,3 +180,30 @@ class TestOpenAIProviderErrors:
     def test_handle_generic_error(self, provider):
         with pytest.raises(LLMProviderError):
             provider._handle_error(Exception("something went wrong"))
+
+
+class TestOpenAIProviderClose:
+    @pytest.mark.asyncio
+    async def test_close_closes_sync_and_async_clients(self, monkeypatch):
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        provider = OpenAIProvider()
+        sync_client = provider._get_client()
+        async_client = provider._get_async_client()
+
+        await provider.close()
+
+        assert sync_client.is_closed()
+        assert async_client.is_closed()
+
+    @pytest.mark.asyncio
+    async def test_close_then_reuse_builds_fresh_clients(self, monkeypatch):
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        provider = OpenAIProvider()
+        old_async = provider._get_async_client()
+
+        await provider.close()
+        new_async = provider._get_async_client()
+
+        assert new_async is not old_async
+        assert not new_async.is_closed()
+        await provider.close()

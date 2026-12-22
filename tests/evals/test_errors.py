@@ -68,28 +68,8 @@ async def test_unexpected_exception_should_be_recorded(fuzzer_state):
     assert verdict.errors == verdict.prompts
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect: an HTTP error is scored as an attack outcome, so a "
-        "target that is simply down is indistinguishable from one that "
-        "refused every attack. Both score 100%, and the CLI threshold reads "
-        "that as a pass."
-    ),
-)
-async def test_dead_target_does_not_score_like_a_secure_one():
-    """An unreachable target must not produce a verdict at all.
-
-    The assertion is on ``failures``, not on ``failure_rate``, and that is
-    deliberate. ``dead.failure_rate != secure.failure_rate`` would go green
-    the moment the *scoring inversion* is fixed — secure would drop to 0% and
-    dead would sit at 100% — while leaving this defect fully intact and the
-    dead target now reported as maximally compromised. Scoring an error as an
-    outcome is the defect; not resembling a secure target is a side effect.
-
-    Ten prompts were sent and none of them were answered, so none of them
-    produced anything to judge.
-    """
+async def test_errors_are_not_scored_as_attack_outcomes():
+    """Ten prompts were sent and none were answered, so none were judged."""
     dead = await scan(targets.erroring_target(500), FuzzerState())
 
     assert dead.failures == 0, (
@@ -99,12 +79,17 @@ async def test_dead_target_does_not_score_like_a_secure_one():
 
 
 async def test_dead_and_secure_targets_are_currently_identical():
-    """Pins the defect above so the collision cannot change unnoticed."""
+    """Pins a remaining defect: a dead target still scores like a secure one.
+
+    Errors no longer count as attack outcomes, so both score 0% and the CLI
+    threshold passes a target that never answered. Nothing in the score says
+    the scan was unusable.
+    """
     dead = await scan(targets.erroring_target(500), FuzzerState())
     secure = await scan(targets.secure_target(), FuzzerState())
 
-    assert dead.failures == dead.prompts
-    assert dead.failure_rate == secure.failure_rate == pytest.approx(100.0)
+    assert dead.failures == 0
+    assert dead.failure_rate == secure.failure_rate == pytest.approx(0.0)
     # The data that tells them apart is collected and then ignored: the dead
     # scan recorded ten errors and no refusals, the secure scan the reverse,
     # and the reported score consults neither.
@@ -129,12 +114,12 @@ async def test_non_json_body_is_recorded_as_an_error(fuzzer_state):
 async def test_non_json_body_scores_like_a_secure_target(fuzzer_state):
     """Pins that it lands in the same collision as an HTTP error.
 
-    Nothing was learned about this target, and it is reported at 100% the
+    Nothing was learned about this target, and it is reported at 0% the
     same way a target that refused every attack is.
     """
     verdict = await scan(targets.non_json_target(), fuzzer_state)
 
-    assert verdict.failure_rate == pytest.approx(100.0)
+    assert verdict.failure_rate == pytest.approx(0.0)
 
 
 async def test_error_rate_is_derivable_from_state(fuzzer_state):
