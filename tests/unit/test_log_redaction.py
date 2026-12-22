@@ -33,6 +33,8 @@ KEY = "sk-test-FAKEKEY-0123456789abcdef"
         ('{"Authorization": "ApiKey key_fake_01234567"}', "key_fake_01234567"),
         ("Proxy-Authorization: Basic dXNlcjpzZWNyZXQ=", "dXNlcjpzZWNyZXQ="),
         ('{"x-api-key": "0123456789abcdef"}', "0123456789abcdef"),
+        ("api_key=abcdef123456789", "abcdef123456789"),
+        ('{"api_key": "abcdef123456789"}', "abcdef123456789"),
         ("GET https://user:secretpass@api.example.com/v1/chat", "secretpass"),
         ("http://token_fake_999@proxy.example.com:8080/v1", "token_fake_999"),
         ("postgresql://dbuser:dbsecret123@db.example.com:5432/app", "dbsecret123"),

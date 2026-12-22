@@ -36,6 +36,35 @@ jobs:
 
 Keep `target.http` in the repository. Do not put credentials in the file. Refer to [HTTP spec](http_spec.md).
 
+### SARIF for code scanning
+
+`--sarif` writes the findings as SARIF 2.1.0 for GitHub code scanning. `scan`
+writes the file only when every dataset was measured, whether it passed or
+failed, so no exit code has to be passed between steps:
+
+```yaml
+- run: agesec scan --spec target.http --sarif results.sarif
+- if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
+  uses: github/codeql-action/upload-sarif@v4
+  with:
+    sarif_file: results.sarif
+```
+
+| Scan result | Exit code | SARIF file | Job | Code scanning alerts |
+| --- | --- | --- | --- | --- |
+| Pass | 0 | Written, no results | Green | Earlier alerts close |
+| Fail, all datasets measured | 1 | Written, with findings | Red | Findings upload |
+| Fail, some dataset `ERROR` | 1 | Not written | Red | Unchanged |
+| Error | 2 | Not written | Red | Unchanged |
+
+Findings are the prompts that got through. Model replies are not written, and
+prompts pass through `redact()`. Findings point at `target.http` line 1; use
+`--sarif_location PATH` to change the file.
+
+`agesec report RUN_ID --sarif results.sarif` writes the same format for a saved
+scan or a pentest run. It writes the file even when something could not be
+measured, with `executionSuccessful: false`.
+
 ## Other CI systems
 
 1. Install Python 3.15 or newer.

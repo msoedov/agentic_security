@@ -4,6 +4,7 @@ import json as json_lib
 import logging
 import os
 import sys
+from pathlib import Path
 
 import fire
 import uvicorn
@@ -57,6 +58,25 @@ def _target(spec: str, mcp: bool = False):
         print_error(f"Cannot use this spec: {exc}")
         raise SystemExit(2) from None
     yield text
+
+
+def _write_scan_sarif(summary: dict, path: str, location: str):
+    """Write SARIF for a scan only if every dataset was measured.
+
+    A missing file is the signal CI checks before uploading, so a scan with an
+    ``ERROR`` module leaves code scanning alerts as they were.
+    """
+    from agentic_security_harness import scans
+    from agentic_security_harness.sarif import all_measured, write_sarif
+
+    if not all_measured(summary):
+        print(
+            "SARIF not written: some datasets could not be measured.",
+            file=sys.stderr,
+        )
+        return
+    rows = scans.read_results(Path(summary["files"]["results"]).parent)
+    print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
 
 
 def _read_spec(spec: str) -> str:
@@ -199,6 +219,8 @@ class CLI:
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         mcp: bool = False,
+        sarif: str | None = None,
+        sarif_location: str = "target.http",
     ):
         """
         Scan a target and save the results.
@@ -214,6 +236,9 @@ class CLI:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
             mcp (bool): The spec names a tool on an MCP server.
+            sarif: Also write SARIF 2.1.0 (no replies) to this file, only
+                when every dataset was measured, passed or failed.
+            sarif_location: File the SARIF findings point at.
         """
         if safe:
             _enable_safe_mode()
@@ -263,6 +288,8 @@ class CLI:
             print(json_lib.dumps(summary))
         else:
             toolkit.print_summary(summary)
+        if sarif:
+            _write_scan_sarif(summary, str(sarif), str(sarif_location))
         raise SystemExit(summary["exit_code"])
 
 

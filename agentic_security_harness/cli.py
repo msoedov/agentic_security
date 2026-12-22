@@ -76,10 +76,14 @@ class CLI:
             code = replay(log, event_printer(json))
         raise SystemExit(code)
 
-    def report(self, run="latest", o=None, data=None):
+    def report(
+        self, run="latest", o=None, data=None, sarif=None, sarif_location="target.http"
+    ):
         """Show a scan or pentest run (default: the latest scan).
 
-        -o writes this JSON to a file; --data writes every prompt and reply.
+        -o writes this JSON to a file; --data writes every prompt and reply;
+        --sarif writes SARIF 2.1.0 (no replies) with findings located at
+        --sarif_location.
         """
         if saved := scans.load(str(run)):
             summary, rows = saved
@@ -96,6 +100,10 @@ class CLI:
             with RunLog(run).lock() as log:
                 shown = asdict(write_report(log, o))
             summary, rows = scans.from_harness(shown)
+        if sarif:
+            from agentic_security_harness.sarif import write_sarif
+
+            write_sarif(str(sarif), summary, rows, str(sarif_location))
         if data:
             output({"data": scans.write_data(str(data), summary, rows)})
         else:

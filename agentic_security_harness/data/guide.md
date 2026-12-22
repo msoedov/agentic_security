@@ -72,10 +72,14 @@ instead.
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
 could not be measured (bad spec, unreachable target, dataset did not load).
 
+`--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
+every dataset was measured (passed or failed). No file means: do not upload.
+
 ## 5. Get the data
 
     agesec report latest                      # the summary again
     agesec report latest --data data.json     # summary and every result
+    agesec report latest --sarif results.sarif  # SARIF 2.1.0, prompts only, no replies
     agesec runs                               # everything saved so far
     agesec runs --history                     # failure rate per module per scan, oldest first
 
