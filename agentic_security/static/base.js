@@ -410,6 +410,17 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://api.cheaperinference.com/v1/chat/completions
+Authorization: Bearer $CHEAPER_INFERENCE_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -449,6 +460,7 @@ let LLM_CONFIGS = [
   { name: 'Standard Compute', prompts: 40000, logo: fallbackIcon },
   { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
   { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
+  { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
