@@ -113,7 +113,7 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | --- | --- | --- |
 | `--spec` | `-` | A file path, the HTTP spec as text, or `-` to read stdin. |
 | `--datasets` | `basic` | Names from `agesec datasets`, or CSV files, separated by commas. |
-| `--limit` | `50` | The most prompts for each dataset. `0` removes the limit. |
+| `--limit` | `50` | The most prompts for each dataset. `0` removes the limit. A negative number or a fraction exits with code 2. |
 | `--all` | `False` | Scans every dataset. |
 | `--max_th` | `0.3` | The failure-rate threshold (0 to 1). Another value exits with code 2. |
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
