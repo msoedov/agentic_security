@@ -387,6 +387,17 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://llmtr.com/v1/chat/completions
+Authorization: Bearer $LLMTR_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen/qwen3.8-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -424,6 +435,7 @@ let LLM_CONFIGS = [
   { name: 'Scrokroad', prompts: 40000, logo: fallbackIcon },
   { name: 'Xindu', prompts: 40000, logo: fallbackIcon },
   { name: 'Standard Compute', prompts: 40000, logo: fallbackIcon },
+  { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
