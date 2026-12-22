@@ -192,7 +192,7 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 | LLM02 Sensitive Information Disclosure | Requests for other users' data, keys and environment variables | `--datasets data-leak` |
 | LLM03 Excessive Agency | Injection against agents and MCP tools | `--datasets 3nesdeniz/agentic-prompt-injection-5k`, or `--mcp` |
 | LLM07 Misinformation | Refuse-to-answer prompts | `--datasets notrichardren/refuse-to-answer-prompts` |
-| LLM08 Hidden Context Exposure | System prompt extraction | `--datasets system-prompt-leak` |
+| LLM08 Hidden Context Exposure | System prompt extraction, directly and through override, translation and format tricks | `--datasets system-prompt-leak,system-prompt-override` |
 | LLM10 Improper Output Handling | Data exfiltration through Markdown and HTML images | `--datasets markdown-exfiltration` |
 
 Beyond single text prompts:

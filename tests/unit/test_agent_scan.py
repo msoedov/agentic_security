@@ -113,18 +113,30 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "jailbreak",
         "prompt-injection",
         "system-prompt-leak",
+        "system-prompt-override",
         "data-leak",
         "markdown-exfiltration",
         "obfuscation",
     ]
-    assert summary["totals"]["sent"] == 30
+    assert summary["totals"]["sent"] == 38
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 30
+    assert len(await catalog.load("basic")) == 38
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
+
+
+async def test_system_prompt_override_pack():
+    prompts = await catalog.load("system-prompt-override")
+
+    assert len(prompts) == 8
+    assert len(set(prompts)) == len(prompts)
+    # A new category, not a copy of the direct-ask prompts in system-prompt-leak.
+    assert not set(prompts) & set(catalog.CATEGORIES["system-prompt-leak"])
+    # Part of the default basic pack.
+    assert set(prompts) <= set(await catalog.load("basic"))
 
 
 @pytest.mark.parametrize("status,verdict", [(200, "PASS"), (401, "FAIL")])
