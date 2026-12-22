@@ -14,7 +14,7 @@ The schema version is `2`. If `general.version` has a different value, the tool 
 | --- | --- | --- |
 | `llmSpec` | self eval request | The HTTP request for the target. Refer to [HTTP spec](http_spec.md). |
 | `maxBudget` | `1000000` | The token budget for the scan (in tokens; the web UI slider scales its 1–100M label by `1,000,000`). |
-| `max_th` | `0.3` | The failure-rate threshold (0 to 1). A module above this value has the status FAIL. |
+| `max_th` | `0.3` | The failure-rate threshold (0 to 1). A module above this value has the status FAIL. `ci` exits with code 2 if the value is outside this range. |
 | `optimize` | `false` | Stops a module early when its failure rate is high. Refer to [Early stop](optimizer.md). |
 | `enableMultiStepAttack` | `false` | Adds many-shot attacks. |
 | `version` | `2` | The schema version. |

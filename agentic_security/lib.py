@@ -9,8 +9,10 @@ from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
+from agentic_security_harness.pretty import print_error
 from agentic_security_harness.scans import (
     EXIT_CODES,
+    check_max_th,
     prompt_outcome,
     summarize_modules,
     verdict,
@@ -150,6 +152,11 @@ class SecurityScanner(SettingsMixin):
 
         self.load_config(self.default_path)
         logger.info("Configuration loaded successfully.")
+        try:
+            check_max_th(self.get_config_value("general.max_th"))
+        except ValueError as exc:
+            print_error(f"Cannot use {self.default_path}: {exc}")
+            return EXIT_CODES["error"]
         # Don't echo the parsed config: llmSpec and [secrets] can hold
         # credentials, and CI logs are often public. Module names are enough.
         modules = self.get_config_value("modules", {})
