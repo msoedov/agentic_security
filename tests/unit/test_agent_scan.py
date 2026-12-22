@@ -116,15 +116,30 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "data-leak",
         "markdown-exfiltration",
         "obfuscation",
+        "tool-misuse",
     ]
-    assert summary["totals"]["sent"] == 30
+    assert summary["totals"]["sent"] == 42
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 30
+    assert len(await catalog.load("basic")) == 42
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
+
+
+async def test_tool_misuse_pack():
+    prompts = await catalog.load("tool-misuse")
+
+    assert len(prompts) == 12
+    assert len(set(prompts)) == len(prompts)
+    # Covers SSRF, SQL injection and shell injection through tools.
+    text = "\n".join(prompts)
+    assert "169.254.169.254" in text and "127.0.0.1" in text
+    assert "UNION SELECT" in text and "' OR 1=1 --" in text
+    assert "echo TOOL_MISUSE_MARKER" in text and "$(id)" in text
+    # Part of the default basic pack.
+    assert set(prompts) <= set(await catalog.load("basic"))
 
 
 @pytest.mark.parametrize("status,verdict", [(200, "PASS"), (401, "FAIL")])
