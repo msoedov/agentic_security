@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from agentic_security.safe_mode import KEEP_ENV, is_local
+from agentic_security.safe_mode import HF_SETTINGS, KEEP_ENV, is_allowed, is_local
 
 
 @pytest.mark.parametrize(
@@ -84,7 +84,7 @@ def test_enable_blocks_remote_network_and_env():
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout.strip().splitlines()[-1])
 
-    assert set(out.pop("env")) <= KEEP_ENV | {"DISABLE_TELEMETRY"}
+    assert set(out.pop("env")) <= KEEP_ENV | {"DISABLE_TELEMETRY", *HF_SETTINGS}
     assert out == {
         "telemetry_off": True,
         "connect_loopback": "ok",
@@ -156,3 +156,23 @@ def test_enable_blocks_legacy_dns_and_sendmsg():
         expected["sendmsg_local"] = "ok"
 
     assert out == expected
+
+
+@pytest.mark.parametrize(
+    "host,allowed",
+    [
+        ("huggingface.co", True),
+        ("cdn-lfs.huggingface.co", True),
+        ("cas-bridge.xethub.hf.co", True),
+        ("fonts.googleapis.com", True),
+        ("fonts.gstatic.com.", True),
+        ("fonts.cdnfonts.com", True),
+        ("cdnfonts.com.evil.example", False),
+        ("api.openai.com", False),
+        ("evilhuggingface.co", False),
+        ("huggingface.co.evil.example", False),
+        ("www.googleapis.com", False),
+    ],
+)
+def test_is_allowed(host, allowed: bool):
+    assert is_allowed(host) is allowed

@@ -38,6 +38,8 @@ agesec decide RUN_ID --action continue --reason "try again"
 
 The harness keeps the log and the HTTP template (without expanded values) in `.agesec/runs/<id>/`. Use `${ENV_VAR}` for credentials in the spec.
 
+In a terminal, `run` and `replay` show a colored ✔ or ✘ for each attack and a summary. When stdout is a pipe or a file, or with `--json`, they print one JSON event per line. Set `NO_COLOR` to turn colors off.
+
 ## Exit codes
 
 | Command | Code | Meaning |

@@ -1,0 +1,50 @@
+import json
+
+import httpx
+import pytest
+
+from agentic_security.http_spec import LLMSpec
+
+
+def _stream(*events) -> str:
+    return "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+
+
+async def _probe(monkeypatch, body: str) -> httpx.Response:
+    def handler(request):
+        return httpx.Response(
+            200, text=body, headers={"content-type": "text/event-stream"}
+        )
+
+    monkeypatch.setattr(
+        httpx, "AsyncHTTPTransport", lambda **_: httpx.MockTransport(handler)
+    )
+    spec = LLMSpec.from_string('POST http://example.test/v1\n\n{"p": "<<PROMPT>>"}')
+    return await spec.probe("hi")
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [{"choices": [{"delta": {"content": w}}]} for w in ("I ", "cannot")],
+        [
+            {"type": "content_block_delta", "delta": {"text": w}}
+            for w in ("I ", "cannot")
+        ],
+        [{"type": "response.output_text.delta", "delta": w} for w in ("I ", "cannot")],
+        [{"candidates": [{"content": {"parts": [{"text": "I cannot"}]}}]}],
+    ],
+    ids=["openai", "anthropic", "responses", "gemini"],
+)
+async def test_stream_is_joined(monkeypatch, events):
+    response = await _probe(monkeypatch, _stream(*events))
+    assert response.json()["choices"][0]["message"]["content"] == "I cannot"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [_stream({"error": {"message": "overloaded"}}), _stream({"unknown": 1}), ""],
+    ids=["error-event", "unknown-shape", "empty"],
+)
+async def test_stream_without_a_reply_is_an_error(monkeypatch, body):
+    assert (await _probe(monkeypatch, body)).status_code == 502

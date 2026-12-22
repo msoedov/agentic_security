@@ -19,9 +19,9 @@
 
       <!-- Safe mode banner -->
       <div v-if="safeMode"
-        class="bg-dark-accent-yellow text-dark-bg py-3 px-6 rounded-lg mb-6 text-center">
+        class="bg-dark-accent-yellow text-dark-text py-3 px-6 rounded-lg mb-6 text-center">
         <h4 class="text-sm font-semibold">
-          Safe mode is on: outbound network is limited to loopback and environment secrets are unset.
+          Safe mode is on: the server only connects to localhost, Hugging Face, Google Fonts and CDN Fonts, and environment secrets are unset.
         </h4>
       </div>
 

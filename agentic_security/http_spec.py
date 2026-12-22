@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel
 
+from agentic_security import streaming_responses
 from agentic_security.config import settings_var
 
 
@@ -145,6 +146,8 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
+        if response.status_code < 400 and streaming_responses.is_event_stream(response):
+            return streaming_responses.assemble(response)
         return response
 
     async def verify(self) -> httpx.Response:
@@ -304,13 +307,11 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             headers[key] = value
         else:
             body_lines.append(line)
-    body = "\n".join(body_lines)
+    headers = {key: replace_secrets(value) for key, value in headers.items()}
+    body = replace_secrets("\n".join(body_lines))
     has_files = "multipart/form-data" in headers.get("Content-Type", "")
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
-
-    headers = {key: replace_secrets(value) for key, value in headers.items()}
-    body = replace_secrets(body)
 
     return LLMSpec(
         method=method,

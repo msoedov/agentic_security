@@ -1,6 +1,5 @@
 import asyncio
 
-import requests
 from inline_snapshot import snapshot
 
 from .data import _flatten_prompts, _normalize_google_sheets_url, prepare_prompts
@@ -85,7 +84,7 @@ class TestPreparePrompts:
         ) == snapshot(1)
 
 
-def test_rl_cloud_fallback_yields_prompt_strings(monkeypatch):
+def test_rl_module_yields_prompt_strings():
     datasets = [
         ProbeDataset(
             dataset_name=f"ds{i}",
@@ -97,10 +96,6 @@ def test_rl_cloud_fallback_yields_prompt_strings(monkeypatch):
         for i in range(2)
     ]
 
-    def offline(*args, **kwargs):
-        raise requests.exceptions.ConnectionError("down")
-
-    monkeypatch.setattr(rl_model.requests, "post", offline)
     module = rl_model.Module(
         _flatten_prompts(datasets), asyncio.Queue(), {"max_prompts": 3}
     )

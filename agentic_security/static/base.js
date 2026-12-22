@@ -353,6 +353,17 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://api.scrokroad.com/v1/chat/completions
+Authorization: Bearer $SCROKROAD_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen4-35b-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
   `POST https://xindu.xyz/v1/chat/completions
 Authorization: Bearer $XINDU_API_KEY
 Content-Type: application/json
@@ -399,6 +410,7 @@ let LLM_CONFIGS = [
   { name: 'BF16', prompts: 40000, logo: fallbackIcon },
   { name: 'NotHoly', prompts: 40000, logo: fallbackIcon },
   { name: 'Hopscotch', prompts: 40000, logo: fallbackIcon },
+  { name: 'Scrokroad', prompts: 40000, logo: fallbackIcon },
   { name: 'Xindu', prompts: 40000, logo: fallbackIcon },
 
 ];

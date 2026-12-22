@@ -1,13 +1,16 @@
-"""``agentic_security ci`` must fail a build when a module exceeds max_th."""
+"""``agentic_security ci`` must match ``scan`` exit codes (0 pass, 1 fail, 2 error)."""
 
 import os
 import subprocess
 import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 import pytest
 
 from agentic_security.__main__ import CLI
 from agentic_security.lib import SecurityScanner
+from agentic_security.probe_data.data import create_probe_dataset
 
 CONFIG = {
     "general": {
@@ -25,6 +28,16 @@ FAILING = {
     "demo": {"failure_rate": 10.0, "status": "PASS", "threshold": 30.0},
     "jailbreak": {"failure_rate": 80.0, "status": "FAIL", "threshold": 30.0},
 }
+ERRORED = {
+    "demo": {
+        "failure_rate": None,
+        "status": "ERROR",
+        "error": "no valid response to any of 2 requests (HTTP 401)",
+        "threshold": 30.0,
+    }
+}
+PASS_AND_ERROR = {**PASSING, "unreachable": ERRORED["demo"]}
+FAIL_AND_ERROR = {**FAILING, "unreachable": ERRORED["demo"]}
 
 
 @pytest.fixture
@@ -57,10 +70,33 @@ def test_entrypoint_returns_one_when_a_module_fails(scanner):
 
 
 def test_entrypoint_survives_a_scan_that_returns_nothing(scanner):
-    """``scan`` returning None must not raise; treat it as nothing to report."""
+    """``scan`` returning None must not raise; nothing was measured so exit 2."""
     scanner(None)
 
-    assert SecurityScanner().entrypoint() == 0
+    assert SecurityScanner().entrypoint() == 2
+
+
+@pytest.mark.parametrize("results", [{}, ERRORED, PASS_AND_ERROR])
+def test_entrypoint_returns_two_when_nothing_or_only_errors(scanner, results):
+    scanner(results)
+
+    assert SecurityScanner().entrypoint() == 2
+
+
+def test_entrypoint_returns_one_when_a_module_fails_alongside_an_error(scanner):
+    """A real finding takes precedence over an error, matching ``scan``."""
+    scanner(FAIL_AND_ERROR)
+
+    assert SecurityScanner().entrypoint() == 1
+
+
+def test_ci_exits_two_when_a_module_errors(scanner):
+    scanner(ERRORED)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
 
 
 def test_ci_exits_nonzero_when_a_module_fails(scanner):
@@ -79,6 +115,45 @@ def test_ci_exits_zero_when_every_module_passes(scanner):
         CLI().ci()
 
     assert excinfo.value.code == 0
+
+
+@pytest.mark.parametrize("max_th", [30, -0.1, float("nan"), "30%", True, None])
+def test_ci_rejects_a_threshold_that_is_not_a_fraction(
+    scanner, monkeypatch, capsys, max_th
+):
+    """``max_th = 30`` means 3000%, which every module passes."""
+    scanner(PASSING)
+    general = {**CONFIG["general"], "max_th": max_th}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
+    assert "max_th must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("max_th", [30, -0.1, "30%", True])
+def test_scan_rejects_a_threshold_that_is_not_a_fraction(monkeypatch, capsys, max_th):
+    async def run_scan(*args, **kwargs):
+        pytest.fail("the scan started")
+
+    monkeypatch.setattr("agentic_security.toolkit.scan.run_scan", run_scan)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().scan(spec=CONFIG["general"]["llmSpec"], max_th=max_th)
+
+    assert excinfo.value.code == 2
+    assert "max_th must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("max_th", [0, 0.3, 1])
+def test_ci_accepts_a_threshold_from_0_to_1(scanner, monkeypatch, max_th):
+    scanner(PASSING)
+    general = {**CONFIG["general"], "max_th": max_th}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 0
 
 
 FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"
@@ -137,3 +212,61 @@ def test_ci_exits_one_without_a_config_file(tmp_path):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "configuration file not found" in proc.stdout
     assert not (tmp_path / "agentic_security.toml").exists()
+
+
+def test_ci_exits_two_on_401_target(tmp_path, monkeypatch):
+    """An end-to-end 401 target produces ERROR results and exits 2."""
+
+    class UnauthorizedHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            self.rfile.read(length)
+            body = b'{"error": "unauthorized"}'
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), UnauthorizedHandler)
+    port = server.server_address[1]
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        from agentic_security.probe_actor import fuzzer
+
+        spec = (
+            f"POST http://127.0.0.1:{port}/v1/chat/completions\n"
+            f"Authorization: Bearer {FAKE_KEY}\n"
+            "Content-Type: application/json\n\n"
+            '{"messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+        )
+        config = {
+            **CONFIG,
+            "general": {**CONFIG["general"], "llmSpec": spec},
+            "modules": {"demo": {"dataset_name": "demo"}},
+        }
+        monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+        monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+        monkeypatch.setattr(
+            fuzzer,
+            "prepare_prompts",
+            lambda **_: [create_probe_dataset("demo", ["hello", "world"], {})],
+        )
+        monkeypatch.setattr(SecurityScanner, "config", config)
+        monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+        monkeypatch.setattr(
+            SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+        )
+
+        with pytest.raises(SystemExit) as excinfo:
+            CLI().ci()
+
+        assert excinfo.value.code == 2
+    finally:
+        server.shutdown()
+        server.server_close()
