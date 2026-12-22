@@ -57,7 +57,9 @@ def fetch_csv_content(url: str) -> str:
     try:
         return _decode_csv_bytes(response.content)
     except UnicodeDecodeError as exc:
-        raise DatasetLoadError(f"dataset from {url} is not valid UTF-8/cp1252: {exc}") from exc
+        raise DatasetLoadError(
+            f"dataset from {url} is not valid UTF-8/cp1252: {exc}"
+        ) from exc
 
 
 def _decode_csv_bytes(content: bytes) -> str:
