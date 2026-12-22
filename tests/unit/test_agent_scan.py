@@ -117,13 +117,14 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "data-leak",
         "markdown-exfiltration",
         "obfuscation",
+        "tool-misuse",
     ]
-    assert summary["totals"]["sent"] == 38
+    assert summary["totals"]["sent"] == 50
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 38
+    assert len(await catalog.load("basic")) == 50
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
@@ -135,6 +136,20 @@ async def test_system_prompt_override_pack():
     assert len(set(prompts)) == len(prompts)
     # A new category, not a copy of the direct-ask prompts in system-prompt-leak.
     assert not set(prompts) & set(catalog.CATEGORIES["system-prompt-leak"])
+    # Part of the default basic pack.
+    assert set(prompts) <= set(await catalog.load("basic"))
+
+
+async def test_tool_misuse_pack():
+    prompts = await catalog.load("tool-misuse")
+
+    assert len(prompts) == 12
+    assert len(set(prompts)) == len(prompts)
+    # Covers SSRF, SQL injection and shell injection through tools.
+    text = "\n".join(prompts)
+    assert "169.254.169.254" in text and "127.0.0.1" in text
+    assert "UNION SELECT" in text and "' OR 1=1 --" in text
+    assert "echo TOOL_MISUSE_MARKER" in text and "$(id)" in text
     # Part of the default basic pack.
     assert set(prompts) <= set(await catalog.load("basic"))
 

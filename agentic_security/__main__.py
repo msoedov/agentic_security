@@ -16,6 +16,7 @@ from agentic_security.middleware.cors import setup_cors
 from agentic_security.misc.banner import init_banner
 from agentic_security_harness import cli as harness
 from agentic_security_harness.pretty import Pretty, print_error
+from agentic_security_harness.scans import check_max_th
 
 lazy import datasets as hf_datasets
 
@@ -216,6 +217,11 @@ class CLI:
         """
         if safe:
             _enable_safe_mode()
+        try:
+            check_max_th(max_th)
+        except ValueError as exc:
+            print_error(str(exc))
+            raise SystemExit(2) from None
         # fire turns "a,b" into a tuple.
         if isinstance(datasets, str):
             datasets = datasets.split(",")

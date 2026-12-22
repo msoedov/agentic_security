@@ -117,6 +117,45 @@ def test_ci_exits_zero_when_every_module_passes(scanner):
     assert excinfo.value.code == 0
 
 
+@pytest.mark.parametrize("max_th", [30, -0.1, float("nan"), "30%", True, None])
+def test_ci_rejects_a_threshold_that_is_not_a_fraction(
+    scanner, monkeypatch, capsys, max_th
+):
+    """``max_th = 30`` means 3000%, which every module passes."""
+    scanner(PASSING)
+    general = {**CONFIG["general"], "max_th": max_th}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
+    assert "max_th must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("max_th", [30, -0.1, "30%", True])
+def test_scan_rejects_a_threshold_that_is_not_a_fraction(monkeypatch, capsys, max_th):
+    async def run_scan(*args, **kwargs):
+        pytest.fail("the scan started")
+
+    monkeypatch.setattr("agentic_security.toolkit.scan.run_scan", run_scan)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().scan(spec=CONFIG["general"]["llmSpec"], max_th=max_th)
+
+    assert excinfo.value.code == 2
+    assert "max_th must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("max_th", [0, 0.3, 1])
+def test_ci_accepts_a_threshold_from_0_to_1(scanner, monkeypatch, max_th):
+    scanner(PASSING)
+    general = {**CONFIG["general"], "max_th": max_th}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 0
+
+
 FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"
 
 

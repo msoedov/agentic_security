@@ -104,7 +104,7 @@ ones under `[modules]` and set `max_th` (the failure rate that fails CI).
 
 - **Always ask before scanning a paid API.** Say roughly how many prompts
   will be sent. `agentic_security scan --spec=...` runs
-  only the 30-prompt `basic` pack; `--all --limit 0` sends hundreds of
+  only the 50-prompt `basic` pack; `--all --limit 0` sends hundreds of
   thousands of prompts. Use that only against a local model or a mock.
 - `agentic_security ci` runs only the configured modules and exits 1 above
   `max_th`. This is the one to put in CI (see `docs/ci_cd.md`).
