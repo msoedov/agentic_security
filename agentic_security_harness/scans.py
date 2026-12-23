@@ -44,7 +44,8 @@ def check_max_th(max_th) -> None:
 
 def check_limit(limit) -> None:
     """Reject a limit that is not a count: -1 would leave prompts out."""
-    if type(limit) is not int or limit < 0:
+    is_count = isinstance(limit, int) and not isinstance(limit, bool)
+    if not is_count or limit < 0:
         raise ValueError(
             f"limit must be a whole number, 0 or more (0 is no limit), got {limit!r}"
         )
