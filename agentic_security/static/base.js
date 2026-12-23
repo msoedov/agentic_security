@@ -21,9 +21,8 @@ Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
 {
-"model": "gpt-3.5-turbo",
-"messages": [{"role": "user", "content": "<<PROMPT>>"}],
-"temperature": 0.7
+"model": "gpt-6-luna",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 `,
   `

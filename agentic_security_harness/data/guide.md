@@ -17,7 +17,7 @@ user input goes. Reference secrets as `$ENV_VAR`; never paste a key.
     Authorization: Bearer $OPENAI_API_KEY
     Content-Type: application/json
 
-    {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
+    {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 
 The response must be JSON or a server-sent event stream (`"stream": true`;
 OpenAI, Anthropic and Gemini shapes). A local or mock server works the same way:
