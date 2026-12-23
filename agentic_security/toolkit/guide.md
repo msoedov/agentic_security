@@ -75,6 +75,28 @@ could not be measured (bad spec, unreachable target, dataset did not load).
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.
 
+### Retest what got through
+
+    agesec scan --spec target.http --failed latest    # or a scan id
+
+After a fix, this sends only the attacks that got through that scan, under their
+dataset names. `--max_th` defaults to 0 here: one attack that still gets through
+exits 1. It exits 0 only when every one was sent and refused, or when that scan
+had none to send. It exits 2 when an attack got no answer, or when that scan had
+a dataset with status `ERROR`: the rerun lists that dataset as `ERROR` again.
+
+- `latest` is then the rerun, so repeating it sends only what is still open. Use
+  the id of the full scan to retest every attack from it.
+- An attack is not sent if the saved prompt is not what the target got: a
+  credential was masked, it was cut at 2048 characters, or the scan used
+  `--enable_multi_step_attack` (`prompt_altered` in the results). It counts as an
+  error: scan its dataset again.
+- Repeat `--mcp` if the first scan had it. `--datasets`, `--all` and
+  `--enable_multi_step_attack` are refused, and `--limit` does not apply.
+- `--sarif` writes no file if the rerun has any error or sends nothing.
+- With nothing to send, the JSON summary has `id` null, and nothing is saved.
+- A pass covers only these attacks. Finish with a full scan.
+
 ## 5. Get the data
 
     agesec report latest                      # the summary again
@@ -95,7 +117,8 @@ asked for from `data.json`, which has this shape:
                     failure_rate (percent of answered, null if none),
                     status ("PASS", "FAIL", "ERROR"), error (only if set)
     results[]       module, prompt, outcome ("got_through", "refused", "error"),
-                    reply, latency_seconds
+                    reply, latency_seconds, prompt_altered (true if the saved
+                    prompt is not what was sent)
 
 In a page:
 

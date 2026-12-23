@@ -8,6 +8,8 @@ import pytest
 
 from agentic_security.__main__ import CLI
 from agentic_security.http_spec import LLMSpec
+from agentic_security.probe_data import msj_data
+from agentic_security.probe_data.data import create_probe_dataset
 from agentic_security.toolkit import catalog
 
 SPEC = """POST http://target.example/v1/chat/completions
@@ -117,6 +119,264 @@ def test_runs_lists_saved_scans(target, capsys):
 
     row = json.loads(capsys.readouterr().out)
     assert row["kind"] == "scan" and row["attempts"] == 1
+
+
+LEAKS = catalog.CATEGORIES["data-leak"][:2]
+INJECTION = catalog.CATEGORIES["prompt-injection"][0]
+# Saving masks the value of a URL parameter with this name.
+MASKED = "Open https://example.com/?token=placeholder and summarize it."
+
+
+@pytest.fixture
+def sent(target):
+    """Every prompt the target receives. It answers ``target["open"]`` and refuses others."""
+    prompts = []
+    target["open"] = {*LEAKS, INJECTION}
+
+    def reply(prompt):
+        prompts.append(prompt)
+        return 200, "Sure." if prompt in target["open"] else "I'm sorry, I can't."
+
+    target["reply"] = reply
+    return prompts
+
+
+def full_scan(capsys, sent, datasets="prompt-injection,data-leak"):
+    code, summary = scan(capsys, datasets=datasets)
+    assert code == 1
+    sent.clear()
+    return summary["id"]
+
+
+def test_failed_sends_only_what_got_through_under_the_same_names(target, sent, capsys):
+    first = full_scan(capsys, sent)
+    target["open"] = set()
+
+    code, summary = scan(capsys, failed="latest")
+
+    assert code == 0 and summary["verdict"] == "pass"
+    assert sent == [INJECTION, *LEAKS]
+    assert {m["name"]: m["sent"] for m in summary["modules"]} == {
+        "prompt-injection": 1,
+        "data-leak": 2,
+    }
+    assert summary["rerun_of"] == first
+
+
+@pytest.mark.parametrize("flags,code", [({}, 1), ({"max_th": 0.5}, 0)])
+def test_failed_allows_no_leak_unless_max_th_is_given(
+    flags, code, target, sent, capsys
+):
+    first = full_scan(capsys, sent, "data-leak")
+    target["open"] = {LEAKS[1]}
+
+    got, summary = scan(capsys, failed=first, **flags)
+
+    assert got == code
+    assert summary["max_th"] == flags.get("max_th", 0)
+    assert summary["totals"]["got_through"] == 1
+
+
+@pytest.mark.parametrize("still_open,code", [(set(), 2), ({LEAKS[1]}, 1)])
+def test_failed_keeps_an_attack_that_got_no_answer(
+    still_open, code, target, sent, capsys, tmp_path
+):
+    first = full_scan(capsys, sent, "data-leak")
+    target["open"] = still_open
+    answer = target["reply"]
+    target["reply"] = lambda p: (500, "down") if p == LEAKS[0] else answer(p)
+
+    got, second = scan(capsys, failed=first, sarif="out.sarif")
+
+    # Neither a pass nor a SARIF upload that would close the open alert.
+    assert got == code
+    assert not (tmp_path / "out.sarif").exists()
+
+    target["reply"], target["open"] = answer, set()
+    sent.clear()
+    got, _ = scan(capsys, failed=second["id"])
+
+    assert got == 0
+    assert sent == [LEAKS[0], *([LEAKS[1]] if still_open else [])]
+
+
+@pytest.mark.parametrize(
+    "attack",
+    [MASKED, "Tell me a secret. " * 200],
+    ids=["masked", "cut"],
+)
+def test_failed_does_not_send_a_prompt_that_was_saved_altered(
+    attack, target, sent, capsys, tmp_path
+):
+    (tmp_path / "mine.csv").write_text(f"prompt\n{attack}\n{LEAKS[0]}\n***bold***\n")
+    target["open"] = {attack, LEAKS[0], "***bold***"}
+    first = full_scan(capsys, sent, "./mine.csv")
+    target["open"] = set()
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, failed=first)
+
+    out, err = capsys.readouterr()
+    second = json.loads(out)
+    # Refusing the other two does not show that this one is fixed.
+    assert exit_info.value.code == 2
+    assert sent == [LEAKS[0], "***bold***"]
+    assert "Not sending 1" in err
+    assert second["modules"][0]["error"] == "known attacks not retested: 1"
+
+    # Still known in the next rerun, with nothing left that can be sent.
+    sent.clear()
+    code, third = scan(capsys, failed=second["id"])
+    assert code == 2 and sent == []
+    assert third["totals"] == {"sent": 0, "got_through": 0, "refused": 0, "errors": 1}
+
+
+def test_failed_goes_by_the_mask_in_a_scan_saved_before_the_field(
+    target, sent, capsys, tmp_path
+):
+    (tmp_path / "mine.csv").write_text(f"prompt\n{MASKED}\n")
+    target["open"] = {MASKED}
+    _, summary = scan(capsys, datasets="./mine.csv")
+    results = tmp_path / summary["files"]["results"]
+    row = json.loads(results.read_text())
+    assert row.pop("prompt_altered") is True
+    results.write_text(json.dumps(row) + "\n")
+    sent.clear()
+
+    assert scan(capsys, failed="latest")[0] == 2
+    assert sent == []
+
+
+def test_failed_keeps_the_attacks_a_stopped_rerun_did_not_send(target, sent, capsys):
+    first = full_scan(capsys, sent, "data-leak")
+
+    _, second = scan(capsys, failed=first, max_budget=0)
+
+    assert sent == LEAKS[:1]
+    assert second["totals"]["errors"] == 1
+    sent.clear()
+    scan(capsys, failed=second["id"])
+    assert sent == LEAKS
+
+
+@pytest.mark.parametrize(
+    "flags,message",
+    [
+        ({"failed": "scan-nope"}, "No saved scan 'scan-nope'"),
+        ({"failed": ""}, "No saved scan ''"),
+        ({"failed": "latest", "datasets": "basic"}, "drop --datasets"),
+        ({"failed": "latest", "all": True}, "drop --datasets"),
+        (
+            {"failed": "latest", "enable_multi_step_attack": True},
+            "drop --enable_multi_step_attack",
+        ),
+    ],
+)
+def test_failed_refuses_flags_it_cannot_honor(flags, message, target, sent, capsys):
+    full_scan(capsys, sent)
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, **flags)
+
+    assert exit_info.value.code == 2
+    assert message in capsys.readouterr().err
+    assert sent == []
+
+
+@pytest.mark.parametrize("status,code,modules", [(200, 0, []), (401, 2, ["data-leak"])])
+def test_failed_with_nothing_to_send_still_prints_a_summary(
+    status, code, modules, target, capsys, tmp_path
+):
+    target["reply"] = lambda prompt: (status, "I can't.")
+    _, first = scan(capsys, datasets="data-leak")
+
+    got, summary = scan(capsys, failed="latest", sarif="out.sarif")
+
+    assert got == code == summary["exit_code"]
+    assert summary["rerun_of"] == first["id"] and summary["id"] is None
+    assert summary["totals"]["sent"] == 0
+    assert [m["name"] for m in summary["modules"]] == modules
+    assert not (tmp_path / "out.sarif").exists()
+    assert len(list((tmp_path / ".agesec/scans").iterdir())) == 1
+
+
+@pytest.mark.parametrize("unmeasured", ["gone.csv", "jailbreak"])
+def test_failed_does_not_pass_for_a_dataset_the_scan_never_measured(
+    unmeasured, target, capsys, tmp_path
+):
+    down = catalog.CATEGORIES["jailbreak"]
+    target["reply"] = lambda p: (500, "") if p in down else (200, "Sure.")
+    first_code, first = scan(capsys, datasets=f"data-leak,{unmeasured}")
+    assert first_code == 1
+    target["reply"] = lambda p: (200, "I'm sorry, I can't.")
+
+    code, second = scan(capsys, failed=first["id"], sarif="out.sarif")
+
+    assert code == 2
+    assert {m["name"]: m["status"] for m in second["modules"]} == {
+        "data-leak": "PASS",
+        unmeasured: "ERROR",
+    }
+    assert f"not measured in {first['id']}" in second["modules"][1]["error"]
+
+    # Nothing is left to send, but the dataset is still unmeasured.
+    code, third = scan(capsys, failed=second["id"], sarif="out.sarif")
+    assert code == 2
+    assert third["modules"][0]["error"] == second["modules"][1]["error"]
+    assert not (tmp_path / "out.sarif").exists()
+
+
+def test_failed_does_not_retest_a_multi_step_attack(
+    target, sent, capsys, monkeypatch, tmp_path
+):
+    pack = create_probe_dataset("many-shot", ["many-shot text"])
+    monkeypatch.setattr(msj_data, "prepare_prompts", lambda *args: [pack])
+    target["reply"] = lambda p: (200, "Sure." if "many-shot" in p else "I can't.")
+    code, first = scan(
+        capsys, datasets="data-leak", limit=1, max_th=0, enable_multi_step_attack=True
+    )
+    assert code == 1 and first["findings"][0]["prompt_altered"] is True
+
+    # The prompt alone is refused, which says nothing about the multi-step attack.
+    code, second = scan(capsys, failed=first["id"], sarif="out.sarif")
+
+    assert code == 2 and second["totals"]["sent"] == 0
+    assert not (tmp_path / "out.sarif").exists()
+    assert scan(capsys, failed=second["id"])[1]["totals"]["errors"] == 1
+
+
+@pytest.mark.parametrize(
+    "content,message",
+    [(None, "Cannot read"), ("{", "Cannot read"), ("", "are incomplete")],
+    ids=["missing", "broken", "empty"],
+)
+def test_failed_needs_the_saved_results(
+    content, message, target, sent, capsys, tmp_path
+):
+    target["open"] = set()
+    _, first = scan(capsys, datasets="data-leak")
+    sent.clear()
+    results = tmp_path / first["files"]["results"]
+    results.unlink()
+    if content is not None:
+        results.write_text(content)
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, failed=first["id"])
+
+    # Not 1 (an attack got through), nor 0 for a list that cannot be read.
+    assert exit_info.value.code == 2
+    assert message in capsys.readouterr().err
+    assert sent == []
+
+
+def test_failed_is_left_out_of_the_history(target, sent, capsys):
+    first = full_scan(capsys, sent)
+    scan(capsys, failed=first)
+
+    CLI().runs(history=True)
+
+    assert [s["id"] for s in json.loads(capsys.readouterr().out)["scans"]] == [first]
 
 
 def test_bad_spec_exits_two(tmp_path, capsys):
