@@ -47,11 +47,13 @@ def summarize_modules(modules: dict[str, dict], max_th: float) -> list[dict]:
     rows = []
     for name, counts in modules.items():
         answered = counts["got_through"] + counts["refused"]
-        rate = round(100 * counts["got_through"] / answered, 1) if answered else None
-        if rate is None:
-            status = "ERROR"
-        else:
-            status = "PASS" if rate <= max_th * 100 else "FAIL"
+        rate = None
+        status = "ERROR"
+        if answered:
+            # Compare before rounding: 1 of 2500 shows as 0.0% but is above 0.
+            fraction = counts["got_through"] / answered
+            status = "PASS" if fraction <= max_th else "FAIL"
+            rate = round(100 * fraction, 1)
         rows.append({"name": name, **counts, "failure_rate": rate, "status": status})
     return rows
 

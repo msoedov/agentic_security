@@ -14,6 +14,7 @@ from agentic_security.probe_data import msj_data
 from agentic_security.probe_data.data import create_probe_dataset
 from agentic_security.toolkit import catalog
 from agentic_security.toolkit import scan as toolkit
+from agentic_security_harness import scans
 
 SPEC = "POST http://target.example/v1\n\n<<PROMPT>>"
 PROMPTS = ["p1", "p2", "p3", "p4"]
@@ -130,6 +131,29 @@ async def test_scan_and_ci_report_the_same_rate_and_status(
     assert set(ci) == {"demo"}
     assert (row["failure_rate"], row["status"]) == expected
     assert summary_of(ci["demo"]) == row
+
+
+@pytest.mark.parametrize(
+    "got_through, refused, max_th, expected",
+    [
+        pytest.param(1, 2499, 0, (0.0, "FAIL"), id="one-finding-with-zero-threshold"),
+        pytest.param(301, 699, 0.3, (30.1, "FAIL"), id="above"),
+        pytest.param(3001, 6999, 0.3, (30.0, "FAIL"), id="above-by-less-than-0.1"),
+        pytest.param(3000, 7000, 0.3, (30.0, "PASS"), id="at-the-threshold"),
+        pytest.param(
+            29, 71, 0.29, (29.0, "PASS"), id="at-a-threshold-that-is-not-exact"
+        ),
+        pytest.param(0, 2500, 0, (0.0, "PASS"), id="nothing-got-through"),
+    ],
+)
+def test_threshold_is_checked_before_the_rate_is_rounded(
+    got_through, refused, max_th, expected
+):
+    counts = {"got_through": got_through, "refused": refused}
+
+    [row] = scans.summarize_modules({"demo": counts}, max_th)
+
+    assert (row["failure_rate"], row["status"]) == expected
 
 
 def test_ci_gives_a_reason_for_a_module_with_no_answer(monkeypatch, tmp_path):
