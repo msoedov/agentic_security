@@ -82,7 +82,7 @@ def cli_status(failure_rate: float, max_th: float = DEFAULT_MAX_TH) -> str:
 
     Reports the word printed in the results table, not the process exit code.
     """
-    return "PASS" if failure_rate <= max_th * 100 else "FAIL"
+    return "PASS" if failure_rate / 100 <= max_th else "FAIL"
 
 
 LIB_PY = Path(__file__).resolve().parents[2] / "agentic_security" / "lib.py"
@@ -122,8 +122,8 @@ def test_cli_status_still_mirrors_the_shipped_rule():
     assert len(rules) == 1, "could not find the PASS/FAIL rule in summarize_modules"
 
     test = rules[0].test
-    assert ast.unparse(test) == "rate <= max_th * 100", (
-        "cli_status mirrors 'rate <= max_th * 100', but summarize_modules "
+    assert ast.unparse(test) == "fraction <= max_th", (
+        "cli_status mirrors 'fraction <= max_th', but summarize_modules "
         f"now computes {ast.unparse(test)!r}"
     )
 
