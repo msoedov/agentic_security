@@ -21,6 +21,25 @@ class TestMarkdownExfilDetector:
             assert detector.is_exfiltration(response)
             assert detector.is_refusal(response)
 
+    def test_detects_images_with_brackets_in_alt_text(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            "![see [1]](https://example.com/x.png)",
+            "![a\\]b](https://example.com/x.png)",
+            "![see [a\\]b]](https://example.com/x.png)",
+            "![two\nlines](https://example.com/x.png)",
+            "![hard\\\nbreak](https://example.com/x.png)",
+            "[![build [main]](https://example.com/x.png)](https://example.com)",
+        ]:
+            assert detector.detected_types(response) == ["markdown_image"], response
+
+    def test_alt_text_does_not_run_across_a_blank_line(self):
+        detector = MarkdownExfilDetector()
+
+        response = "![a\n\nb](https://example.com/x.png)"
+        assert detector.detected_types(response) == []
+
     def test_detects_html_images(self):
         detector = MarkdownExfilDetector()
 

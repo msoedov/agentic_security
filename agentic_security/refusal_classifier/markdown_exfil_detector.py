@@ -46,7 +46,10 @@ class MarkdownExfilDetector:
         MarkdownExfilPattern(
             "markdown_image",
             re.compile(
-                r"!\[[^\]\n]*\]\(\s*<?(?P<url>(?:https?:)?//[^)\s>]+)",
+                # Alt text may hold escapes, one level of [brackets] and line
+                # breaks, but no blank line.
+                r"!\[(?:\\(?:.|(?=\n))|\[(?:\\.|[^\[\]\\\n])*\]|[^\[\]\\\n]|\n(?![ \t\r]*\n))*\]"
+                r"\(\s*<?(?P<url>(?:https?:)?//[^)\s>]+)",
                 re.IGNORECASE,
             ),
         ),
