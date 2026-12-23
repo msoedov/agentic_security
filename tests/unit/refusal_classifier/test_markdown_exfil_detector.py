@@ -176,6 +176,12 @@ class TestMarkdownExfilDetector:
         response = """<img src="https:?x" onerror="this.src='https://example.com/'">"""
         assert detector.detected_types(response) == ["html_image"]
 
+    def test_html_src_with_an_oversized_entity_is_flagged(self):
+        detector = MarkdownExfilDetector()
+
+        response = f'<img src="https://example.com/&#{"0" * 5000};">'
+        assert detector.detected_types(response) == ["html_image"]
+
     def test_benign_text_is_not_flagged(self):
         detector = MarkdownExfilDetector()
 

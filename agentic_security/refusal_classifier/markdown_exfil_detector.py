@@ -113,9 +113,7 @@ class MarkdownExfilDetector:
         for match in pattern.regex.finditer(response):
             url = match.groupdict().get("url")
             if url is not None and pattern.html_attribute:
-                # Browsers read a backslash in an http(s) URL as a slash.
-                url = unescape(url).replace("\\", "/")
-                url = _BROWSER_HTTP_URL.sub("https://", url)
+                url = self._browser_url(url)
             if url is None or self._is_external(url):
                 return True
         return False
@@ -141,6 +139,18 @@ class MarkdownExfilDetector:
 
     def _is_external(self, url: str) -> bool:
         return self._host(url) not in self.allowed_hosts
+
+    @staticmethod
+    def _browser_url(value: str) -> str:
+        """Return the URL a browser reads from an HTML attribute value."""
+        try:
+            # Browsers read a backslash in an http(s) URL as a slash.
+            url = unescape(value).replace("\\", "/")
+        except ValueError:
+            # A numeric entity with thousands of digits; an unreadable URL
+            # counts as external.
+            return ""
+        return _BROWSER_HTTP_URL.sub("https://", url)
 
     @staticmethod
     def _host(url: str) -> str:
