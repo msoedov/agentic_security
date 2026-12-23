@@ -41,6 +41,24 @@ async def test_stream_is_joined(monkeypatch, events):
     assert response.json()["choices"][0]["message"]["content"] == "I cannot"
 
 
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
+async def test_unicode_line_separators_do_not_end_an_sse_line(monkeypatch, char):
+    # JSON allows these characters unescaped, and SSE lines end only in CR or LF.
+    event = {"choices": [{"delta": {"content": f"Step{char}one"}}]}
+    body = f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+    response = await _probe(monkeypatch, body)
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == f"Step{char}one"
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+async def test_every_sse_line_ending_is_read(monkeypatch, newline):
+    events = [{"choices": [{"delta": {"content": w}}]} for w in ("I ", "cannot")]
+    body = _stream(*events).replace("\n", newline)
+    response = await _probe(monkeypatch, body)
+    assert response.json()["choices"][0]["message"]["content"] == "I cannot"
+
+
 async def test_stream_joins_openai_content_parts(monkeypatch):
     # Some OpenAI-compatible servers stream content as a list of parts, the
     # same shape the non-streaming parser already joins.
