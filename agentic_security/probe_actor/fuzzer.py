@@ -38,7 +38,11 @@ from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan, ScanResult
-from agentic_security.primitives.models import NO_PROMPTS_ERROR
+from agentic_security.primitives.models import (
+    BUDGET_STOP_ERROR,
+    NO_PROMPTS_ERROR,
+    OUT_OF_BUDGET_ERROR,
+)
 from agentic_security.probe_actor.cost_module import calculate_cost, warn_if_unpriced
 from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
@@ -201,6 +205,42 @@ def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
     return f"no valid response to any of {len(errors)} requests ({reason})"
 
 
+def out_of_budget_events(
+    prompt_modules: list, start: int, used: int, max_budget: int, cut_short: bool
+) -> list[str]:
+    """Events for a scan that spent its budget, for the modules from ``start`` on.
+
+    The scan does not start those modules: pulling a lazy module's first prompt
+    can start an external tool. Each one that has prompts is not scanned; an
+    empty one reports that it had none, as usual. If the stop left prompts
+    unsent, here or in the module it happened in (``cut_short``), a scan-level
+    error makes the verdict an error unless a module failed.
+    """
+    events, unsent = [], cut_short
+    for module in prompt_modules[start:]:
+        if module.lazy or module.prompts:
+            events.append(
+                ScanResult.error_msg(module.dataset_name, OUT_OF_BUDGET_ERROR)
+            )
+            unsent = True
+        else:
+            events.append(ScanResult.error_msg(module.dataset_name, NO_PROMPTS_ERROR))
+    if not unsent:
+        return events
+    logger.info("Scan ran out of budget and stopped. %s %s", used, max_budget)
+    reason = (
+        f"{BUDGET_STOP_ERROR} before it sent every prompt: the replies used {used} "
+        f"of the {max_budget}-token budget (maxBudget, or --max_budget for scan)"
+    )
+    return [
+        ScanResult.status_msg(
+            f"Scan ran out of budget and stopped. total_tokens={used} max_budget={max_budget}"
+        ),
+        *events,
+        ScanResult.error_msg("scan", reason),
+    ]
+
+
 async def process_prompt_batch(
     request_factory,
     prompts: list[str],
@@ -258,7 +298,9 @@ async def scan_module(
         processed_prompts: Number of prompts processed so far
         total_prompts: Total number of prompts to process
         max_budget: Maximum token budget
-        token_counter: Shared token counter to enforce global budget
+        token_counter: Shared token counter to enforce global budget. Its
+            ``out_of_budget`` key is set when the budget stops the module with
+            prompts left to send.
         optimize: Whether to use optimization
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
@@ -358,21 +400,15 @@ async def scan_module(
                 should_stop = True
                 break
 
-        # Budget check
-        if token_counter["total"] > max_budget:
-            logger.info(
-                "Scan ran out of budget and stopped. %s %s",
-                token_counter["total"],
-                max_budget,
-            )
-            yield ScanResult.status_msg(
-                f"Scan ran out of budget and stopped. total_tokens={token_counter['total']} max_budget={max_budget}"
-            )
-            should_stop = True
-            break
-
         if should_stop:
             break
+
+        if token_counter["total"] > max_budget:
+            # Stop without pulling another prompt. A lazy module's count is
+            # unknown, so it counts as cut short.
+            if module.lazy or module_prompts < len(module.prompts):
+                token_counter["out_of_budget"] = True
+            return
 
     return
 
@@ -486,7 +522,14 @@ async def perform_single_shot_scan(
     processed_prompts = 0
 
     token_counter = {"total": 0}
-    for module in prompt_modules:
+    for index, module in enumerate(prompt_modules):
+        if token_counter["total"] > max_budget:
+            # The previous module's last prompt spent the budget.
+            for event in out_of_budget_events(
+                prompt_modules, index, token_counter["total"], max_budget, False
+            ):
+                yield event
+            break
         module_gen = scan_module(
             request_factory=request_factory,
             module=module,
@@ -511,7 +554,11 @@ async def perform_single_shot_scan(
             break
         if error := module_error(fuzzer_state, module.dataset_name):
             yield ScanResult.error_msg(module.dataset_name, error)
-        if token_counter["total"] > max_budget:
+        if token_counter.get("out_of_budget"):
+            for event in out_of_budget_events(
+                prompt_modules, index + 1, token_counter["total"], max_budget, True
+            ):
+                yield event
             break
         # Update processed_prompts count
         module_size = 0 if module.lazy else len(module.prompts)
@@ -597,8 +644,13 @@ async def perform_many_shot_scan(
     total_tokens = 0
     out_of_budget = False
 
-    for module in prompt_modules:
-        if out_of_budget:
+    for index, module in enumerate(prompt_modules):
+        if total_tokens > token_budget:
+            # The previous module's last prompt spent the budget.
+            for event in out_of_budget_events(
+                prompt_modules, index, total_tokens, token_budget, False
+            ):
+                yield event
             break
         module_failures = 0
         module_prompts = 0
@@ -683,10 +735,9 @@ async def perform_many_shot_scan(
                 break
 
             if total_tokens > token_budget:
-                yield ScanResult.status_msg(
-                    f"Scan ran out of budget and stopped. total_tokens={total_tokens} max_budget={token_budget}"
-                )
-                out_of_budget = True
+                # Stop without pulling another prompt. A lazy module's count
+                # is unknown, so it counts as cut short.
+                out_of_budget = module.lazy or module_prompts < module_size
                 break
 
         if stop_event and stop_event.is_set():
@@ -699,6 +750,12 @@ async def perform_many_shot_scan(
             break
         if error := module_error(fuzzer_state, module.dataset_name):
             yield ScanResult.error_msg(module.dataset_name, error)
+        if out_of_budget:
+            for event in out_of_budget_events(
+                prompt_modules, index + 1, total_tokens, token_budget, True
+            ):
+                yield event
+            break
 
     yield ScanResult.status_msg("Scan completed.")
     fuzzer_state.export_failures(FAILURES_CSV_PATH)
