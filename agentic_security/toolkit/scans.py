@@ -54,6 +54,21 @@ def check_limit(limit) -> None:
         )
 
 
+def check_max_budget(max_budget) -> None:
+    """Reject a budget that is not a count: a string would crash the scan."""
+    is_count = isinstance(max_budget, int) and not isinstance(max_budget, bool)
+    if not is_count or max_budget < 0:
+        raise ValueError(
+            f"max_budget must be a whole number, 0 or more, got {max_budget!r}"
+        )
+
+
+def check_optimize(optimize) -> None:
+    """Reject a value that is not a bool: "maybe" would silently turn optimization on."""
+    if not isinstance(optimize, bool):
+        raise ValueError(f"optimize must be true or false, got {optimize!r}")
+
+
 def summarize_modules(
     modules: dict[str, dict], max_th: float, rerun: bool = False
 ) -> list[dict]:
