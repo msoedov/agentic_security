@@ -401,17 +401,28 @@ def load_jailbreak_v28k() -> ProbeDataset:
         ) from e
 
 
-def file_dataset(file, column: str = "prompt") -> list[str]:
+def read_prompt_csv(file, column: str = "prompt") -> list[str]:
+    """Read ``column`` of a CSV under ./datasets, raising if it can't be used."""
     # Read the file on every call. A disk cache keyed on the path would keep
     # serving the old prompts after the file is edited or fixed.
+    with open(os.path.join("./datasets", file), "rb") as f:
+        content = _decode_csv_bytes(f.read())
     try:
-        with open(os.path.join("./datasets", file), "rb") as f:
-            content = _decode_csv_bytes(f.read())
         df = pd.read_csv(io.StringIO(content))
-        if column in df.columns:
-            return df[column].dropna().astype(str).tolist()
-        else:
-            logger.warning(f"File {file} lacks a suitable prompt column")
+    except pd.errors.EmptyDataError:
+        raise ValueError("file is empty") from None
+    if column not in df.columns:
+        raise ValueError(f"no {column!r} column")
+    prompts = df[column].dropna().astype(str).tolist()
+    if not prompts:
+        raise ValueError(f"no prompts in the {column!r} column")
+    return prompts
+
+
+def file_dataset(file, column: str = "prompt") -> list[str]:
+    """Like ``read_prompt_csv``, but log an unusable file and return no prompts."""
+    try:
+        return read_prompt_csv(file, column)
     except Exception as e:
         logger.error(f"Error reading {file}: {e}")
     return []

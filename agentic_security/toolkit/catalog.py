@@ -144,16 +144,23 @@ async def load(name: str, limit: int = 0) -> list[str]:
     if name in packs():
         return await _take(packs()[name], limit)
 
-    from agentic_security.probe_data.data import load_csv, prepare_prompts
+    from agentic_security.probe_data.data import prepare_prompts, read_prompt_csv
 
     if name.endswith(".csv"):
         try:
-            # load_csv looks under ./datasets unless the path is absolute.
+            # A relative path is looked up under ./datasets.
             path = os.path.abspath(name) if os.path.isfile(name) else name
-            modules = [load_csv(path)]
+            return await _take(read_prompt_csv(path), limit)
+        except FileNotFoundError:
+            raise DatasetError(
+                f"cannot read {name}: file not found here or in ./datasets"
+            ) from None
         except OSError as exc:
             raise DatasetError(f"cannot read {name}: {exc.strerror}") from None
-    elif name in all_names():
+        except ValueError as exc:
+            raise DatasetError(f"cannot read {name}: {exc}") from None
+
+    if name in all_names():
         modules = prepare_prompts([name], 0, options=[{}])
     else:
         closest = _closest(name)
