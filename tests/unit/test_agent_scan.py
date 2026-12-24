@@ -65,6 +65,27 @@ def test_compliance_fails_and_lists_findings(target, capsys):
     assert "sk-test" not in json.dumps(summary)
 
 
+@pytest.mark.parametrize("limit", [-1, 2.5, "abc", True])
+def test_scan_rejects_a_limit_that_is_not_a_count(target, capsys, limit):
+    """``--limit=-1`` left prompts out of a scan that then passed."""
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", limit=limit)
+
+    assert exit_info.value.code == 2
+    assert "limit must be a whole number, 0 or more" in capsys.readouterr().err
+    assert sent == []
+
+
+def test_limit_0_sends_every_prompt(target, capsys):
+    code, summary = scan(capsys, datasets="data-leak", limit=0)
+
+    assert code == 0
+    assert summary["totals"]["sent"] == len(catalog.packs()["data-leak"])
+
+
 @pytest.mark.parametrize("datasets", ["basic", "nope"])
 def test_nothing_measured_is_an_error_not_a_pass(datasets, target, capsys):
     target["reply"] = lambda prompt: (401, "bad key")

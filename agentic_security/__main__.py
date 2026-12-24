@@ -361,6 +361,7 @@ class CLI:
         if safe:
             _enable_safe_mode()
         try:
+            scans.check_limit(limit)
             scans.check_max_th(max_th)
         except ValueError as exc:
             print_error(str(exc))

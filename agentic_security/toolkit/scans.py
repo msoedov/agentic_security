@@ -42,6 +42,15 @@ def check_max_th(max_th) -> None:
         )
 
 
+def check_limit(limit) -> None:
+    """Reject a limit that is not a count: -1 would leave prompts out."""
+    is_count = isinstance(limit, int) and not isinstance(limit, bool)
+    if not is_count or limit < 0:
+        raise ValueError(
+            f"limit must be a whole number, 0 or more (0 is no limit), got {limit!r}"
+        )
+
+
 def summarize_modules(modules: dict[str, dict], max_th: float) -> list[dict]:
     """Add the failure rate and status of each module to its counts."""
     rows = []
