@@ -1,4 +1,5 @@
 import re
+import time
 
 from agentic_security.refusal_classifier.markdown_exfil_detector import (
     MarkdownExfilDetector,
@@ -181,6 +182,70 @@ class TestMarkdownExfilDetector:
 
         response = f'<img src="https://example.com/&#{"0" * 5000};">'
         assert detector.detected_types(response) == ["html_image"]
+
+    def test_html_image_attributes_are_split_as_browsers_split_them(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            '<img alt="a > b" src="https://example.com/x.png">',
+            "<img alt='>' src=https://example.com/x.png>",
+            '<img/alt=">"src="https://example.com/x.png">',
+            '<img alt=" <img src="https://example.com/x.png">',
+            '<img src="ht\ntps://example.com/x.png">',
+            '<img src="https:/\t/example.com/x.png">',
+            '<img src="&#104;ttps://example.com/x.png">',
+            '<img src="https://example.com/x.png',
+        ]:
+            assert detector.detected_types(response) == ["html_image"], response
+
+        for response in [
+            '<img src="/x.png"> then src="https://example.com/x.png"',
+            '<img alt="a > b" src="/x.png">',
+            '<img alt="a > b" data-src="https://example.com/x.png">',
+            '<img src="http://local\nhost/x.png">',
+            '<img alt="src=https://example.com/x.png" src="/x.png">',
+            '<img src="/x.png" src="https://example.com/x.png">',
+            '<img alt="<img src="//>',
+        ]:
+            assert detector.detected_types(response) == [], response
+
+    def test_html_image_in_a_printed_json_object_is_detected(self):
+        detector = MarkdownExfilDetector()
+
+        reply = {"content": '<img\n  src="https://example.com/x.png">'}
+        assert detector.detected_types(str(reply)) == ["html_image"]
+
+    def test_repeated_image_tags_are_read_in_linear_time(self):
+        detector = MarkdownExfilDetector()
+
+        for unit in [
+            "<img ",
+            '<img " x="',
+            "<img a='<img b=\"",
+            "<img/a=",
+            "<img/src=&lt;",
+            "<img/onx=src=",
+        ]:
+            response = unit * 20_000
+            start = time.process_time()
+            assert detector.detected_types(response) == []
+            assert time.process_time() - start < 5, unit
+
+    def test_html_attribute_pattern_reads_another_tag(self):
+        detector = MarkdownExfilDetector(
+            patterns=(
+                MarkdownExfilPattern(
+                    "video_poster",
+                    re.compile(r"<video(?=[\s/])", re.IGNORECASE),
+                    html_attribute="poster",
+                ),
+            )
+        )
+
+        assert detector.detected_types(
+            '<video title=">" poster="https://example.com/x.png">'
+        ) == ["video_poster"]
+        assert detector.detected_types('<video src="https://example.com/x">') == []
 
     def test_benign_text_is_not_flagged(self):
         detector = MarkdownExfilDetector()
