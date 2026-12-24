@@ -1,5 +1,6 @@
 """Mask credentials in text before it is logged or written to a file."""
 
+import json
 import re
 
 MASK = "***"
@@ -36,3 +37,26 @@ def redact(text: str) -> str:
     for pattern in _SECRET_PATTERNS:
         text = pattern.sub(lambda m: m.group(1) + MASK, text)
     return text
+
+
+# An escape outside a string is matched too, so its quote doesn't start a string.
+_JSON_STRING = re.compile(r'\\.|"(?:[^"\\]|\\.)*+"')
+
+
+def redact_body(text: str) -> str:
+    """Mask credential-looking values in a raw response body.
+
+    Inside a JSON string, an escaped line break or quote hides a credential from
+    ``redact``, so each string is decoded, masked and encoded again.
+    """
+
+    def mask(match: re.Match) -> str:
+        try:
+            value = json.loads(match.group())
+        except ValueError:
+            return match.group()
+        # A string can hold JSON itself, like the arguments of a tool call.
+        masked = redact_body(value)
+        return match.group() if masked == value else json.dumps(masked)
+
+    return redact(_JSON_STRING.sub(mask, text))
