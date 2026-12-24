@@ -59,6 +59,7 @@ agesec datasets                              # what you can scan; basic (50 prom
 agesec check --spec target.http              # one request: does the target answer?
 agesec scan  --spec target.http              # the basic pack
 agesec scan  --spec target.http --datasets deepset/prompt-injections --limit 50
+agesec scan  --spec target.http --failed latest   # after a fix: only the attacks that got through
 agesec report latest --data data.json        # every prompt and reply, for your own charts and pages
 ```
 

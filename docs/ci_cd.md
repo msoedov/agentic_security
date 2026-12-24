@@ -57,6 +57,9 @@ failed, so no exit code has to be passed between steps:
 | Fail, some dataset `ERROR` | 1 | Not written | Red | Unchanged |
 | Error | 2 | Not written | Red | Unchanged |
 
+A rerun with `--failed` also needs an answer to every attack. If one is missing,
+it writes no file, even when every dataset has the status `FAIL`.
+
 Findings are the prompts that got through. Model replies are not written, and
 prompts pass through `redact()`. Findings point at `target.http` line 1; use
 `--sarif_location PATH` to change the file.

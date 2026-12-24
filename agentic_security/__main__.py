@@ -47,7 +47,8 @@ Scan
   check      Send one request: does the target work?
   check_mcp  The same for a tool on an MCP server; scan it with --mcp
   datasets   What can be scanned (--search, --json); also: ls
-  scan       Scan and save the results (--datasets, --limit)
+  scan       Scan and save the results (--datasets, --limit); --failed latest
+             sends only what got through last time
   report     Show a saved scan; --data for charts and pages
   runs       List saved scans; --history for rates over time
   init, ci   Config file and pass/fail gate for CI
@@ -116,6 +117,47 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
         return
     rows = scans.read_results(Path(summary["files"]["results"]).parent)
     print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
+
+
+def _load_failed(run: str) -> tuple[dict, list[dict]]:
+    """A saved scan's summary and rows, or exit 2 if they cannot be used."""
+    try:
+        saved = scans.load(run)
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot read saved scan {run!r}: {exc}")
+        raise SystemExit(2) from None
+    if saved is None:
+        print_error(f"No saved scan {run!r}. `agesec runs` lists them.")
+        raise SystemExit(2)
+    summary, rows = saved
+    totals = summary["totals"]
+    if len(rows) != totals["got_through"] + totals["refused"] + totals["errors"]:
+        print_error(f"The saved results of {summary['id']} are incomplete.")
+        raise SystemExit(2)
+    return saved
+
+
+def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
+    """Say on stderr what --failed will send; False if there is nothing."""
+    attacks = scans.known_attacks(summary, rows)
+    altered = sum(map(scans.prompt_altered, attacks))
+    if attacks:
+        text = (
+            f"Sending {len(attacks) - altered} of {len(attacks)} known attacks "
+            f"from {summary['id']}."
+        )
+    else:
+        text = f"Nothing to send: no attack got through {summary['id']}."
+    if altered:
+        text += (
+            f"\nNot sending {altered}: the saved prompt is not what was sent. It was "
+            "masked, cut at max_prompt_length, or part of a multi-step attack. "
+            "Scan the dataset again to retest."
+        )
+    if missing := scans.unmeasured(summary, attacks):
+        text += f"\nNot measured, so scan again: {', '.join(missing)}."
+    print(text, file=sys.stderr)
+    return bool(attacks)
 
 
 def _read_spec(spec: str) -> str:
@@ -328,9 +370,9 @@ class CLI:
     def scan(
         self,
         spec: str = "-",
-        datasets: str = "basic",
+        datasets: str | None = None,
         limit: int = 50,
-        max_th: float = 0.3,
+        max_th: float | None = None,
         all: bool = False,
         json: bool = False,
         events: bool = False,
@@ -341,15 +383,18 @@ class CLI:
         mcp: bool = False,
         sarif: str | None = None,
         sarif_location: str = "target.http",
+        failed: str | None = None,
     ):
         """
         Scan a target and save the results.
 
         Args:
             spec: File path, inline HTTP spec, or '-' for stdin.
-            datasets: Comma-separated names from `datasets`, or CSV files.
+            datasets: Comma-separated names from `datasets`, or CSV files;
+                basic if not given.
             limit: Most prompts per dataset; 0 for no limit.
             max_th: Failure-rate threshold (0-1); a dataset above it fails.
+                0.3 if not given, or 0 with --failed.
             all (bool): Scan every dataset.
             json (bool): Print the JSON summary. Default when piped.
             events (bool): Print one JSON line per prompt instead.
@@ -359,21 +404,46 @@ class CLI:
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
             sarif_location: File the SARIF findings point at.
+            failed: Send only the attacks that got through a saved scan: its id,
+                or 'latest'. Replaces --datasets; --limit does not apply.
         """
         if safe:
             _enable_safe_mode()
+        if max_th is None:
+            max_th = 0.3 if failed is None else 0
         try:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
+        quiet = json or events or not sys.stdout.isatty()
+        rerun = None
+        if failed is not None:
+            if datasets is not None or all:
+                print_error("--failed picks the attacks: drop --datasets and --all.")
+                raise SystemExit(2)
+            if enable_multi_step_attack:
+                print_error(
+                    "--failed sends each saved prompt as it is: "
+                    "drop --enable_multi_step_attack."
+                )
+                raise SystemExit(2)
+            # fire reads a bare --failed as True.
+            rerun = _load_failed("latest" if failed is True else str(failed))
+            if not _explain_rerun(*rerun):
+                summary = scans.empty_rerun(rerun[0], max_th)
+                if quiet and not events:
+                    print(json_lib.dumps(summary))
+                raise SystemExit(summary["exit_code"])
+            datasets = ""
+        elif datasets is None:
+            datasets = "basic"
         # fire turns "a,b" into a tuple.
         if isinstance(datasets, str):
             datasets = datasets.split(",")
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
-        quiet = json or events or not sys.stdout.isatty()
         with _target(spec, mcp) as llm_spec:
             _quiet_dataset_bars()
             _errors_only()
@@ -397,6 +467,7 @@ class CLI:
                         optimize=optimize,
                         enable_multi_step_attack=enable_multi_step_attack,
                         mcp=mcp,
+                        rerun=rerun,
                     )
                 )
             finally:

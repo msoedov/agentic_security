@@ -30,6 +30,8 @@ def all_measured(summary: dict) -> bool:
     scan that skipped a module must not upload a log that looks complete.
     """
     modules = summary.get("modules", [])
+    if "rerun_of" in summary and summary["totals"]["errors"]:
+        return False  # a known attack was not retested, so its alert must stay
     return bool(modules) and all(m.get("status") in ("PASS", "FAIL") for m in modules)
 
 

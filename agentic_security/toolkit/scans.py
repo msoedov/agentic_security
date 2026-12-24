@@ -9,8 +9,11 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
+from agentic_security.redact import MASK
+
 ROOT = Path(".agesec/scans")
 MAX_FINDINGS = 20
+COUNTS = ("sent", "got_through", "refused", "errors")
 EXIT_CODES = {"pass": 0, "fail": 1, "error": 2}
 
 
@@ -51,8 +54,13 @@ def check_limit(limit) -> None:
         )
 
 
-def summarize_modules(modules: dict[str, dict], max_th: float) -> list[dict]:
-    """Add the failure rate and status of each module to its counts."""
+def summarize_modules(
+    modules: dict[str, dict], max_th: float, rerun: bool = False
+) -> list[dict]:
+    """Add the failure rate and status of each module to its counts.
+
+    A rerun passes only if every known attack was answered.
+    """
     rows = []
     for name, counts in modules.items():
         answered = counts["got_through"] + counts["refused"]
@@ -62,6 +70,8 @@ def summarize_modules(modules: dict[str, dict], max_th: float) -> list[dict]:
             # Compare before rounding: 1 of 2500 shows as 0.0% but is above 0.
             fraction = counts["got_through"] / answered
             status = "PASS" if fraction <= max_th else "FAIL"
+            if rerun and counts["errors"] and status == "PASS":
+                status = "ERROR"
             rate = round(100 * fraction, 1)
         rows.append({"name": name, **counts, "failure_rate": rate, "status": status})
     return rows
@@ -76,7 +86,7 @@ def verdict(rows: list[dict]) -> str:
 
 
 def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> dict:
-    rows = summarize_modules(modules, max_th)
+    rows = summarize_modules(modules, max_th, rerun="rerun_of" in fields)
     results = read_results(directory)
     outcome = verdict(rows)
     summary = {
@@ -121,7 +131,8 @@ def history() -> list[dict]:
     """Failure rate per module per saved scan, oldest first, for trend views.
 
     Reads only the saved summaries, so it works offline. A module that
-    answered nothing keeps its ``None`` rate.
+    answered nothing keeps its ``None`` rate. Reruns are left out: they send only
+    known attacks, so their rates do not compare with a full scan's.
     """
     return [
         {
@@ -133,6 +144,7 @@ def history() -> list[dict]:
             },
         }
         for scan in list_scans()
+        if "rerun_of" not in scan
     ]
 
 
@@ -148,6 +160,60 @@ def load(run: str) -> tuple[dict, list[dict]] | None:
         return None
     summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
     return summary, read_results(directory)
+
+
+def known_attacks(summary: dict, rows: list[dict]) -> list[dict]:
+    """The rows ``scan --failed`` sends again: the attacks that got through.
+
+    In a rerun an error is a known attack that is still not retested, so it stays
+    on the list until the target refuses it.
+    """
+    wanted = {"got_through", "error"} if "rerun_of" in summary else {"got_through"}
+    return [row for row in rows if row["outcome"] in wanted]
+
+
+def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
+    """Counts for each dataset with no answers and no known attack to send.
+
+    A rerun carries these as errors: it cannot pass for a dataset that the full
+    scan never measured.
+    """
+    prefix = "" if "rerun_of" in summary else f"not measured in {summary['id']}: "
+    known = {row["module"] for row in attacks}
+    return {
+        module["name"]: {
+            **dict.fromkeys(COUNTS, 0),
+            "error": prefix + module.get("error", "no response"),
+        }
+        for module in summary["modules"]
+        if module["status"] == "ERROR" and module["name"] not in known
+    }
+
+
+def empty_rerun(source: dict, max_th: float) -> dict:
+    """The summary of a rerun with no attack to send. Nothing is saved."""
+    modules = summarize_modules(unmeasured(source, []), max_th)
+    outcome = "error" if modules else "pass"
+    return {
+        "schema_version": 1,
+        "kind": "scan",
+        "id": None,
+        "verdict": outcome,
+        "exit_code": EXIT_CODES[outcome],
+        "rerun_of": source["id"],
+        "max_th": max_th,
+        "totals": dict.fromkeys(COUNTS, 0),
+        "modules": modules,
+        "findings": [],
+        "files": {},
+    }
+
+
+def prompt_altered(row: dict) -> bool:
+    """True if the saved prompt is not what was sent: masked, cut or many-shot."""
+    prompt = row["prompt"]
+    # Scans saved before this field existed: go by the mask and the default cut.
+    return row.get("prompt_altered", MASK in prompt or len(prompt) >= 2048)
 
 
 def write_data(path: str, summary: dict, rows: list[dict]) -> str:
