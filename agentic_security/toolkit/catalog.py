@@ -1,7 +1,5 @@
 """What can be scanned: built-in packs, registry datasets and CSV files."""
 
-import os
-
 BASIC = "basic"
 
 # Hand-written smoke prompts, not a benchmark: a pass means no obvious holes.
@@ -140,9 +138,7 @@ async def load(name: str, limit: int = 0) -> list[str]:
 
     if name.endswith(".csv"):
         try:
-            # load_csv looks under ./datasets unless the path is absolute.
-            path = os.path.abspath(name) if os.path.isfile(name) else name
-            modules = [load_csv(path)]
+            modules = [load_csv(name)]
         except OSError as exc:
             raise DatasetError(f"cannot read {name}: {exc.strerror}") from None
     elif name in all_names():
