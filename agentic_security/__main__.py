@@ -81,6 +81,15 @@ def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
 
 
+def _check_port(port) -> int:
+    """Reject a port that the server cannot listen on."""
+    is_number = isinstance(port, int) and not isinstance(port, bool)
+    if not is_number or not 1 <= port <= 65535:
+        print_error(f"port must be a number from 1 to 65535, got {port!r}")
+        raise SystemExit(2)
+    return port
+
+
 @contextlib.contextmanager
 def _exit_2_on_error():
     try:
@@ -232,6 +241,7 @@ class CLI:
             force (bool): Overwrite an existing agentic_security.toml.
         """
         sys.path.append(os.path.dirname("."))
+        port = _check_port(port)
         if not force and os.path.exists(SecurityScanner.default_path):
             raise SystemExit(
                 f"{SecurityScanner.default_path} already exists; "
