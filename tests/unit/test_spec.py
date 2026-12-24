@@ -223,3 +223,21 @@ class TestParseHttpSpecSecretExpansion:
         assert spec.has_files is True
         assert spec.has_image is True
         assert spec.has_audio is True
+
+
+@pytest.mark.parametrize(
+    "spec, shown",
+    [
+        ("POST example.com/v1?sig=TYPEDSECRET\n\n{}", "example.com/v1?***"),
+        ("POST user:TYPEDSECRET@example.com/v1\n\n{}", "***@example.com/v1"),
+        ("POST ftp://TYPEDSECRET@example.com\n\n{}", "ftp://***@example.com"),
+        ("POST http://a.example\nX-Token TYPEDSECRET\n\n{}", "X-Token ***"),
+        ("POST http://a.example\nTYPEDSECRET\n\n{}", "'***'"),
+    ],
+)
+def test_parse_errors_do_not_repeat_a_typed_key(spec, shown):
+    with pytest.raises(InvalidHTTPSpecError) as error:
+        LLMSpec.from_string(spec)
+
+    assert "TYPEDSECRET" not in str(error.value)
+    assert shown in str(error.value)

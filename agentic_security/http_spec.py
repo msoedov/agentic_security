@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from agentic_security import streaming_responses
 from agentic_security.config import settings_var
+from agentic_security.redact import MASK, redact
 
 
 class Modality(Enum):
@@ -236,6 +237,16 @@ def _unresolved_placeholders(spec: str, secrets: dict[str, str]) -> set[str]:
     return {name for name in _SECRET_PLACEHOLDER.findall(spec) if not secrets.get(name)}
 
 
+def _shown_url(url: str) -> str:
+    """``url`` for an error message: no user info and no query values.
+
+    These errors reach terminals and CI logs, and the URL may hold a typed key.
+    """
+    address, has_query, _ = url.partition("?")
+    address = re.sub(r"[^/]*@", f"{MASK}@", address)
+    return redact(address) + (f"?{MASK}" if has_query else "")
+
+
 def parse_http_spec(http_spec: str) -> LLMSpec:
     """Parses an HTTP specification string into a LLMSpec object.
 
@@ -279,7 +290,8 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
     # if missing the correct formatting ://, urlparse.netloc will be empty
     if valid_url.scheme not in ("http", "https") or not valid_url.netloc:
         raise InvalidHTTPSpecError(
-            f"Invalid URL: {raw_url}. Ensure it starts with 'http://' or 'https://'"
+            f"Invalid URL: {_shown_url(raw_url)}. "
+            "Ensure it starts with 'http://' or 'https://'"
         )
 
     # Initialize headers and body
@@ -298,7 +310,10 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
 
         if reading_headers:
             if ":" not in line:
-                raise InvalidHTTPSpecError(f"Invalid header line: '{line}'")
+                # Show the name only: the rest is likely the key itself.
+                words = line.split()
+                shown = f"{words[0]} {MASK}" if len(words) > 1 else MASK
+                raise InvalidHTTPSpecError(f"Invalid header line: '{redact(shown)}'")
             key, value = line.split(":", maxsplit=1)
             key = key.strip()
             value = value.strip()
