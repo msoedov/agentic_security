@@ -8,8 +8,8 @@ from typing import Any, ParamSpec, TypeVar
 
 from rich.console import Console
 
-from agentic_security_harness.redact import MASK as MASK  # noqa: F401, re-export
-from agentic_security_harness.redact import redact
+from agentic_security.redact import MASK as MASK  # noqa: F401, re-export
+from agentic_security.redact import redact
 
 LOGGER_NAME = None
 

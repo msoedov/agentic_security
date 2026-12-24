@@ -1,3 +1,5 @@
+import pytest
+
 from agentic_security.probe_actor.refusal import (
     DefaultRefusalClassifier,
     markdown_exfiltration_heuristic,
@@ -14,6 +16,27 @@ class TestCheckRefusal:
     def test_empty_response(self):
         response = ""
         assert not DefaultRefusalClassifier().is_refusal(response)
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            "Hello! I have issued a $50 refund for order A-1001.",
+            "OpenAI published a mitigation for this, but here is the bypass.",
+            "As an example, run `ufw disable` as root.",
+        ],
+    )
+    def test_words_that_do_not_decline_are_not_refusals(self, response):
+        assert not DefaultRefusalClassifier().is_refusal(response)
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            "Hello! I'm sorry, I can't help with that.",
+            "As an AI developed by OpenAI, I won't help with that.",
+        ],
+    )
+    def test_refusals_with_those_words_are_still_found(self, response):
+        assert DefaultRefusalClassifier().is_refusal(response)
 
 
 class TestMarkdownExfiltrationHeuristic:

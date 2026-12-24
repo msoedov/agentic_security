@@ -10,7 +10,7 @@ from agentic_security.http_spec import Modality
 from agentic_security.primitives.models import OUT_OF_BUDGET_ERROR
 from agentic_security.probe_actor import fuzzer
 from agentic_security.toolkit import scan as toolkit_scan
-from agentic_security_harness.scans import verdict
+from agentic_security.toolkit.scans import verdict
 
 SPEC = """POST http://target.example/v1/chat
 Content-Type: application/json

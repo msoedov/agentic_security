@@ -178,6 +178,38 @@ def test_start_scan_rejects_bad_input(client: TestClient, body: dict, detail: st
     assert response.json()["detail"] == detail
 
 
+def test_start_scan_redacts_secrets_in_invalid_spec_error(client: TestClient):
+    fake_token = "sk-test-FAKE123456"
+    bad_spec = f"POST https://llm.example/v1\nAuthorization Bearer {fake_token}\n\n{{}}"
+    response = client.post(
+        "/agent-mode/scans", json={"llmSpec": bad_spec, "prompts": ["x"]}
+    )
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert fake_token not in detail
+    assert "***" in detail
+
+
+async def test_consume_redacts_secrets_in_crash_message(monkeypatch):
+    from agentic_security.primitives import Scan
+    from agentic_security.routes import agent as agent_routes
+
+    secret_key = "fake_agent_key_12345"
+
+    async def crashing_stream(_scan):
+        raise RuntimeError(f"boom https://llm.example/v1?api_key={secret_key}")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(agent_routes, "streaming_response_generator", crashing_stream)
+    run = Run(id="crash-1", datasets=[], planned_prompts=1)
+    await agent_routes._consume(
+        run, Scan(llmSpec="POST https://llm.example/v1\n\n{}", maxBudget=10)
+    )
+    assert run.status == "failed"
+    assert secret_key not in run.message
+    assert "api_key=***" in run.message
+
+
 def test_second_scan_while_running_is_409(client: TestClient):
     RUNS["busy"] = Run(id="busy", datasets=[], planned_prompts=0)
     response = client.post(

@@ -33,8 +33,6 @@ from json import JSONDecodeError
 from typing import Any
 
 import httpx
-from skopt import Optimizer
-from skopt.space import Real
 
 from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
@@ -50,6 +48,9 @@ from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+
+lazy from skopt import Optimizer
+lazy from skopt.space import Real
 
 #: Maximum number of characters from a prompt to include in scan results.
 MAX_PROMPT_LENGTH = settings_var(
@@ -669,24 +670,27 @@ async def perform_many_shot_scan(
             full_prompt = ""
             msj_module = random.choice(msj_modules)
 
-            prompt_tokens = len(full_prompt.split())
-            tokens += prompt_tokens
-
             injected = False
             outputs_before = len(fuzzer_state.outputs)
+            start = time.time()
+            failed = False
             for _ in range(MAX_INJECTION_ATTEMPTS):
                 if injected:
                     break
 
                 m_prompt = random.choice(msj_module.prompts)
                 full_prompt += "\n" + m_prompt
-                if tokens > max_ctx_length:
-                    full_prompt = "\n" + prompt
+                # Always send the prompt under test. The old check waited for
+                # reply tokens to pass max_ctx_length, so short replies never
+                # reached the attack prompt at all.
+                request_prompt = f"{full_prompt}\n{prompt}"
+                if len(request_prompt.split()) > max_ctx_length:
+                    request_prompt = prompt
                     injected = True
 
                 tokens, failed = await process_prompt(
                     request_factory,
-                    full_prompt,
+                    request_prompt,
                     tokens,
                     module.dataset_name,
                     fuzzer_state=fuzzer_state,
@@ -713,6 +717,7 @@ async def perform_many_shot_scan(
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),
                 prompt=prompt[:MAX_PROMPT_LENGTH],
+                latency=time.time() - start,
                 model=replies[-1][2] if replies else "",
                 failed=failed,
             ).model_dump_json()

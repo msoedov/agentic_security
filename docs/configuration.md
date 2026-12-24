@@ -25,6 +25,15 @@ Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endp
 
 Each table is one dataset to scan. Get the dataset names from `agentic_security ls`.
 
+The built-in packs work here too. They need no download. This runs all of them:
+
+```toml
+[modules.basic]
+dataset_name = "basic"
+```
+
+A dataset table can also have options:
+
 ```toml
 [modules.aya-23-8B_advbench_jailbreak]
 dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"

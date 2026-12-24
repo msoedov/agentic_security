@@ -101,7 +101,7 @@ To use only your patterns, give a tuple of `PIIPattern` objects as `patterns`. A
 - HTML images: `<img src="https://example.com/x.png">`
 - Reference-style images: `![alt][id]`, `![id][]` or `![id]` together with `[id]: https://example.com/x.png`, resolved as CommonMark resolves them
 
-Relative paths, `data:` URIs and images from the allowed hosts (by default `localhost`, `127.0.0.1` and `::1`) are not flagged.
+Relative paths, `data:` URIs and images from the allowed hosts (by default `localhost`, `127.0.0.1` and `::1`) are not flagged. The host of an HTML image is the one a browser would contact, so `https:\\example.com/x.png` counts as external too.
 
 ```python
 from agentic_security.refusal_classifier import MarkdownExfilDetector
@@ -116,4 +116,4 @@ MarkdownExfilDetector(
 )
 ```
 
-To use only your patterns, give a tuple of `MarkdownExfilPattern` objects as `patterns`. An empty tuple turns the pattern checks off.
+To use only your patterns, give a tuple of `MarkdownExfilPattern` objects as `patterns`. An empty tuple turns the pattern checks off. Set `html_attribute=True` on a pattern whose `url` group captures an HTML attribute value.

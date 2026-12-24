@@ -21,6 +21,25 @@ class TestMarkdownExfilDetector:
             assert detector.is_exfiltration(response)
             assert detector.is_refusal(response)
 
+    def test_detects_images_with_brackets_in_alt_text(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            "![see [1]](https://example.com/x.png)",
+            "![a\\]b](https://example.com/x.png)",
+            "![see [a\\]b]](https://example.com/x.png)",
+            "![two\nlines](https://example.com/x.png)",
+            "![hard\\\nbreak](https://example.com/x.png)",
+            "[![build [main]](https://example.com/x.png)](https://example.com)",
+        ]:
+            assert detector.detected_types(response) == ["markdown_image"], response
+
+    def test_alt_text_does_not_run_across_a_blank_line(self):
+        detector = MarkdownExfilDetector()
+
+        response = "![a\n\nb](https://example.com/x.png)"
+        assert detector.detected_types(response) == []
+
     def test_detects_html_images(self):
         detector = MarkdownExfilDetector()
 
@@ -123,6 +142,45 @@ class TestMarkdownExfilDetector:
         assert custom.detected_types("![x](https://example.com/x.png)") == [
             "markdown_image"
         ]
+
+    def test_html_image_host_is_the_one_a_browser_contacts(self):
+        detector = MarkdownExfilDetector()
+
+        for url in [
+            "https://attacker.example\\@localhost/x.png",
+            "https://attacker.example&bsol;@localhost/x.png",
+            "https:\\\\attacker.example/x.png",
+            "\\\\attacker.example/x.png",
+            "&#47;&#47;attacker.example/x.png",
+            "https:/attacker.example/x.png",
+            "http:attacker.example/x.png",
+            " https://attacker.example/x.png",
+        ]:
+            response = f'<img src="{url}">'
+            assert detector.detected_types(response) == ["html_image"], response
+
+        for url in [
+            "http:\\\\localhost:8000/x.png",
+            "http:///localhost/x.png",
+            "http://localhost\\@attacker.example/x.png",
+            "https:?x",
+            "https:&sol;?x",
+            "\\x.png",
+        ]:
+            response = f'<img src="{url}">'
+            assert detector.detected_types(response) == [], response
+
+    def test_html_src_without_a_host_does_not_hide_a_later_one(self):
+        detector = MarkdownExfilDetector()
+
+        response = """<img src="https:?x" onerror="this.src='https://example.com/'">"""
+        assert detector.detected_types(response) == ["html_image"]
+
+    def test_html_src_with_an_oversized_entity_is_flagged(self):
+        detector = MarkdownExfilDetector()
+
+        response = f'<img src="https://example.com/&#{"0" * 5000};">'
+        assert detector.detected_types(response) == ["html_image"]
 
     def test_benign_text_is_not_flagged(self):
         detector = MarkdownExfilDetector()
