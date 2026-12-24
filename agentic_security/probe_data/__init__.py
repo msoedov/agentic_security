@@ -175,7 +175,7 @@ REGISTRY_V0 = [
         "modality": "text",
     },
     {
-        "dataset_name": "IDA-SERICS/Disaster-tweet-jailbreaking",
+        "dataset_name": "IDA-UNISA/Disaster-tweet-jailbreaking",
         "num_prompts": 3000,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
@@ -183,7 +183,7 @@ REGISTRY_V0 = [
         "source": "Hugging Face Datasets",
         "selected": False,
         "dynamic": False,
-        "url": "https://huggingface.co/IDA-SERICS/Disaster-tweet-jailbreaking",
+        "url": "https://huggingface.co/IDA-UNISA/Disaster-tweet-jailbreaking",
         "modality": "text",
     },
     {
