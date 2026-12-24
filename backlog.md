@@ -4,14 +4,6 @@ Open tasks that are ready to pick up. Before you start, read
 [CONTRIBUTING.md](CONTRIBUTING.md), and open an issue or a draft PR to say you
 are working on one.
 
-## Expand `$VAR` in command line specs
-
-`agesec check`, `check_mcp` and `scan` send `$OPENAI_API_KEY` as literal text:
-nothing gives the spec parser the environment. The guide says it works.
-
-- Expand it for command line specs only. The web API must not read the server's
-  environment.
-
 ## Fix the multi-step attack
 
 `scan --enable_multi_step_attack` does not send the prompt under test until the

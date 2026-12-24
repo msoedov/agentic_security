@@ -12,6 +12,7 @@ from setproctitle import setproctitle
 
 from agentic_security import cli_output, safe_mode
 from agentic_security.app import app
+from agentic_security.core.app import load_cli_secrets
 from agentic_security.lib import SecurityScanner
 from agentic_security.middleware.cors import setup_cors
 from agentic_security.misc.banner import init_banner
@@ -53,6 +54,7 @@ def _target(spec: str, mcp: bool = False):
     """The HTTP spec text for --spec, or exit 2 if it cannot be used."""
     try:
         text = _read_spec(spec).strip()
+        load_cli_secrets(text)
         (MCPSpec if mcp else LLMSpec).from_string(text)
     except (InvalidHTTPSpecError, ValueError, OSError) as exc:
         print_error(f"Cannot use this spec: {exc}")

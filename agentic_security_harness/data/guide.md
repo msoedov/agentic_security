@@ -33,8 +33,8 @@ Use `check_mcp`, and `scan --mcp`, to attack a tool on an MCP server
 
     {"tool": "ask", "arguments": {"prompt": "<<PROMPT>>"}}
 
-`check_mcp` and `scan` do not expand `$VAR`, so the file holds the key itself:
-keep it out of git. The body is optional when the server has exactly one tool taking one string.
+`check_mcp` and `scan` expand `$VAR` from the environment, so keep the raw key
+out of the file and out of git. The body is optional when the server has exactly one tool taking one string.
 The tool really runs, so ask before scanning one that can change things. Each
 prompt costs three requests.
 
