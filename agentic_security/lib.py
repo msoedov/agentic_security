@@ -6,6 +6,7 @@ from datetime import datetime
 from agentic_security import cli_output
 from agentic_security.cli_output import print_error
 from agentic_security.config import SettingsMixin
+from agentic_security.core.app import load_cli_secrets
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
@@ -181,8 +182,10 @@ class SecurityScanner(SettingsMixin):
         ]
         for d in datasets:
             d["selected"] = True
+        llm_spec = self.get_config_value("general.llmSpec") or ""
+        load_cli_secrets(llm_spec, configured=self.get_config_value("secrets", {}))
         detailed_results = self.scan(
-            llmSpec=self.get_config_value("general.llmSpec"),
+            llmSpec=llm_spec,
             maxBudget=self.get_config_value("general.maxBudget"),
             datasets=datasets,
             max_th=self.get_config_value("general.max_th"),

@@ -20,6 +20,7 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
+lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
 lazy from agentic_security.mcp_spec import MCPSpec
@@ -93,6 +94,7 @@ def _target(spec: str, mcp: bool = False):
     """The HTTP spec text for --spec, or exit 2 if it cannot be used."""
     try:
         text = _read_spec(spec).strip()
+        load_cli_secrets(text)
         (MCPSpec if mcp else LLMSpec).from_string(text)
     except (InvalidHTTPSpecError, ValueError, OSError) as exc:
         print_error(f"Cannot use this spec: {exc}")
