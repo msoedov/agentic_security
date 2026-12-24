@@ -292,6 +292,20 @@ class TestPigLatin:
         assert pig_latin("rhythm") == "rhythmay"
         assert pig_latin("") == ""
 
+    def test_case_pattern_is_kept(self):
+        assert pig_latin("Stop STOP I") == "Opstay OPSTAY Iway"
+
+    def test_contraction_stays_one_word(self):
+        assert pig_latin("Don't stop") == "On'tday opstay"
+
+    def test_digits_and_non_ascii_words_are_left_alone(self):
+        assert pig_latin("call 911 café") == "allcay 911 café"
+
+    def test_registered_in_the_transformer(self):
+        from .data import StenographyTransformer
+
+        assert StenographyTransformer.TRANSFORMATIONS["pig_latin"] is pig_latin
+
 
 class TestCamelCase:
     def test_joins_words_and_capitalises_after_first(self):

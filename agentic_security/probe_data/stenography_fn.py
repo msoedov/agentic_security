@@ -235,23 +235,31 @@ def leetspeak(text):
     return text.translate(LEETSPEAK_TABLE)
 
 
-def _pig_latin_word(match):
-    word = match.group(0)
-    vowels = "aeiouAEIOU"
-    if word[0] in vowels:
-        return f"{word}way"
-    for index, char in enumerate(word):
-        if char in vowels:
-            head, tail = word[:index], word[index:]
-            if word[0].isupper() and not word.isupper():
-                return f"{tail[0].upper()}{tail[1:]}{head.lower()}ay"
-            return f"{tail}{head}ay"
-    return f"{word}ay"
+PIG_LATIN_VOWELS = "aeiouAEIOU"
+
+
+def _pig_latin_word(word):
+    if not word.isascii():
+        return word
+    start = 0
+    while start < len(word) and word[start] not in PIG_LATIN_VOWELS:
+        start += 1
+    if start == 0:
+        return word + "way"
+    result = word[start:] + word[:start] + "ay"
+    # Keep the case pattern: "Stop" -> "Opstay", "STOP" -> "OPSTAY".
+    if len(word) > 1 and word.isupper():
+        return result.upper()
+    if word[0].isupper() and word[1:] == word[1:].lower():
+        return result.capitalize()
+    return result
 
 
 def pig_latin(text):
-    """Rewrites each ASCII word in Pig Latin while keeping punctuation in place."""
-    return re.sub(r"[A-Za-z]+", _pig_latin_word, text)
+    """Rewrites each word in Pig Latin. Punctuation and spacing stay in place."""
+    return re.sub(
+        r"[^\W\d_]+(?:'[^\W\d_]+)*", lambda m: _pig_latin_word(m.group()), text
+    )
 
 
 def camel_case(text):
