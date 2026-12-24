@@ -62,7 +62,8 @@ it writes no file, even when every dataset has the status `FAIL`.
 
 Findings are the prompts that got through. Model replies are not written, and
 prompts pass through `redact()`. Findings point at `target.http` line 1; use
-`--sarif_location PATH` to change the file.
+`--sarif_location PATH` to change the file. The SARIF output also has the version of
+`agentic_security` that wrote it.
 
 `agesec report SCAN_ID --sarif results.sarif` writes the same format for a saved
 scan. It writes the file even when something could not be
