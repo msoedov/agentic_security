@@ -20,6 +20,7 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
+lazy from agentic_security.config import SettingsMixin
 lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
@@ -221,6 +222,12 @@ class CLI:
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
+        # Importing the scanner reads the config, so a broken file must be
+        # reported before that import.
+        settings = SettingsMixin()
+        with _exit_2_on_error():
+            if settings.has_local_config():
+                settings.load_config(settings.default_path)
         _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
