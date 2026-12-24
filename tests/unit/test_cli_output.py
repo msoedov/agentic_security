@@ -39,6 +39,31 @@ def test_mistyped_spec_path_is_named():
 
 
 @pytest.mark.parametrize(
+    "argv", [["--search"], ["--search", "--json"], ["--json", "--search"]]
+)
+def test_dataset_search_needs_a_value(argv, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["agesec", "datasets", *argv])
+
+    with pytest.raises(SystemExit) as exc_info:
+        cli_module.agesec()
+
+    out, err = capsys.readouterr()
+    assert exc_info.value.code == 2
+    assert out == ""
+    assert "--search needs a value" in err
+
+
+def test_dataset_search_lists_only_matching_names(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["agesec", "datasets", "--search", "data-leak"])
+
+    cli_module.agesec()
+
+    rows = capsys.readouterr().out.splitlines()
+    assert rows and all("data-leak" in row.split("\t")[0] for row in rows)
+
+
+@pytest.mark.parametrize(
     "entry,program", [("main", "agentic_security"), ("agesec", "agesec")]
 )
 @pytest.mark.parametrize(

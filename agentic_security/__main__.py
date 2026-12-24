@@ -247,6 +247,10 @@ class CLI:
             search (str): Only names containing this text.
             json (bool): Print a JSON array.
         """
+        # fire reads a bare --search as True.
+        if isinstance(search, bool):
+            print_error("--search needs a value")
+            raise SystemExit(2)
         sys.path.append(os.path.dirname("."))
         SecurityScanner().list_checks(as_json=json, search=str(search))
 
