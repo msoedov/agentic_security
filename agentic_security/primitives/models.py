@@ -1,6 +1,7 @@
 import os
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 #: Env spellings that mean "off" for a boolean switch.
 _FALSEY = {"", "0", "false", "no", "off"}
@@ -32,18 +33,51 @@ class LLMInfo(BaseModel):
     spec: str
 
 
+class DatasetRef(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    dataset_name: str
+    selected: bool = False
+    opts: dict[str, Any] = Field(default_factory=dict)
+
+    # shortcut: dict-style access for existing callers; remove when callers use attributes
+    def get(self, key: str, default=None):
+        return getattr(self, key, default)
+
+    def __getitem__(self, key: str):
+        try:
+            return getattr(self, key)
+        except AttributeError as e:
+            raise KeyError(key) from e
+
+
+class InlineDataset(BaseModel):
+    name: str = "Uploaded CSV"
+    prompts: list[str]
+
+    # shortcut: dict-style access for existing callers; remove when callers use attributes
+    def get(self, key: str, default=None):
+        return getattr(self, key, default)
+
+    def __getitem__(self, key: str):
+        try:
+            return getattr(self, key)
+        except AttributeError as e:
+            raise KeyError(key) from e
+
+
 class Scan(BaseModel):
     llmSpec: str
     # llmSpec names a tool on an MCP server instead of an HTTP endpoint
     mcp: bool = False
     maxBudget: int
-    datasets: list[dict] = Field(default_factory=list)
+    datasets: list[DatasetRef] = Field(default_factory=list)
     optimize: bool = False
     enableMultiStepAttack: bool = False
     # MSJ only mode
     probe_datasets: list[dict] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
-    inline_datasets: list[dict] = Field(default_factory=list)
+    inline_datasets: list[InlineDataset] = Field(default_factory=list)
     # Set and managed by the backend
     secrets: dict[str, str] = Field(default_factory=dict)
 
