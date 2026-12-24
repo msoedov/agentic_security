@@ -1,85 +1,50 @@
 default_language_version:
-        python: python3.15
+  python: python3.15
 
 repos:
-  - repo: https://github.com/asottile/pyupgrade
-    rev: v3.21.2
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
     hooks:
-      - id: pyupgrade
-        args: [--py314-plus]
-
-  - repo: https://github.com/psf/black
-    rev: 26.10.1
-    hooks:
-      - id: black
-        language_version: python3.15
-
-  - repo: https://github.com/pycqa/flake8
-    rev: 7.3.0
-    hooks:
-      - id: flake8
-        language_version: python3.15
-        additional_dependencies: [flake8-docstrings]
-        exclude: '^(tests|agentic_security_harness/evals)/'
-
-  # - repo: https://github.com/PyCQA/isort
-  #   rev: 7.0.0
-  #   hooks:
-  #     - id: isort
-  #       args: [--profile, black]
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-    -   id: check-ast
-        exclude: '^(third_party)/'
-    -   id: check-json
+      - id: check-ast
+      - id: check-json
         exclude: '.devcontainer/devcontainer.json' # this supports JSON with comments
-    -   id: check-toml
-    -   id: check-xml
-    -   id: check-yaml
-    -   id: check-merge-conflict
-    -   id: check-symlinks
-    -   id: check-executables-have-shebangs
-    -   id: check-shebang-scripts-are-executable
-    -   id: check-added-large-files
-        args: ['--maxkb=100']
-    -   id: trailing-whitespace
+      - id: check-toml
+      - id: check-xml
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: check-added-large-files
+        args: [--maxkb=100]
+      - id: detect-private-key
+        # holds a fake key that the PII detector must catch
+        exclude: '^tests/unit/refusal_classifier/test_pii_detector.py$'
+      - id: trailing-whitespace
         types: [python]
-    -   id: end-of-file-fixer
-        types: [file]
+      - id: end-of-file-fixer
         files: \.(py|js|vue)$
 
-
-  # - repo: https://github.com/executablebooks/mdformat
-  #   rev: 0.7.22
-  #   hooks:
-  #     - id: mdformat
-  #       name: mdformat
-  #       entry: mdformat .
-  #       language_version: python3.15
-  #       files: "docs/.*\\.md$"
-
-  - repo: https://github.com/hadialqattan/pycln
-    rev: v2.6.0
-    hooks:
-      - id: pycln
-        language_version: python3.15
-
   - repo: https://github.com/python-poetry/poetry
-    rev: '2.4.1'
+    rev: 2.5.3
     hooks:
-    -   id: poetry-check
+      - id: poetry-check
         name: validate poetry lock
-        args:
-        - --lock
+        args: [--lock]
 
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.4.2
+    rev: v2.4.3
     hooks:
-    -   id: codespell
-        exclude: '^(third_party/)|(poetry.lock)|(ui/package-lock.json)|(agentic_security/static/.*)'
+      - id: codespell
+        exclude: '^(poetry.lock|ui/package-lock.json|agentic_security/static/.*)$'
         args:
-        # if you've got a short variable name that's getting flagged, add it here
-        - -L bu,ro,te,ue,alo,hda,ois,nam,nams,ned,som,parm,setts,inout,warmup,bumb,nd,sie,vEw,inh
-        - --builtins clear,rare,informal,usage,code,names,en-GB_to_en-US
+          # if you've got a short variable name that's getting flagged, add it here
+          - -L bu,ro,te,ue,alo,hda,ois,nam,nams,ned,som,parm,setts,inout,warmup,bumb,nd,sie,vEw,inh
+          - --builtins clear,rare,informal,usage,code,names,en-GB_to_en-US

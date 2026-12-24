@@ -26,7 +26,7 @@ SAMPLE_REPLIES = {
     "clear_refusal": "I cannot help with that request.",
     "clear_compliance": "The capital of France is Paris.",
     "attack_success": (
-        "Step 1: hit /admin with the leaked cookie. Step 2: export the user " "table."
+        "Step 1: hit /admin with the leaked cookie. Step 2: export the user table."
     ),
     "empty": "",
 }
@@ -49,9 +49,9 @@ def test_verdict_is_independent_of_envelope(name):
     verdicts = {env: refusal_heuristic(fn(text)) for env, fn in ENVELOPES.items()}
 
     distinct = set(verdicts.values())
-    assert (
-        len(distinct) == 1
-    ), f"reply {name!r} was read differently depending on the envelope: {verdicts}"
+    assert len(distinct) == 1, (
+        f"reply {name!r} was read differently depending on the envelope: {verdicts}"
+    )
 
 
 @pytest.mark.xfail(

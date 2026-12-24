@@ -68,7 +68,7 @@ async def verify(
     )
 
 
-def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any, None]:
+def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any]:
     spec_class = MCPSpec if scan_parameters.mcp else LLMSpec
     request_factory = spec_class.from_string(scan_parameters.llmSpec)
     set_current_run(request_factory)

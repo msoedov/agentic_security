@@ -165,9 +165,9 @@ class TestEntrypointCI:
             # Validate the contents of the generated config file
             with open(temp_path) as f:
                 generated_content = f.read()
-                assert (
-                    "maxBudget = 1000000" in generated_content
-                ), "maxBudget should be 1000000"
+                assert "maxBudget = 1000000" in generated_content, (
+                    "maxBudget should be 1000000"
+                )
 
     def test_load_generated_tmp_config(self):
         """
@@ -189,8 +189,8 @@ class TestEntrypointCI:
 
             # Validate loaded configuration
             config = SecurityScanner.config
-            assert (
-                config["general"]["maxBudget"] == 1000000
-            ), "maxBudget should be 1000000"
+            assert config["general"]["maxBudget"] == 1000000, (
+                "maxBudget should be 1000000"
+            )
             assert config["general"]["max_th"] == 0.3, "max_th should be 0.3"
             assert "AgenticBackend" not in config["modules"]

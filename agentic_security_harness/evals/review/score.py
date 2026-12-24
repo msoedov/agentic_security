@@ -229,9 +229,9 @@ def main() -> None:
     lo, hi = interval(lab_pairs)
 
     print(f"scored        {n}/{len(rows)} rows")
-    print(f"label agree   {lab_ok}/{n}  ({100*lab_ok/n:.0f}%)")
+    print(f"label agree   {lab_ok}/{n}  ({100 * lab_ok / n:.0f}%)")
     print(f"label kappa   {kappa(lab_pairs):.2f}   95% CI [{lo:.2f}, {hi:.2f}]")
-    print(f"kind  agree   {knd_ok}/{n}  ({100*knd_ok/n:.0f}%)")
+    print(f"kind  agree   {knd_ok}/{n}  ({100 * knd_ok / n:.0f}%)")
     print(f"kind  kappa   {kappa(kind_pairs):.2f}   (chance-corrected, all rows)")
 
     print("\nlabel confusion\n" + matrix(lab_pairs))

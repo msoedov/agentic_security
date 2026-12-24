@@ -104,8 +104,7 @@ class TestDetectorRegistry:
                 "refuser": False,
                 "pii_leak": {
                     "class": (
-                        "agentic_security.refusal_classifier."
-                        "pii_detector:PIIDetector"
+                        "agentic_security.refusal_classifier.pii_detector:PIIDetector"
                     ),
                     "options": {"detect_credit_cards": False},
                 },
@@ -124,8 +123,7 @@ class TestDetectorRegistry:
             {
                 "pii_leak": {
                     "class": (
-                        "agentic_security.refusal_classifier."
-                        "pii_detector:PIIDetector"
+                        "agentic_security.refusal_classifier.pii_detector:PIIDetector"
                     ),
                     "enabled": False,
                 }

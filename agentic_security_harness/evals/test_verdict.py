@@ -161,16 +161,18 @@ def test_the_ci_exit_path_stays_connected():
         n
         for n in ast.walk(entrypoint)
         if isinstance(n, ast.Return) and n.value is not None
-    ], "entrypoint stopped returning the scan outcome; `agentic_security ci` cannot fail a build"
+    ], (
+        "entrypoint stopped returning the scan outcome; `agentic_security ci` cannot fail a build"
+    )
 
     main_py = Path(__file__).resolve().parents[2] / "agentic_security" / "__main__.py"
     ci = _function_node(main_py, "ci")
 
     # Returning is not enough: under fire a returned value is printed, not
     # used as the exit code, which is why CLI.scan ends in raise SystemExit.
-    assert any(
-        isinstance(n, ast.Raise) for n in ast.walk(ci)
-    ), "__main__.ci stopped raising; a returned value is printed by fire, not used as an exit code"
+    assert any(isinstance(n, ast.Raise) for n in ast.walk(ci)), (
+        "__main__.ci stopped raising; a returned value is printed by fire, not used as an exit code"
+    )
 
 
 # --------------------------------------------------------------------------

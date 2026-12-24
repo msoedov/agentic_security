@@ -86,8 +86,8 @@ Don't `print()` them.
 - Keep each PR to one change. A preset, a fix and a refactor are three PRs.
 - Fill in the template: what changed, how you tested it, and the checklist.
 - Update the docs when behaviour changes.
-- `pre-commit run --all-files` must pass. It runs black, flake8, pyupgrade,
-  pycln and codespell.
+- `pre-commit run --all-files` must pass. It runs ruff (lint and
+  format), codespell and a few file checks.
 
 ## Security issues
 

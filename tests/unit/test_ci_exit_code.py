@@ -166,7 +166,7 @@ def test_entrypoint_does_not_print_the_config(scanner, monkeypatch, capsys):
         "general": {
             **CONFIG["general"],
             "llmSpec": (
-                "POST http://localhost\n" f"Authorization: Bearer {FAKE_KEY}\n\n{{}}"
+                f"POST http://localhost\nAuthorization: Bearer {FAKE_KEY}\n\n{{}}"
             ),
         },
         "secrets": {"OPENAI_API_KEY": FAKE_KEY},

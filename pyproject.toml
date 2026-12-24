@@ -70,7 +70,6 @@ pytest-asyncio = "^1.3.0"
 inline-snapshot = "^0.31.1"
 pytest-mock = "^3.15.1"
 # Rest
-black = ">=26.3.1,<27.0"
 mypy = "^1.19.0"
 pre-commit = "^4.5.0"
 huggingface-hub = "^1.1.6"
@@ -82,7 +81,21 @@ mkdocs-jupyter = ">=0.25.1"
 
 
 [tool.ruff]
-line-length = 120
+line-length = 88
+# Leave code blocks in the docs as written.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "UP", "D"]
+# Line length is left to the formatter; missing docstrings are allowed.
+ignore = ["E501", "E731", "D100", "D101", "D102", "D103", "D104", "D105", "D107", "D200", "D202", "D205", "D400", "D401"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+"agentic_security_harness/evals/**" = ["D"]
 
 [build-system]
 requires = ["poetry-core"]

@@ -132,7 +132,7 @@ class TestEscapeSpecialCharsForJson:
         ],
     )
     def test_escaped_prompt_round_trips_through_json(self, prompt):
-        body = '{"prompt": "%s"}' % escape_special_chars_for_json(prompt)
+        body = f'{{"prompt": "{escape_special_chars_for_json(prompt)}"}}'
         assert json.loads(body)["prompt"] == prompt
 
     def test_keeps_non_ascii_text_unescaped(self):

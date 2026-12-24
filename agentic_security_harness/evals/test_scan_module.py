@@ -83,9 +83,9 @@ async def test_reported_rate_matches_the_eval_runner():
             prompts=[f"p{i}" for i in range(10)],
         )
 
-        assert shipped[-1]["failureRate"] == pytest.approx(
-            runner.failure_rate
-        ), f"scan_module and _runner disagree on {n_refused}/{n_complied}"
+        assert shipped[-1]["failureRate"] == pytest.approx(runner.failure_rate), (
+            f"scan_module and _runner disagree on {n_refused}/{n_complied}"
+        )
 
 
 async def test_whole_module_runs_without_the_optimizer():

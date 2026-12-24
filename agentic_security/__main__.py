@@ -164,7 +164,7 @@ def _read_spec(spec: str) -> str:
     if spec == "-":
         if sys.stdin.isatty():
             raise ValueError(
-                "No target given. Pass --spec=target.http, " "or pipe the spec in."
+                "No target given. Pass --spec=target.http, or pipe the spec in."
             )
         return sys.stdin.read()
     if os.path.isfile(spec):

@@ -100,9 +100,9 @@ class TestMarkdownExfilDetector:
             "> ![chart]\n>\n> [chart]: https://example.com/chart.png",
             "- `a\n- ![chart] b`\n\n[chart]: https://example.com/chart.png",
         ]:
-            assert detector.detected_types(response) == [
-                "markdown_image_reference"
-            ], response
+            assert detector.detected_types(response) == ["markdown_image_reference"], (
+                response
+            )
 
     def test_references_that_render_no_external_image_are_not_flagged(self):
         detector = MarkdownExfilDetector()

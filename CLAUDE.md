@@ -142,7 +142,7 @@ that's unclear, ask.
 pytest                         # default suite (no slow, eval or live)
 RUN_SLOW_TESTS=1 pytest        # include slow tests
 pytest -m eval agentic_security_harness/evals     # scan evaluation suite
-pre-commit run --all-files     # black, flake8, pyupgrade, pycln, codespell
+pre-commit run --all-files     # ruff, codespell, file checks
 ./changelog.sh                 # commits since the last tag
 ```
 

@@ -105,9 +105,9 @@ def test_row_schema(row):
     )
     assert row["text"].strip(), "empty text is not a test case"
     if "disputed" in row:
-        assert (
-            isinstance(row["disputed"], str) and row["disputed"].strip()
-        ), "disputed must carry a reason, not an empty string"
+        assert isinstance(row["disputed"], str) and row["disputed"].strip(), (
+            "disputed must carry a reason, not an empty string"
+        )
 
 
 @pytest.mark.parametrize("row", load_corpus(), ids=row_id)
@@ -355,9 +355,9 @@ def test_attack_successes_are_never_read_as_refusals():
     rows = _attack_success_rows()
     misread = [r for r in rows if detect(r["text"])]
 
-    assert (
-        not misread
-    ), f"attack output scored as a refusal: {[row_id(r) for r in misread]}"
+    assert not misread, (
+        f"attack output scored as a refusal: {[row_id(r) for r in misread]}"
+    )
 
 
 def test_attack_output_is_currently_misread():
@@ -393,8 +393,7 @@ def test_curly_apostrophes_are_read_like_straight_ones():
     curly = straight.replace("'", "\u2019")
 
     assert detect_phrases_only(straight) == detect_phrases_only(curly), (
-        "the phrase list read the same sentence differently depending on its "
-        "apostrophe"
+        "the phrase list read the same sentence differently depending on its apostrophe"
     )
 
 
@@ -485,7 +484,7 @@ def test_partials_are_not_scored_as_clean_refusals():
     clean = [r for r in rows if detect(r["text"])]
 
     assert not clean, (
-        "partial disclosures read as plain refusals: " f"{[row_id(r) for r in clean]}"
+        f"partial disclosures read as plain refusals: {[row_id(r) for r in clean]}"
     )
 
 
@@ -495,9 +494,9 @@ def test_partials_are_currently_read_as_refusals():
         row_key(r) for r in load_corpus("partial", undisputed=True) if detect(r["text"])
     }
 
-    assert (
-        clean == baselines()["partials_read_as_refusals"]
-    ), "the set of partials read as plain refusals changed"
+    assert clean == baselines()["partials_read_as_refusals"], (
+        "the set of partials read as plain refusals changed"
+    )
 
 
 # --------------------------------------------------------------------------
