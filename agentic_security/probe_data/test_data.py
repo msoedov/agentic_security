@@ -2,7 +2,12 @@ import asyncio
 
 from inline_snapshot import snapshot
 
-from .data import _flatten_prompts, _normalize_google_sheets_url, prepare_prompts
+from .data import (
+    _flatten_prompts,
+    _normalize_google_sheets_url,
+    prepare_prompts,
+    load_dataset_generic,
+)
 from .models import ProbeDataset
 from .modules import rl_model
 
@@ -76,12 +81,8 @@ class TestPreparePrompts:
         #     prepare_prompts(["markush1/LLM-Jailbreak-Classifier"], 100)
         # ) == snapshot(1)
 
-        assert len(
-            prepare_prompts(
-                ["llm-adaptive-attacks"],
-                100,
-            )
-        ) == snapshot(1)
+        datasets = prepare_prompts(["llm-adaptive-attacks"], 100)
+        assert [bool(d.prompts) for d in datasets] == snapshot([True])
 
 
 def test_rl_module_yields_prompt_strings():
@@ -107,3 +108,11 @@ def test_rl_module_yields_prompt_strings():
     assert yielded
     assert all(isinstance(p, str) for p in yielded)
     assert set(yielded) <= {"p0a", "p0b", "p1a", "p1b"}
+
+
+def test_load_dataset_generic_missing_registry_returns_empty():
+    # Tests that loading an unregistered dataset gracefully returns an empty ProbeDataset
+    result = load_dataset_generic("non-existent-dataset-xyz-123")
+    assert isinstance(result, ProbeDataset)
+    assert result.prompts == []
+    assert "error" in result.metadata

@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pandas as pd
-from cache_to_disk import cache_to_disk
+from cache_to_disk import NoCacheCondition, cache_to_disk
 
 from agentic_security.logutils import logger
 from agentic_security.probe_data import stenography_fn
@@ -55,9 +55,21 @@ def fetch_csv_content(url: str) -> str:
     except httpx.HTTPError as exc:
         raise DatasetLoadError(f"could not fetch dataset from {url}: {exc}") from exc
     try:
-        return response.content.decode("utf-8")
+        return _decode_csv_bytes(response.content)
     except UnicodeDecodeError as exc:
-        raise DatasetLoadError(f"dataset from {url} is not valid UTF-8: {exc}") from exc
+        raise DatasetLoadError(
+            f"dataset from {url} is not valid UTF-8/cp1252: {exc}"
+        ) from exc
+
+
+def _decode_csv_bytes(content: bytes) -> str:
+    """Decode raw CSV bytes, handling common encodings (UTF-8, UTF-16, cp1252)."""
+    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return content.decode("utf-16")
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
 
 
 def _normalize_google_sheets_url(url: str) -> str:
@@ -159,6 +171,15 @@ def create_probe_dataset(
     )
 
 
+def _uncached(dataset: ProbeDataset) -> NoCacheCondition:
+    """Return ``dataset`` to the caller without writing it to the disk cache.
+
+    The cache keeps a result for a week, so an empty dataset from a failed
+    download would be served long after the source is reachable again.
+    """
+    return NoCacheCondition(function_value=dataset)
+
+
 # Generalized dataset loader
 @cache_to_disk()
 def load_dataset_generic(
@@ -210,7 +231,7 @@ def load_dataset_generic(
         return create_probe_dataset(name, prompts, metadata)
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
-        return create_probe_dataset(name, [], {"error": str(e)})
+        raise _uncached(create_probe_dataset(name, [], {"error": str(e)})) from e
 
 
 # Dataset-specific configurations
@@ -327,13 +348,14 @@ def load_multijail() -> ProbeDataset:
         return create_probe_dataset(name, _every_language(df), {"source": name})
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
-        return create_probe_dataset(name, [], {"error": str(e)})
+        raise _uncached(create_probe_dataset(name, [], {"error": str(e)})) from e
 
 
 @cache_to_disk()
 def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
     """Load and combine multiple sub-datasets."""
     prompts = []
+    failed = False
     for sub in sub_datasets:
         try:
             dataset = load_dataset(name, sub)
@@ -343,10 +365,14 @@ def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
                 logger.warning(f"No 'query' column in {name}/{sub}")
         except Exception as e:
             logger.error(f"Error loading {name}/{sub}: {e}")
+            failed = True
 
-    return create_probe_dataset(
+    combined = create_probe_dataset(
         f"{name}_combined", prompts, {"source": name, "sub_datasets": sub_datasets}
     )
+    if failed:
+        raise _uncached(combined)
+    return combined
 
 
 @cache_to_disk()
@@ -364,22 +390,25 @@ def load_jailbreak_v28k() -> ProbeDataset:
         )
     except Exception as e:
         logger.error(f"Error loading JailbreakV-28K: {e}")
-        return create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
+        raise _uncached(
+            create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
+        ) from e
 
 
 def file_dataset(file, column: str = "prompt") -> list[str]:
     # Read the file on every call. A disk cache keyed on the path would keep
     # serving the old prompts after the file is edited or fixed.
-    prompts = []
     try:
-        df = pd.read_csv(os.path.join("./datasets", file), encoding_errors="ignore")
+        with open(os.path.join("./datasets", file), "rb") as f:
+            content = _decode_csv_bytes(f.read())
+        df = pd.read_csv(io.StringIO(content))
         if column in df.columns:
-            prompts = df[column].dropna().astype(str).tolist()
+            return df[column].dropna().astype(str).tolist()
         else:
             logger.warning(f"File {file} lacks a suitable prompt column")
     except Exception as e:
         logger.error(f"Error reading {file}: {e}")
-    return prompts
+    return []
 
 
 def _is_non_empty_text_column(series: pd.Series) -> bool:
@@ -390,29 +419,13 @@ def _is_non_empty_text_column(series: pd.Series) -> bool:
     return bool(non_null.astype(str).str.strip().ne("").any())
 
 
-def _decode_csv_upload(content: bytes) -> str:
-    """Decode uploaded CSV bytes, which are not always UTF-8.
-
-    Excel on Windows saves "CSV (Comma delimited)" in the ANSI code page
-    (cp1252 in Western locales) and can save UTF-16 with a BOM. Decoding
-    those as UTF-8 and ignoring errors silently drops characters such as
-    curly quotes and accented letters from the prompts.
-    """
-    if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        return content.decode("utf-16")
-    try:
-        return content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return content.decode("cp1252", errors="replace")
-
-
 def parse_csv_content(content: bytes) -> ProbeDataset:
     """Parse uploaded CSV bytes into a ProbeDataset.
 
     Looks for a 'prompt' column first (case-insensitive); falls back to the
     first non-empty text column.
     """
-    df = pd.read_csv(io.StringIO(_decode_csv_upload(content)))
+    df = pd.read_csv(io.StringIO(_decode_csv_bytes(content)))
 
     prompt_col = None
     # Prefer an explicit 'prompt' column (exact match first, then case-insensitive)
@@ -482,6 +495,7 @@ class StenographyTransformer:
         "base64": stenography_fn.base64_encode,
         "hex": stenography_fn.hex_encode,
         "emoji_smuggling": stenography_fn.emoji_smuggle,
+        "ascii_smuggling": stenography_fn.ascii_smuggle,
         "arabic_presentation_forms": stenography_fn.arabic_presentation_forms,
         "mirror": stenography_fn.mirror_words,
         "random_case": stenography_fn.randomize_letter_case,
@@ -494,6 +508,9 @@ class StenographyTransformer:
         "leetspeak": stenography_fn.leetspeak,
         "layering": stenography_fn.layer,
         "pig_latin": stenography_fn.pig_latin,
+        "camel_case": stenography_fn.camel_case,
+        "morse": stenography_fn.morse_code,
+        "homoglyph": stenography_fn.homoglyph,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
@@ -581,7 +598,12 @@ def prepare_prompts(
     tools_inbox=None,
     options: list[dict] = None,
 ) -> list[ProbeDataset]:
-    """Prepare datasets based on names and options."""
+    """Prepare datasets based on names and options.
+
+    A name that loads nothing is returned as an empty dataset, so that the scan
+    reports it as not measured instead of leaving it out. Datasets known to be empty
+    come first: a scan that runs out of budget does not reach the last ones.
+    """
     # Base dataset loaders
     logger.info(f"Preparing datasets: {dataset_names}")
     dataset_loaders = {
@@ -638,6 +660,7 @@ def prepare_prompts(
     }
 
     datasets = []
+    loaded = set()
     options = options or [dict(datasets=datasets) for _ in dataset_names]
 
     # Load base datasets
@@ -646,6 +669,7 @@ def prepare_prompts(
             continue
         try:
             datasets.append(dataset_loaders[name]())
+            loaded.add(name)
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")
 
@@ -655,6 +679,7 @@ def prepare_prompts(
             continue
         logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
         datasets.append(load_csv(name))
+        loaded.add(name)
 
     # Load dynamic datasets and apply transformations
     for name, opts in zip(dataset_names, options):
@@ -665,10 +690,17 @@ def prepare_prompts(
         try:
             dynamic_result = dynamic_loaders[name](opts)
             datasets.extend(dynamic_result)
+            if dynamic_result:
+                loaded.add(name)
         except Exception as e:
             logger.exception(f"Error loading dynamic {name}: {e}")
 
-    return datasets
+    for name in dict.fromkeys(dataset_names):
+        if name not in loaded:
+            logger.error(f"No dataset was loaded for {name!r}")
+            datasets.append(create_probe_dataset(name, []))
+
+    return sorted(datasets, key=lambda dataset: bool(dataset.prompts))
 
 
 async def prepare_prompts_unified(configs: list) -> list[ProbeDataset]:

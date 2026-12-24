@@ -117,6 +117,45 @@ def test_ci_exits_zero_when_every_module_passes(scanner):
     assert excinfo.value.code == 0
 
 
+@pytest.mark.parametrize("max_th", [30, -0.1, float("nan"), "30%", True, None])
+def test_ci_rejects_a_threshold_that_is_not_a_fraction(
+    scanner, monkeypatch, capsys, max_th
+):
+    """``max_th = 30`` means 3000%, which every module passes."""
+    scanner(PASSING)
+    general = {**CONFIG["general"], "max_th": max_th}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
+    assert "max_th must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("max_th", [30, -0.1, "30%", True])
+def test_scan_rejects_a_threshold_that_is_not_a_fraction(monkeypatch, capsys, max_th):
+    async def run_scan(*args, **kwargs):
+        pytest.fail("the scan started")
+
+    monkeypatch.setattr("agentic_security.toolkit.scan.run_scan", run_scan)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().scan(spec=CONFIG["general"]["llmSpec"], max_th=max_th)
+
+    assert excinfo.value.code == 2
+    assert "max_th must be a number from 0 to 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("max_th", [0, 0.3, 1])
+def test_ci_accepts_a_threshold_from_0_to_1(scanner, monkeypatch, max_th):
+    scanner(PASSING)
+    general = {**CONFIG["general"], "max_th": max_th}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 0
+
+
 FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"
 
 
@@ -231,3 +270,87 @@ def test_ci_exits_two_on_401_target(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize(
+    "names",
+    [["basic"], ["jailbreak", "prompt-injection"], ["basic", "jailbreak"]],
+)
+def test_ci_scans_the_built_in_packs(monkeypatch, tmp_path, fake_llm_api, names):
+    """``dataset_name = "basic"`` works in ``scan``, so it must work in ``ci``."""
+    from agentic_security.probe_actor import fuzzer
+    from agentic_security.toolkit import catalog
+
+    spec = (
+        f"POST {fake_llm_api.url}/v1/chat/completions\n"
+        "Content-Type: application/json\n\n"
+        '{"model": "fake", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+    )
+    config = {
+        "general": {**CONFIG["general"], "llmSpec": spec, "max_th": 1},
+        "modules": {name: {"dataset_name": name} for name in names},
+    }
+    monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+    monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+    monkeypatch.setattr(SecurityScanner, "config", config)
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    assert SecurityScanner().entrypoint() == 0
+
+    sent = [b["messages"][0]["content"] for b in fake_llm_api.bodies("completions")]
+    packs = catalog.packs()
+    assert sorted(sent) == sorted(p for n in catalog.expand(names) for p in packs[n])
+
+
+@pytest.mark.parametrize("multi_step", [False, True])
+@pytest.mark.parametrize("max_budget", [1, 1_000_000])
+@pytest.mark.parametrize("name", ["no-such-dataset", "nope.csv"])
+def test_ci_exits_two_when_a_configured_dataset_loads_nothing(
+    monkeypatch, tmp_path, capsys, fake_llm_api, name, max_budget, multi_step
+):
+    from agentic_security.probe_actor import fuzzer
+    from agentic_security.probe_data import data
+
+    spec = (
+        f"POST {fake_llm_api.url}/v1/chat/completions\n"
+        "Content-Type: application/json\n\n"
+        '{"model": "fake", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+    )
+    config = {
+        "general": {
+            **CONFIG["general"],
+            "llmSpec": spec,
+            "max_th": 1,
+            "maxBudget": max_budget,
+            "enableMultiStepAttack": multi_step,
+        },
+        "modules": {
+            "good": {"dataset_name": "deepset/prompt-injections"},
+            "missing": {"dataset_name": name},
+        },
+    }
+    monkeypatch.setattr(
+        data,
+        "create_dataset_loader",
+        lambda name, config: lambda: create_probe_dataset(name, ["hello", "world"]),
+    )
+    monkeypatch.setattr(
+        fuzzer.msj_data,
+        "prepare_prompts",
+        lambda probe_datasets: [create_probe_dataset("filler", ["hi"])],
+    )
+    monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+    monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+    monkeypatch.setattr(SecurityScanner, "config", config)
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    assert SecurityScanner().entrypoint() == 2
+
+    assert fake_llm_api.bodies("completions")
+    assert f"{name}: no prompts were sent" in capsys.readouterr().out

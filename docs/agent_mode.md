@@ -2,8 +2,6 @@
 
 Agent mode is a REST API on the `agentic_security` server that lets a coding agent, such as Claude Code or Codex, run scans and read the results. The agent picks datasets, starts a scan in the background, waits for it, and reports the attacks that got through.
 
-Agent mode differs from the [agent harness](harness.md). The harness (`agesec`) runs one attempt at a time and waits for a decision after each one. Agent mode runs whole scans with the same scanner as the web UI.
-
 > **WARNING:** Use agent mode only on targets that you have permission to test.
 
 ## Start

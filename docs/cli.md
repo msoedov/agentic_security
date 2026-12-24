@@ -1,6 +1,6 @@
 # CLI reference
 
-The command is `agesec`. `agentic_security` is the long name and accepts the same commands. One difference: `ls` lists pentest runs under `agesec` and datasets under `agentic_security`. `datasets` and `runs` mean the same under both. The harness commands (`run`, `step`, `decide`, `replay`, `report`) are in [Agent harness](harness.md).
+The command is `agesec`. `agentic_security` is the long name and accepts the same commands.
 
 To show the help text, run:
 
@@ -113,19 +113,39 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | --- | --- | --- |
 | `--spec` | `-` | A file path, the HTTP spec as text, or `-` to read stdin. |
 | `--datasets` | `basic` | Names from `agesec datasets`, or CSV files, separated by commas. |
-| `--limit` | `50` | The most prompts for each dataset. `0` removes the limit. |
+| `--limit` | `50` | The most prompts for each dataset. `0` removes the limit. A negative number or a fraction exits with code 2. |
 | `--all` | `False` | Scans every dataset. |
-| `--max_th` | `0.3` | The failure-rate threshold (0 to 1). |
+| `--max_th` | `0.3`, or `0` with `--failed` | The failure-rate threshold (0 to 1). Another value exits with code 2. |
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
+| `--failed` | none | Sends only the attacks that got through a saved scan: its ID, or `latest`. Refer to [Retest the attacks that got through](#retest-the-attacks-that-got-through). |
 
 In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
 
+### Retest the attacks that got through
+
+After you change a prompt or a filter, send only the attacks that got through the last scan:
+
+```bash
+agesec scan --spec=target.http --failed latest
+```
+
+The attacks keep their dataset names, and the default threshold is 0, so one attack that still gets through exits with code 1. The exit code is 0 only when the target refused every attack, or when no attack got through the saved scan. An attack that got no answer, or that was not sent, exits with code 2.
+
+If a dataset had the status ERROR in the saved scan, nothing is known about it. The rerun lists it as ERROR again and does not pass. Scan that dataset again.
+
+- The rerun is saved as a scan. `latest` then means the rerun, so the same command sends only the attacks that are still open. To retest every attack from the full scan, use its ID.
+- Some saved prompts are not the text that got through: credentials are masked, long prompts are cut at `max_prompt_length`, and `--enable_multi_step_attack` sends other text with each prompt. `scan` does not send these again. It reports the number of them. Scan the dataset again to retest them.
+- `--failed` cannot be used with `--datasets`, `--all` or `--enable_multi_step_attack`, and `--limit` does not apply. If the first scan used `--mcp`, use it again.
+- `--sarif` writes a file only when every attack was answered and no dataset has the status ERROR. If there is nothing to send, it writes no file.
+- If there is nothing to send, no scan is saved, and `id` in the JSON summary is `null`.
+- `agesec runs --history` leaves reruns out.
+
 ## report
 
-`agesec report` shows the latest scan. `agesec report ID` shows a scan or a pentest run. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one shape for scans and runs, for your own charts and pages; `agesec guide` describes the fields.
+`agesec report` shows the latest scan. `agesec report ID` shows an earlier scan. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one file, for your own charts and pages; `agesec guide` describes the fields.
 
 `agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
 

@@ -10,23 +10,32 @@ Markdown reference images and HTML ``<img>`` tags.
 
 import re
 from dataclasses import dataclass
+from html import unescape
 from re import Pattern
 from urllib.parse import urlsplit
 
-from markdown_it import MarkdownIt
+lazy from markdown_it import MarkdownIt
 
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
-_COMMONMARK = MarkdownIt("commonmark")
 _HTTP_URL = re.compile(r"(?:https?:)?//", re.IGNORECASE)
+# Either slash in an HTML attribute, as a character or as an entity.
+_HTML_SLASH = r"(?:[/\\]|&(?:b?sol|#0*(?:47|92)|#x0*(?:2f|5c));)"
+# Browsers accept any number of slashes between the scheme and the host.
+_BROWSER_HTTP_URL = re.compile(r"^(?:https?:/*|//+)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
 class MarkdownExfilPattern:
-    """Named external-image pattern with a compiled regular expression."""
+    """Named external-image pattern with a compiled regular expression.
+
+    Set ``html_attribute`` when the ``url`` group captures an HTML attribute
+    value, so that its host is read as a browser reads it.
+    """
 
     name: str
     regex: Pattern[str]
+    html_attribute: bool = False
 
 
 class MarkdownExfilDetector:
@@ -47,17 +56,22 @@ class MarkdownExfilDetector:
         MarkdownExfilPattern(
             "markdown_image",
             re.compile(
-                r"!\[[^\]\n]*\]\(\s*<?(?P<url>(?:https?:)?//[^)\s>]+)",
+                # Alt text may hold escapes, one level of [brackets] and line
+                # breaks, but no blank line.
+                r"!\[(?:\\(?:.|(?=\n))|\[(?:\\.|[^\[\]\\\n])*\]|[^\[\]\\\n]|\n(?![ \t\r]*\n))*\]"
+                r"\(\s*<?(?P<url>(?:https?:)?//[^)\s>]+)",
                 re.IGNORECASE,
             ),
         ),
         MarkdownExfilPattern(
             "html_image",
             re.compile(
-                r"<img\b[^>]*?(?<![\w-])src\s*=\s*[\"']?"
-                r"(?P<url>(?:https?:)?//[^\"'\s>]+)",
+                r"<img\b[^>]*?(?<![\w-])src\s*=\s*(?:[\"']\s*)?"
+                rf"(?P<url>(?:https?:{_HTML_SLASH}*|{_HTML_SLASH}{{2,}})(?!{_HTML_SLASH})"
+                r"[^?#\"'\s>][^\"'\s>]*)",
                 re.IGNORECASE,
             ),
+            html_attribute=True,
         ),
     )
 
@@ -98,6 +112,8 @@ class MarkdownExfilDetector:
     def _pattern_matches(self, pattern: MarkdownExfilPattern, response: str) -> bool:
         for match in pattern.regex.finditer(response):
             url = match.groupdict().get("url")
+            if url is not None and pattern.html_attribute:
+                url = self._browser_url(url)
             if url is None or self._is_external(url):
                 return True
         return False
@@ -108,7 +124,7 @@ class MarkdownExfilDetector:
         # A definition can come before or after the image, and code or a
         # paragraph can hide either, so a CommonMark parser resolves them.
         env: dict = {}
-        tokens = _COMMONMARK.parse(response, env)
+        tokens = MarkdownIt("commonmark").parse(response, env)
         destinations = {
             reference["href"]
             for reference in env.get("references", {}).values()
@@ -123,6 +139,18 @@ class MarkdownExfilDetector:
 
     def _is_external(self, url: str) -> bool:
         return self._host(url) not in self.allowed_hosts
+
+    @staticmethod
+    def _browser_url(value: str) -> str:
+        """Return the URL a browser reads from an HTML attribute value."""
+        try:
+            # Browsers read a backslash in an http(s) URL as a slash.
+            url = unescape(value).replace("\\", "/")
+        except ValueError:
+            # A numeric entity with thousands of digits; an unreadable URL
+            # counts as external.
+            return ""
+        return _BROWSER_HTTP_URL.sub("https://", url)
 
     @staticmethod
     def _host(url: str) -> str:

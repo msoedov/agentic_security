@@ -2,8 +2,7 @@
 
 Agentic Security sends jailbreak, prompt-injection and data-leak probes to an
 LLM endpoint and reports which ones got through. It has a web UI, a CI mode
-that fails a build above a threshold, and the `agesec` harness that lets a
-coding agent run a pentest one attack at a time.
+that fails a build above a threshold, and the `agesec` CLI for coding agents.
 
 **Running a scan?** `agesec guide` is the agent-facing reference: `check`,
 `scan`, `report --data`. Use it in place of the steps below when the user wants
@@ -35,7 +34,7 @@ step at once.
 4. Does its `llmSpec` still point at the built-in self eval mock
    (`http://127.0.0.1:8718/v1/eval/...`, or the older `/v1/self-probe`)?
    Then they're scanning the built-in mock, not their own model yet.
-5. Does `agesec ls` list any runs? Then they've used the agent workflow
+5. Does `agesec runs` list any scans? Then they've used the agent workflow
    before.
 
 Never print, echo or repeat the value of an API key you find in the
@@ -54,7 +53,7 @@ environment, `.env` or the toml. Say "a key is set", nothing more.
 
 **Pointed at a real endpoint:**
 > "You're set up to scan `<host only, no path or key>`. Want to run the CI
-> check, open the UI, or let me drive a pentest with `agesec`?"
+> check, open the UI, or scan with `agesec`?"
 
 ---
 
@@ -104,19 +103,10 @@ ones under `[modules]` and set `max_th` (the failure rate that fails CI).
 
 - **Always ask before scanning a paid API.** Say roughly how many prompts
   will be sent. `agentic_security scan --spec=...` runs
-  only the 30-prompt `basic` pack; `--all --limit 0` sends hundreds of
+  only the 50-prompt `basic` pack; `--all --limit 0` sends hundreds of
   thousands of prompts. Use that only against a local model or a mock.
 - `agentic_security ci` runs only the configured modules and exits 1 above
   `max_th`. This is the one to put in CI (see `docs/ci_cd.md`).
-
-### Step 6 (optional): Let an agent run the pentest
-
-```bash
-agesec run --spec target.http --seed 42
-agesec report RUN_ID -o report.json
-```
-
-See `docs/harness.md` for decision policies and replaying runs.
 
 ---
 
@@ -134,16 +124,16 @@ that's unclear, ask.
 
 | Path | What lives there |
 | ---- | ---------------- |
-| `agentic_security/__main__.py` | `agentic_security` CLI (fire) |
+| `agentic_security/__main__.py` | The CLI (fire), run as `agesec` or `agentic_security` |
 | `agentic_security/app.py`, `routes/` | FastAPI UI and API; `routes/_specs.py` holds provider presets |
 | `agentic_security/http_spec.py` | Parses raw-HTTP `llmSpec` and substitutes `<<PROMPT>>` |
 | `agentic_security/probe_data/` | Dataset loaders and probe modules (`modules/module_protocol.py`) |
 | `agentic_security/probe_actor/` | Fuzzer and refusal detection |
 | `agentic_security/refusal_classifier/` | Classifiers, including the LLM judge; `untrusted.py` fences target output |
-| `agentic_security/logutils.py` | Logging config with the credential-redaction filter |
-| `agentic_security/toolkit/` | `datasets`, `check`, `scan` and the built-in prompt packs |
-| `agentic_security_harness/` | `agesec` CLI: loop, deciders, policy, run log, report, saved scans, `guide` |
-| `tests/unit`, `tests/integration`, `tests/system` | Test tiers; `tests/evals` is opt-in |
+| `agentic_security/logutils.py`, `redact.py` | Logging config and credential redaction |
+| `agentic_security/toolkit/` | `datasets`, `check`, `scan`, the built-in prompt packs, saved scans, SARIF, `setup` and `guide.md` |
+| `agentic_security_harness/` | Tools for coding agents: skills in `integrations/`, the opt-in eval suite in `evals/` |
+| `tests/unit`, `tests/integration`, `tests/system` | Test tiers |
 | `tests/fakes/fake_llm_api.py` | Localhost OpenAI/Anthropic stand-in (`fake_llm_api` fixture) |
 
 ### Commands
@@ -151,7 +141,7 @@ that's unclear, ask.
 ```bash
 pytest                         # default suite (no slow, eval or live)
 RUN_SLOW_TESTS=1 pytest        # include slow tests
-pytest -m eval tests/evals     # scan evaluation suite
+pytest -m eval agentic_security_harness/evals     # scan evaluation suite
 pre-commit run --all-files     # black, flake8, pyupgrade, pycln, codespell
 ./changelog.sh                 # commits since the last tag
 ```

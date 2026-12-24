@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from agentic_security_harness import scans
-from agentic_security_harness.cli import CLI
+from agentic_security.toolkit import scans
+from agentic_security.__main__ import CLI
 
 
 def write_summary(root, scan_id, started, verdict, modules):
@@ -68,6 +68,6 @@ def test_history_without_saved_scans_is_empty(tmp_path, monkeypatch):
 
 
 def test_runs_history_prints_one_json_object(saved, capsys):
-    CLI().ls(history=True)
+    CLI().runs(history=True)
 
     assert json.loads(capsys.readouterr().out) == {"scans": scans.history()}

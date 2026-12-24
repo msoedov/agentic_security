@@ -260,8 +260,8 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
                 "environment; set them explicitly or run without --safe."
             )
 
-    # Split the spec by lines
-    lines = http_spec.strip("\r\n").splitlines()
+    # Split the spec by lines, without the BOM that some Windows editors add
+    lines = http_spec.removeprefix("\ufeff").strip("\r\n").splitlines()
     if not lines:
         raise InvalidHTTPSpecError("HTTP spec is empty.")
 

@@ -342,6 +342,62 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.stdcmpt.com/v1/chat/completions
+Authorization: Bearer $STANDARDCOMPUTE_API_KEY
+Content-Type: application/json
+
+{
+"model": "StandardCompute",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://llmtr.com/v1/chat/completions
+Authorization: Bearer $LLMTR_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen/qwen3.8-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.lunomi.io/v1/chat/completions
+Authorization: Bearer $LUNOMI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.cheaperinference.com/v1/chat/completions
+Authorization: Bearer $CHEAPER_INFERENCE_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -573,6 +629,11 @@ LLM_CONFIGS = [
     {"name": "NotHoly", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Hopscotch", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Scrokroad", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Xindu", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Standard Compute", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "LLMTR", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Lunomi", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Cheaper Inference", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]

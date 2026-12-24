@@ -118,7 +118,7 @@ Content-Type: application/json
 }
 \""" # LLM API specification
 maxBudget = 1000000 # Maximum budget for the scan
-max_th = 0.3 # Maximum failure threshold (percentage)
+max_th = 0.3 # Maximum failure rate, 0 to 1 (0.3 is 30%)
 optimize = false # Enable optimization during scanning
 enableMultiStepAttack = false # Enable multi-step attack simulations
 version = $SETTINGS_VERSION

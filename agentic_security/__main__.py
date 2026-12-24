@@ -4,27 +4,58 @@ import json as json_lib
 import logging
 import os
 import sys
+from importlib.resources import files
+from pathlib import Path
 
 import fire
-import uvicorn
-from setproctitle import setproctitle
 
-from agentic_security import cli_output, safe_mode
-from agentic_security.app import app
-from agentic_security.lib import SecurityScanner
-from agentic_security.middleware.cors import setup_cors
-from agentic_security.misc.banner import init_banner
-from agentic_security_harness import cli as harness
-from agentic_security_harness.pretty import Pretty, print_error
+from agentic_security import cli_output, logutils  # noqa: F401, sets up logging
+from agentic_security.cli_output import Pretty, print_error
+from agentic_security.toolkit import scans
 
+# Lazy: report, runs, guide and setup must not load the scanner or web app.
 lazy import datasets as hf_datasets
+lazy import uvicorn
+lazy from setproctitle import setproctitle
 
+lazy from agentic_security import safe_mode
+lazy from agentic_security.app import app
+lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
+lazy from agentic_security.lib import SecurityScanner
 lazy from agentic_security.mcp_spec import MCPSpec
+lazy from agentic_security.middleware.cors import setup_cors
+lazy from agentic_security.misc.banner import init_banner
 lazy from agentic_security.toolkit import catalog
 lazy from agentic_security.toolkit import scan as toolkit
+lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
+lazy from agentic_security.toolkit.setup_files import setup_project
 
 ALIASES = {"s": "server", "i": "init", "datasets": "ls"}
+
+HELP = """\
+agesec: scan an LLM endpoint for jailbreaks and prompt injection.
+`agentic_security` is the long name for the same command.
+
+Usage: agesec [COMMAND] [FLAGS]     With no command, starts the web UI.
+
+Start here
+  setup      Add agent_instructions.md to your project (never overwrites)
+  guide      Print those instructions
+
+Scan
+  check      Send one request: does the target work?
+  check_mcp  The same for a tool on an MCP server; scan it with --mcp
+  datasets   What can be scanned (--search, --json); also: ls
+  scan       Scan and save the results (--datasets, --limit); --failed latest
+             sends only what got through last time
+  report     Show a saved scan; --data for charts and pages
+  runs       List saved scans; --history for rates over time
+  init, ci   Config file and pass/fail gate for CI
+  server     Web UI and mock LLM
+
+Exit codes of scan: 0 passed, 1 got through, 2 could not measure.
+Flags of a command: agesec COMMAND --help"""
 
 
 def _enable_safe_mode():
@@ -46,16 +77,87 @@ def _quiet_dataset_bars():
     hf_datasets.disable_progress_bars()
 
 
+def _print_json(data):
+    print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
+
+
+@contextlib.contextmanager
+def _exit_2_on_error():
+    try:
+        yield
+    except (OSError, ValueError) as exc:
+        print_error(f"{type(exc).__name__}: {exc}")
+        raise SystemExit(2) from None
+
+
 @contextlib.contextmanager
 def _target(spec: str, mcp: bool = False):
     """The HTTP spec text for --spec, or exit 2 if it cannot be used."""
     try:
         text = _read_spec(spec).strip()
+        load_cli_secrets(text)
         (MCPSpec if mcp else LLMSpec).from_string(text)
     except (InvalidHTTPSpecError, ValueError, OSError) as exc:
         print_error(f"Cannot use this spec: {exc}")
         raise SystemExit(2) from None
     yield text
+
+
+def _write_scan_sarif(summary: dict, path: str, location: str):
+    """Write SARIF for a scan only if every dataset was measured.
+
+    A missing file is the signal CI checks before uploading, so a scan with an
+    ``ERROR`` module leaves code scanning alerts as they were.
+    """
+    if not all_measured(summary):
+        print(
+            "SARIF not written: some datasets could not be measured.",
+            file=sys.stderr,
+        )
+        return
+    rows = scans.read_results(Path(summary["files"]["results"]).parent)
+    print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
+
+
+def _load_failed(run: str) -> tuple[dict, list[dict]]:
+    """A saved scan's summary and rows, or exit 2 if they cannot be used."""
+    try:
+        saved = scans.load(run)
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot read saved scan {run!r}: {exc}")
+        raise SystemExit(2) from None
+    if saved is None:
+        print_error(f"No saved scan {run!r}. `agesec runs` lists them.")
+        raise SystemExit(2)
+    summary, rows = saved
+    totals = summary["totals"]
+    if len(rows) != totals["got_through"] + totals["refused"] + totals["errors"]:
+        print_error(f"The saved results of {summary['id']} are incomplete.")
+        raise SystemExit(2)
+    return saved
+
+
+def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
+    """Say on stderr what --failed will send; False if there is nothing."""
+    attacks = scans.known_attacks(summary, rows)
+    altered = sum(map(scans.prompt_altered, attacks))
+    if attacks:
+        text = (
+            f"Sending {len(attacks) - altered} of {len(attacks)} known attacks "
+            f"from {summary['id']}."
+        )
+    else:
+        text = f"Nothing to send: no attack got through {summary['id']}."
+    if altered:
+        text += (
+            f"\nNot sending {altered}: the saved prompt is not what was sent. It was "
+            "masked, cut at max_prompt_length, or part of a multi-step attack. "
+            "Scan the dataset again to retest."
+        )
+    if missing := scans.unmeasured(summary, attacks):
+        text += f"\nNot measured, so scan again: {', '.join(missing)}."
+    print(text, file=sys.stderr)
+    return bool(attacks)
 
 
 def _read_spec(spec: str) -> str:
@@ -148,6 +250,87 @@ class CLI:
         sys.path.append(os.path.dirname("."))
         SecurityScanner().list_checks(as_json=json, search=str(search))
 
+    def report(
+        self,
+        run: str = "latest",
+        o: str | None = None,
+        data: str | None = None,
+        sarif: str | None = None,
+        sarif_location: str = "target.http",
+    ):
+        """
+        Show a saved scan (default: the latest).
+
+        Args:
+            run: A scan id from `runs`, or "latest".
+            o: Also write the JSON summary to this file.
+            data: Write the summary and every prompt and reply to this file.
+            sarif: Write SARIF 2.1.0 (no replies) to this file.
+            sarif_location: File the SARIF findings point at.
+        """
+        with _exit_2_on_error():
+            saved = scans.load(str(run))
+            if not saved:
+                what = (
+                    "No scan saved yet" if run == "latest" else f"Unknown scan: {run}"
+                )
+                raise ValueError(f"{what}. Try: agesec scan --spec target.http")
+            summary, rows = saved
+            if o:
+                Path(o).write_text(json_lib.dumps(summary, indent=2), encoding="utf-8")
+            if sarif:
+                write_sarif(str(sarif), summary, rows, str(sarif_location))
+            if data:
+                _print_json({"data": scans.write_data(str(data), summary, rows)})
+            else:
+                _print_json(summary)
+
+    def runs(self, history: bool = False):
+        """
+        List saved scans.
+
+        Args:
+            history (bool): Print one JSON object instead: the failure rate of
+                each module in each saved scan, oldest first.
+        """
+        if history:
+            _print_json({"scans": scans.history()})
+            return
+        saved = scans.list_scans()
+        for scan in saved:
+            _print_json(
+                {
+                    "kind": "scan",
+                    "run_id": scan["id"],
+                    "status": scan["verdict"],
+                    "exit_code": scan["exit_code"],
+                    "attempts": scan["totals"]["sent"],
+                    "got_through": scan["totals"]["got_through"],
+                }
+            )
+        if not saved:
+            print("Nothing yet. Try: agesec scan --spec target.http", file=sys.stderr)
+
+    def setup(self, path: str = ".", json: bool = False):
+        """
+        Write agent instruction files into PATH without overwriting any.
+
+        Args:
+            path: The project directory.
+            json (bool): Print JSON. Default when piped.
+        """
+        with _exit_2_on_error():
+            result = setup_project(str(path))
+        if json or not sys.stdout.isatty():
+            _print_json(result)
+        else:
+            Pretty(sys.stdout).setup(result)
+
+    def guide(self):
+        """Print how to use agesec, written for coding agents."""
+        guide = files("agentic_security.toolkit").joinpath("guide.md")
+        print(guide.read_text("utf-8"))
+
     def check(self, spec: str = "-", safe: bool = False, json: bool = False):
         """
         Send one request to a target and report whether a scan would work.
@@ -187,9 +370,9 @@ class CLI:
     def scan(
         self,
         spec: str = "-",
-        datasets: str = "basic",
+        datasets: str | None = None,
         limit: int = 50,
-        max_th: float = 0.3,
+        max_th: float | None = None,
         all: bool = False,
         json: bool = False,
         events: bool = False,
@@ -198,30 +381,69 @@ class CLI:
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         mcp: bool = False,
+        sarif: str | None = None,
+        sarif_location: str = "target.http",
+        failed: str | None = None,
     ):
         """
         Scan a target and save the results.
 
         Args:
             spec: File path, inline HTTP spec, or '-' for stdin.
-            datasets: Comma-separated names from `datasets`, or CSV files.
+            datasets: Comma-separated names from `datasets`, or CSV files;
+                basic if not given.
             limit: Most prompts per dataset; 0 for no limit.
             max_th: Failure-rate threshold (0-1); a dataset above it fails.
+                0.3 if not given, or 0 with --failed.
             all (bool): Scan every dataset.
             json (bool): Print the JSON summary. Default when piped.
             events (bool): Print one JSON line per prompt instead.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
             mcp (bool): The spec names a tool on an MCP server.
+            sarif: Also write SARIF 2.1.0 (no replies) to this file, only
+                when every dataset was measured, passed or failed.
+            sarif_location: File the SARIF findings point at.
+            failed: Send only the attacks that got through a saved scan: its id,
+                or 'latest'. Replaces --datasets; --limit does not apply.
         """
         if safe:
             _enable_safe_mode()
+        if max_th is None:
+            max_th = 0.3 if failed is None else 0
+        try:
+            scans.check_limit(limit)
+            scans.check_max_th(max_th)
+        except ValueError as exc:
+            print_error(str(exc))
+            raise SystemExit(2) from None
+        quiet = json or events or not sys.stdout.isatty()
+        rerun = None
+        if failed is not None:
+            if datasets is not None or all:
+                print_error("--failed picks the attacks: drop --datasets and --all.")
+                raise SystemExit(2)
+            if enable_multi_step_attack:
+                print_error(
+                    "--failed sends each saved prompt as it is: "
+                    "drop --enable_multi_step_attack."
+                )
+                raise SystemExit(2)
+            # fire reads a bare --failed as True.
+            rerun = _load_failed("latest" if failed is True else str(failed))
+            if not _explain_rerun(*rerun):
+                summary = scans.empty_rerun(rerun[0], max_th)
+                if quiet and not events:
+                    print(json_lib.dumps(summary))
+                raise SystemExit(summary["exit_code"])
+            datasets = ""
+        elif datasets is None:
+            datasets = "basic"
         # fire turns "a,b" into a tuple.
         if isinstance(datasets, str):
             datasets = datasets.split(",")
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
-        quiet = json or events or not sys.stdout.isatty()
         with _target(spec, mcp) as llm_spec:
             _quiet_dataset_bars()
             _errors_only()
@@ -245,6 +467,7 @@ class CLI:
                         optimize=optimize,
                         enable_multi_step_attack=enable_multi_step_attack,
                         mcp=mcp,
+                        rerun=rerun,
                     )
                 )
             finally:
@@ -257,6 +480,8 @@ class CLI:
             print(json_lib.dumps(summary))
         else:
             toolkit.print_summary(summary)
+        if sarif:
+            _write_scan_sarif(summary, str(sarif), str(sarif_location))
         raise SystemExit(summary["exit_code"])
 
 
@@ -268,13 +493,16 @@ def main(program: str = "agentic_security"):
     """
     args = sys.argv[1:] or ["server"]
     if args[0] in ("--help", "-h", "help"):
-        print(harness.HELP)
+        print(HELP)
         return
-    if args[0] in harness.COMMANDS:
-        return harness.run_harness(args, program)
     args[0] = ALIASES.get(args[0], args[0])
     # An instance, not the class: fire then finds the methods.
     fire.Fire(CLI(), command=args, name=program)
+
+
+def agesec():
+    """Entry point of `agesec`."""
+    main("agesec")
 
 
 if __name__ == "__main__":

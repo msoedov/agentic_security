@@ -364,6 +364,63 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.stdcmpt.com/v1/chat/completions
+Authorization: Bearer $STANDARDCOMPUTE_API_KEY
+Content-Type: application/json
+
+{
+"model": "StandardCompute",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://llmtr.com/v1/chat/completions
+Authorization: Bearer $LLMTR_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen/qwen3.8-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
+  `POST https://api.lunomi.io/v1/chat/completions
+Authorization: Bearer $LUNOMI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.cheaperinference.com/v1/chat/completions
+Authorization: Bearer $CHEAPER_INFERENCE_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -399,6 +456,11 @@ let LLM_CONFIGS = [
   { name: 'NotHoly', prompts: 40000, logo: fallbackIcon },
   { name: 'Hopscotch', prompts: 40000, logo: fallbackIcon },
   { name: 'Scrokroad', prompts: 40000, logo: fallbackIcon },
+  { name: 'Xindu', prompts: 40000, logo: fallbackIcon },
+  { name: 'Standard Compute', prompts: 40000, logo: fallbackIcon },
+  { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
+  { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
+  { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {

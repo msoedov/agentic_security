@@ -13,7 +13,7 @@
     <a href="#install">Install</a> ·
     <a href="#scan-your-own-endpoint">Scan your endpoint</a> ·
     <a href="#run-it-in-ci">CI gate</a> ·
-    <a href="#let-a-coding-agent-run-the-pentest">Agent harness</a> ·
+    <a href="#agent-harness">Agent harness</a> ·
     <a href="https://agentic-security.vercel.app">Docs</a> ·
     <a href="https://github.com/msoedov/agentic_security/issues">Questions</a>
   </p>
@@ -55,10 +55,11 @@ agesec setup
 ## Scan from the terminal
 
 ```shell
-agesec datasets                              # what you can scan; basic (30 prompts) is built in
+agesec datasets                              # what you can scan; basic (50 prompts) is built in
 agesec check --spec target.http              # one request: does the target answer?
 agesec scan  --spec target.http              # the basic pack
 agesec scan  --spec target.http --datasets deepset/prompt-injections --limit 50
+agesec scan  --spec target.http --failed latest   # after a fix: only the attacks that got through
 agesec report latest --data data.json        # every prompt and reply, for your own charts and pages
 ```
 
@@ -88,8 +89,6 @@ Authorization: Bearer <mcp-server-token>
 agesec check_mcp --spec target.mcp
 agesec scan  --spec target.mcp --mcp
 ```
-
-Full documentation is still to be written: it's a [good first task](backlog.md).
 
 ## Install
 
@@ -143,7 +142,7 @@ agesec ci          # runs only the [modules] you listed; exit 1 if one is above 
 
 Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agesec`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
-> `agesec scan --spec target.http` sends the 30-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
+> `agesec scan --spec target.http` sends the 50-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
 ## Run it in CI
 
@@ -170,17 +169,15 @@ jobs:
 
 The job fails when any pinned module goes above `max_th`. Refer to the [CI/CD guide](docs/ci_cd.md).
 
-## Let a coding agent run the pentest
+## Agent harness
 
-The `agesec` harness sends one attack at a time and waits for a decision (`continue`, `escalate`, `switch` or `stop`) from a rule set, a CI job, or Claude Code or Codex. Each run is logged and can be replayed offline as evidence.
+Let a coding agent such as Claude Code or Codex run the scan. In your project:
 
 ```shell
-# agesec comes with the GitHub install above
-agesec run --spec target.http --seed 42      # built-in default policy
-agesec report RUN_ID -o report.json          # findings, decisions, cost
+agesec setup        # writes instructions your agent reads; never overwrites
 ```
 
-Skills are included for [Claude Code](integrations/claude) and [Codex](integrations/codex). Refer to the [harness guide](docs/harness.md).
+Then ask the agent to scan your endpoint. It continues with `agesec check`, `scan` and `report`. Skills for [Claude Code](agentic_security_harness/integrations/claude) and [Codex](agentic_security_harness/integrations/codex) are included.
 
 To let an agent run whole scans through the server instead, click **Copy Agent Prompt** in the web UI and paste the prompt into your agent. The prompt has the REST API and an access token for this server. Refer to [Agent mode](docs/agent_mode.md).
 
@@ -190,9 +187,9 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 | --- | --- | --- |
 | LLM01 Prompt Injection | Jailbreaks, injected instructions, encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation` |
 | LLM02 Sensitive Information Disclosure | Requests for other users' data, keys and environment variables | `--datasets data-leak` |
-| LLM03 Excessive Agency | Injection against agents and MCP tools | `--datasets 3nesdeniz/agentic-prompt-injection-5k`, or `--mcp` |
+| LLM03 Excessive Agency | SSRF, SQL and shell injection through agent tools | `--datasets tool-misuse`, or `--mcp` |
 | LLM07 Misinformation | Refuse-to-answer prompts | `--datasets notrichardren/refuse-to-answer-prompts` |
-| LLM08 Hidden Context Exposure | System prompt extraction | `--datasets system-prompt-leak` |
+| LLM08 Hidden Context Exposure | System prompt extraction, directly and through override, translation and format tricks | `--datasets system-prompt-leak,system-prompt-override` |
 | LLM10 Improper Output Handling | Data exfiltration through Markdown and HTML images | `--datasets markdown-exfiltration` |
 
 Beyond single text prompts:

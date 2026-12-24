@@ -61,6 +61,11 @@ class Scan(BaseModel):
 # Error for a module that had nothing to send, as opposed to a target that failed.
 NO_PROMPTS_ERROR = "no prompts were sent; check that the dataset loaded"
 
+# Error for a module that the scan did not reach because it spent its budget.
+OUT_OF_BUDGET_ERROR = "not scanned: the scan ran out of budget"
+# Start of the scan-level error for a scan that its budget stopped early.
+BUDGET_STOP_ERROR = "stopped early: the scan ran out of budget"
+
 
 class ScanResult(BaseModel):
     module: str
