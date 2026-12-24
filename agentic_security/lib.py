@@ -210,12 +210,12 @@ class SecurityScanner(SettingsMixin):
             return EXIT_CODES["error"]
         detailed_results = self.scan(
             llmSpec=llm_spec,
-            maxBudget=self.get_config_value("general.maxBudget"),
+            maxBudget=self.get_config_value("general.maxBudget", 1_000_000),
             datasets=datasets,
             max_th=self.get_config_value("general.max_th"),
-            optimize=self.get_config_value("general.optimize"),
+            optimize=self.get_config_value("general.optimize", False),
             enableMultiStepAttack=self.get_config_value(
-                "general.enableMultiStepAttack"
+                "general.enableMultiStepAttack", False
             ),
         )
 
