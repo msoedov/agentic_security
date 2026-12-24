@@ -43,7 +43,7 @@ In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Downloads public Hugging Face datasets without your saved Hugging Face token.
-- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and `$VAR` references in a spec resolve to an empty string. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
 - Turns off telemetry, on the server and in the UI.
 
 Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
@@ -62,7 +62,13 @@ agesec init --host=127.0.0.1 --port=8718
 
 The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
 
-> **CAUTION:** This command replaces an existing `agentic_security.toml`. Make a copy of your file before you run it.
+If `agentic_security.toml` already exists, the command leaves it unchanged and exits with code 1. To overwrite the file, add `--force`:
+
+```bash
+agesec init --force
+```
+
+> **CAUTION:** `--force` replaces your settings. Make a copy of your file before you use it.
 
 ## ls
 
@@ -80,7 +86,7 @@ Does a scan with the settings in `agentic_security.toml` from the current direct
 agesec ci
 ```
 
-If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
+If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. If no module is above `max_th` but something could not be measured, it exits with code 2. It exits with code 0 when every module passes. Refer to [CI/CD integration](ci_cd.md).
 
 ## setup
 
@@ -99,6 +105,20 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 ## check
 
 `agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
+
+## check_mcp
+
+`agesec check_mcp --spec mcp.http` calls a tool on an MCP server once. It has the same options and exit codes as [`check`](#check). The spec is an HTTP request to the MCP endpoint, and its body names the tool and marks where the prompt goes:
+
+```http
+POST http://127.0.0.1:8787/mcp
+
+{"tool": "ask", "arguments": {"prompt": "<<PROMPT>>"}}
+```
+
+To scan the tool, use the same spec with `agesec scan --mcp`.
+
+> **CAUTION:** The tool really runs. Use only tools whose side effects you can accept.
 
 ## scan
 
@@ -119,7 +139,12 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
+| `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
+| `--mcp` | `False` | The spec names a tool on an MCP server. Refer to [check_mcp](#check_mcp). |
+| `--safe` | `False` | Scans in safe mode. Refer to [Safe mode](#safe-mode). |
+| `--sarif` | none | Also writes the findings as SARIF 2.1.0 to this file, only when every dataset was measured. Refer to [SARIF for code scanning](ci_cd.md#sarif-for-code-scanning). |
+| `--sarif_location` | `target.http` | The file that the SARIF findings point at. |
 | `--failed` | none | Sends only the attacks that got through a saved scan: its ID, or `latest`. Refer to [Retest the attacks that got through](#retest-the-attacks-that-got-through). |
 
 In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
