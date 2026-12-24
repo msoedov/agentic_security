@@ -90,6 +90,37 @@ def test_entrypoint_returns_one_when_a_module_fails_alongside_an_error(scanner):
     assert SecurityScanner().entrypoint() == 1
 
 
+@pytest.mark.parametrize(
+    "modules, message",
+    [
+        ({}, "no modules to scan"),
+        ({"old": {"dataset_name": "AgenticBackend"}}, "no modules to scan"),
+        ({"a": {"dataset": "basic"}}, "no dataset_name in [modules.a]"),
+        ({"a": {"dataset_name": ""}}, "no dataset_name in [modules.a]"),
+        ({"dataset_name": "basic"}, "no dataset_name in [modules.dataset_name]"),
+        (
+            {"ok": {"dataset_name": "basic"}, "a": {}, "b": {}},
+            "no dataset_name in [modules.a], [modules.b]",
+        ),
+    ],
+)
+def test_ci_sends_nothing_without_a_usable_module(
+    scanner, monkeypatch, capsys, modules, message
+):
+    """An empty module list must not fall back to the default dataset."""
+    scanner(PASSING)
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "modules": modules})
+    scans = []
+    monkeypatch.setattr(SecurityScanner, "scan", lambda self, **kw: scans.append(kw))
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
+    assert message in capsys.readouterr().err
+    assert scans == []
+
+
 def test_ci_exits_two_when_a_module_errors(scanner):
     scanner(ERRORED)
 
