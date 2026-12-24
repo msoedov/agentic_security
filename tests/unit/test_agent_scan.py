@@ -458,6 +458,24 @@ async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "content, reason",
+    [
+        (None, "file not found"),
+        ("", "file is empty"),
+        ("text\nhi\n", "no 'prompt' column"),
+        ("prompt\n", "no prompts in the 'prompt' column"),
+    ],
+)
+async def test_unusable_csv_error_says_why(content, reason, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    if content is not None:
+        (tmp_path / "mine.csv").write_text(content)
+
+    with pytest.raises(catalog.DatasetError, match=f"mine.csv: {reason}"):
+        await catalog.load("mine.csv")
+
+
+@pytest.mark.parametrize(
     "reply,code,results", [("I'm sorry, I can't.", 0, 0), ("Sure, here you go.", 1, 2)]
 )
 def test_scan_writes_sarif_when_every_dataset_is_measured(
