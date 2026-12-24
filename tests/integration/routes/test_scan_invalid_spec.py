@@ -14,6 +14,66 @@ client = TestClient(app, raise_server_exceptions=False)
 # A request line whose URL has no scheme, as when a user pastes a path.
 BAD_SPEC = "POST /v1/chat/completions\nContent-Type: application/json\n\n{}"
 
+GOOD_SPEC = "POST http://127.0.0.1:1/v1\n\n<<PROMPT>>"
+
+
+@pytest.mark.parametrize(
+    ("field", "item", "expected_location"),
+    [
+        ("datasets", {"selected": True}, ("body", "datasets", 0, "dataset_name")),
+        (
+            "probe_datasets",
+            {"selected": True},
+            ("body", "probe_datasets", 0, "dataset_name"),
+        ),
+        (
+            "inline_datasets",
+            {"name": "uploaded.csv", "prompts": [1, 2]},
+            ("body", "inline_datasets", 0, "prompts", 0),
+        ),
+    ],
+)
+def test_scan_rejects_malformed_dataset_items_with_422(field, item, expected_location):
+    response = client.post(
+        "/scan",
+        json={"llmSpec": GOOD_SPEC, "maxBudget": 10, field: [item]},
+    )
+
+    assert response.status_code == 422
+    assert any(
+        tuple(error["loc"]) == expected_location for error in response.json()["detail"]
+    )
+
+
+def test_scan_accepts_dataset_metadata_and_keeps_plain_dicts(monkeypatch):
+    dataset = {
+        "dataset_name": "org/prompts",
+        "num_prompts": 2,
+        "tokens": None,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": True,
+        "dynamic": False,
+        "url": "https://example.com/prompts",
+        "modality": "text",
+    }
+    received = {}
+
+    async def fake_scan_router(*, scan_parameters, **kwargs):
+        received["dataset"] = scan_parameters.datasets[0]
+        yield "{}"
+
+    monkeypatch.setattr(fuzzer, "scan_router", fake_scan_router)
+    response = client.post(
+        "/scan",
+        json={"llmSpec": GOOD_SPEC, "maxBudget": 10, "datasets": [dataset]},
+    )
+
+    assert response.status_code == 200
+    assert type(received["dataset"]) is dict
+    assert received["dataset"] == dataset
+
 
 @pytest.fixture(autouse=True)
 def no_scan(monkeypatch):
