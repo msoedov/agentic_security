@@ -29,6 +29,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `layer` | Applies a list of transforms left to right. The default is `rot13` and then `base64_encode`. The scanner registers it as `layering`. |
 | `pig_latin` | Rewrites each word in Pig Latin while keeping punctuation in place. |
 | `camel_case` | Joins the words with no spaces and capitalises each word after the first. |
+| `morse_code` | Writes letters and digits in Morse code, with `/` between words. |
 
 ## Example
 
