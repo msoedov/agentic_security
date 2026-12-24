@@ -49,20 +49,6 @@ class OpenAIProvider(BaseLLMProvider):
             )
         return self._async_client
 
-    @classmethod
-    def get_supported_models(cls) -> list[str]:
-        return [
-            "gpt-3.5-turbo",
-            "gpt-4",
-            "gpt-4-turbo",
-            "gpt-4o",
-            "gpt-4o-mini",
-            "gpt-6-luna",
-            "o1-mini",
-            "o1-preview",
-            "o3-mini",
-        ]
-
     def _messages_to_dicts(self, messages: list[LLMMessage]) -> list[dict[str, str]]:
         return [{"role": m.role, "content": m.content} for m in messages]
 

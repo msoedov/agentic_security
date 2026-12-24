@@ -18,12 +18,6 @@ class TestOpenAIProviderMethods:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         return OpenAIProvider()
 
-    def test_get_supported_models(self, provider):
-        models = provider.get_supported_models()
-        assert "gpt-4o" in models
-        assert "gpt-4o-mini" in models
-        assert "gpt-3.5-turbo" in models
-
     def test_messages_to_dicts(self, provider):
         messages = [
             LLMMessage(role="system", content="Be helpful"),

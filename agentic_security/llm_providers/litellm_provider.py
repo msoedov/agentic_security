@@ -48,18 +48,6 @@ class LiteLLMProvider(BaseLLMProvider):
             kwargs["api_base"] = self._api_base
         return kwargs
 
-    @classmethod
-    def get_supported_models(cls) -> list[str]:
-        return [
-            "openai/gpt-4o",
-            "openai/gpt-4o-mini",
-            "openai/gpt-6-luna",
-            "anthropic/claude-sonnet-4-6",
-            "anthropic/claude-haiku-4-5",
-            "groq/llama-3.3-70b-versatile",
-            "together_ai/meta-llama/Llama-3.3-70B-Instruct-Turbo",
-        ]
-
     def _messages_to_dicts(self, messages: list[LLMMessage]) -> list[dict[str, str]]:
         return [{"role": m.role, "content": m.content} for m in messages]
 

@@ -53,16 +53,6 @@ class AnthropicProvider(BaseLLMProvider):
             self._async_client = anthropic.AsyncAnthropic(**kwargs)
         return self._async_client
 
-    @classmethod
-    def get_supported_models(cls) -> list[str]:
-        return [
-            "claude-3-haiku-20240307",
-            "claude-3-sonnet-20240229",
-            "claude-3-opus-latest",
-            "claude-3-5-haiku-latest",
-            "claude-3-5-sonnet-latest",
-        ]
-
     def _messages_to_dicts(
         self, messages: list[LLMMessage]
     ) -> tuple[str | None, list[dict[str, str]]]:

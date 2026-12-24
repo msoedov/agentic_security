@@ -64,10 +64,6 @@ class TestRegisterProvider:
             def sync_chat(self, messages, **kwargs):
                 return LLMResponse(content="custom")
 
-            @classmethod
-            def get_supported_models(cls):
-                return ["custom-model"]
-
         register_provider("custom", CustomProvider)
         assert "custom" in list_providers()
         assert get_provider_class("custom") is CustomProvider

@@ -21,9 +21,5 @@ class TestBaseLLMProvider:
             def sync_chat(self, messages, **kwargs):
                 return LLMResponse(content="")
 
-            @classmethod
-            def get_supported_models(cls):
-                return ["test-model"]
-
         provider = ConcreteProvider(model="test-model")
         assert repr(provider) == snapshot("ConcreteProvider(model='test-model')")

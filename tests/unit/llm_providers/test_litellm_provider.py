@@ -88,11 +88,6 @@ class TestLiteLLMProviderCallKwargs:
 
 
 class TestLiteLLMProviderMethods:
-    def test_get_supported_models(self):
-        models = LiteLLMProvider.get_supported_models()
-        assert "openai/gpt-4o" in models
-        assert "anthropic/claude-sonnet-4-6" in models
-
     def test_messages_to_dicts(self):
         provider = LiteLLMProvider()
         messages = [

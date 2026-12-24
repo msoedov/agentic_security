@@ -66,12 +66,6 @@ class BaseLLMProvider(ABC):
         """Synchronous version of chat()."""
         ...
 
-    @classmethod
-    @abstractmethod
-    def get_supported_models(cls) -> list[str]:
-        """Return list of supported model names."""
-        ...
-
     async def close(self) -> None:
         """Close any open connections. Override if cleanup is needed."""
         pass

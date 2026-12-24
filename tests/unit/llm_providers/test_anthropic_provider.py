@@ -18,11 +18,6 @@ class TestAnthropicProviderMethods:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
         return AnthropicProvider()
 
-    def test_get_supported_models(self, provider):
-        models = provider.get_supported_models()
-        assert "claude-3-haiku-20240307" in models
-        assert "claude-3-5-sonnet-latest" in models
-
     def test_messages_to_dicts_simple(self, provider):
         messages = [LLMMessage(role="user", content="Hello")]
         system, chat = provider._messages_to_dicts(messages)
