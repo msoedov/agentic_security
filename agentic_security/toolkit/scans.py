@@ -188,7 +188,7 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
     """
     prefix = "" if "rerun_of" in summary else f"not measured in {summary['id']}: "
     known = {row["module"] for row in attacks}
-    return {
+    rows = {
         module["name"]: {
             **dict.fromkeys(COUNTS, 0),
             "error": prefix + module.get("error", "no response"),
@@ -196,6 +196,13 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
         for module in summary["modules"]
         if module["status"] == "ERROR" and module["name"] not in known
     }
+    # A dataset cut off by Ctrl-C can be PASS with prompts it never sent.
+    if summary.get("incomplete") and "rerun_of" not in summary:
+        rows["interrupted scan"] = {
+            **dict.fromkeys(COUNTS, 0),
+            "error": f"not measured in {summary['id']}: the scan was interrupted",
+        }
+    return rows
 
 
 def empty_rerun(source: dict, max_th: float) -> dict:
@@ -208,6 +215,7 @@ def empty_rerun(source: dict, max_th: float) -> dict:
         "id": None,
         "verdict": outcome,
         "exit_code": EXIT_CODES[outcome],
+        "incomplete": False,
         "rerun_of": source["id"],
         "max_th": max_th,
         "totals": dict.fromkeys(COUNTS, 0),

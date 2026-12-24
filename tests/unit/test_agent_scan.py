@@ -523,9 +523,9 @@ def test_ctrl_c_saves_an_incomplete_summary(ctrl_c_on_third_prompt, capsys, tmp_
     assert summary["modules"][1]["error"] == "not scanned: interrupted"
     assert not (tmp_path / "out.sarif").exists()
 
-    harness.CLI().report(data="data.json")
+    CLI().report(data="data.json")
     assert json.loads((tmp_path / "data.json").read_text())["run"]["incomplete"]
-    harness.CLI().report()
+    CLI().report()
     assert '"incomplete": true' in capsys.readouterr().out
 
 
@@ -566,3 +566,13 @@ def test_ctrl_c_before_the_scan_exits_2(monkeypatch, capsys):
 
     assert exit_info.value.code == 2
     assert "Interrupted" in capsys.readouterr().err
+
+
+def test_failed_does_not_pass_after_an_interrupted_scan(ctrl_c_on_third_prompt, capsys):
+    """Nothing got through, but the scan never sent the rest."""
+    _, first = scan(capsys, datasets="data-leak", limit=5)
+
+    code, summary = scan(capsys, failed="latest")
+
+    assert code == 2 and summary["verdict"] == "error"
+    assert summary["rerun_of"] == first["id"]
