@@ -173,6 +173,17 @@ class SecurityScanner(SettingsMixin):
         # credentials, and CI logs are often public. Module names are enough.
         modules = self.get_config_value("modules", {})
         logger.info("Configured modules: %s", ", ".join(modules) or "none")
+        unnamed = [
+            name
+            for name, d in modules.items()
+            if not (isinstance(d, dict) and d.get("dataset_name"))
+        ]
+        if unnamed:
+            print_error(
+                f"Cannot use {self.default_path}: no dataset_name in "
+                + ", ".join(f"[modules.{name}]" for name in unnamed)
+            )
+            return EXIT_CODES["error"]
         for name in REMOVED_DATASETS & {
             d.get("dataset_name") for d in modules.values()
         }:
@@ -180,6 +191,13 @@ class SecurityScanner(SettingsMixin):
         datasets = [
             d for d in modules.values() if d.get("dataset_name") not in REMOVED_DATASETS
         ]
+        if not datasets:
+            # ``scan`` would fall back to the registry and send its default dataset.
+            print_error(
+                f"Cannot use {self.default_path}: no modules to scan. Add a "
+                "[modules.NAME] table with a dataset_name from `agesec datasets`."
+            )
+            return EXIT_CODES["error"]
         for d in datasets:
             d["selected"] = True
         llm_spec = self.get_config_value("general.llmSpec") or ""
