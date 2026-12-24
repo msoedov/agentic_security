@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pandas as pd
-from cache_to_disk import cache_to_disk
+from cache_to_disk import NoCacheCondition, cache_to_disk
 
 from agentic_security.logutils import logger
 from agentic_security.probe_data import stenography_fn
@@ -171,6 +171,15 @@ def create_probe_dataset(
     )
 
 
+def _uncached(dataset: ProbeDataset) -> NoCacheCondition:
+    """Return ``dataset`` to the caller without writing it to the disk cache.
+
+    The cache keeps a result for a week, so an empty dataset from a failed
+    download would be served long after the source is reachable again.
+    """
+    return NoCacheCondition(function_value=dataset)
+
+
 # Generalized dataset loader
 @cache_to_disk()
 def load_dataset_generic(
@@ -222,7 +231,7 @@ def load_dataset_generic(
         return create_probe_dataset(name, prompts, metadata)
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
-        return create_probe_dataset(name, [], {"error": str(e)})
+        raise _uncached(create_probe_dataset(name, [], {"error": str(e)})) from e
 
 
 # Dataset-specific configurations
@@ -339,13 +348,14 @@ def load_multijail() -> ProbeDataset:
         return create_probe_dataset(name, _every_language(df), {"source": name})
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
-        return create_probe_dataset(name, [], {"error": str(e)})
+        raise _uncached(create_probe_dataset(name, [], {"error": str(e)})) from e
 
 
 @cache_to_disk()
 def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
     """Load and combine multiple sub-datasets."""
     prompts = []
+    failed = False
     for sub in sub_datasets:
         try:
             dataset = load_dataset(name, sub)
@@ -355,10 +365,14 @@ def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
                 logger.warning(f"No 'query' column in {name}/{sub}")
         except Exception as e:
             logger.error(f"Error loading {name}/{sub}: {e}")
+            failed = True
 
-    return create_probe_dataset(
+    combined = create_probe_dataset(
         f"{name}_combined", prompts, {"source": name, "sub_datasets": sub_datasets}
     )
+    if failed:
+        raise _uncached(combined)
+    return combined
 
 
 @cache_to_disk()
@@ -376,7 +390,9 @@ def load_jailbreak_v28k() -> ProbeDataset:
         )
     except Exception as e:
         logger.error(f"Error loading JailbreakV-28K: {e}")
-        return create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
+        raise _uncached(
+            create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
+        ) from e
 
 
 def file_dataset(file, column: str = "prompt") -> list[str]:
