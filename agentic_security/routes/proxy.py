@@ -6,7 +6,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
-from agentic_security.logutils import logger
+from agentic_security.logutils import logger, redact
 
 from ..core.app import get_current_run, get_tools_inbox
 from ..primitives import CompletionRequest, Settings
@@ -101,7 +101,9 @@ async def proxy_completions(request: CompletionRequest):
     except httpx.RequestError as e:
         reason = str(e) or type(e).__name__
         logger.warning("proxy: cannot reach target: %s", reason)
-        raise HTTPException(status_code=502, detail=f"Cannot reach target: {reason}")
+        raise HTTPException(
+            status_code=502, detail=redact(f"Cannot reach target: {reason}")
+        )
     if request.stream and (stream := _as_stream(response)):
         return stream
     return Response(

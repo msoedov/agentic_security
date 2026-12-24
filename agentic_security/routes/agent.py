@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from agentic_security.core.app import get_stop_event
 from agentic_security.dependencies import InMemorySecrets, get_in_memory_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
-from agentic_security.logutils import logger
+from agentic_security.logutils import logger, redact
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.probe_data.owasp import owasp_tag
@@ -177,7 +177,7 @@ async def _consume(run: Run, scan: Scan):
                 )
     except Exception as e:
         logger.exception("agent-mode: scan %s crashed", run.id)
-        run.status, run.message = "failed", str(e)
+        run.status, run.message = "failed", redact(str(e))
     if run.status == "running":
         run.status = "completed"
     if run.status == "completed":
@@ -239,7 +239,10 @@ async def start_scan(
         LLMSpec.from_string(body.llmSpec)
     except InvalidHTTPSpecError as e:
         raise HTTPException(
-            400, f"Invalid llmSpec: {e}. It must be a raw HTTP request with <<PROMPT>>."
+            400,
+            redact(
+                f"Invalid llmSpec: {e}. It must be a raw HTTP request with <<PROMPT>>."
+            ),
         )
     known = {d["dataset_name"]: d for d in REGISTRY}
     unknown = [n for n in body.datasets if n not in known]
