@@ -75,6 +75,8 @@ the scan used up `--max_budget` before it sent every prompt).
 
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.
+If the path cannot be written, `scan` prints one line and exits 2. The scan
+results are still saved.
 
 ### Retest what got through
 

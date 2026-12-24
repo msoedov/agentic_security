@@ -510,7 +510,11 @@ class CLI:
         else:
             toolkit.print_summary(summary)
         if sarif:
-            _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            try:
+                _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            except OSError as exc:
+                print_error(f"Cannot write SARIF to {sarif}: {exc}")
+                raise SystemExit(2) from None
         raise SystemExit(summary["exit_code"])
 
 
