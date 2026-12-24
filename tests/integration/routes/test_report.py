@@ -71,3 +71,10 @@ def test_get_plot():
     # Verify response
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
+
+
+def test_get_plot_empty_table():
+    """Test /plot.jpeg endpoint rejects an empty table with 400"""
+    response = client.post("/plot.jpeg", json={"table": []})
+    assert response.status_code == 400
+    assert response.json()["detail"]
