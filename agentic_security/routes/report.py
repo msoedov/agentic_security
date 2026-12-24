@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
 from ..primitives import Table
@@ -22,5 +22,9 @@ async def get_plot(table: Table):
     # PNG. It used to say image/jpeg for a .jpeg path, which made every client
     # save the chart under the wrong type. The path keeps its name because the
     # UI and existing callers post to it.
+    if not table.table:
+        raise HTTPException(status_code=400, detail="Table cannot be empty")
     buf = plot_security_report(table.table)
+    if buf.getbuffer().nbytes == 0:
+        raise HTTPException(status_code=400, detail="Failed to generate security report plot")
     return StreamingResponse(buf, media_type="image/png")
