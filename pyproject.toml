@@ -20,9 +20,6 @@ keywords = [
 ]
 dynamic = ["dependencies"]
 
-[project.optional-dependencies]
-harness = []  # Reuses core dependencies; stable opt-in installation name.
-
 [project.urls]
 Homepage = "https://github.com/msoedov/agentic_security"
 Repository = "https://github.com/msoedov/agentic_security"
@@ -30,11 +27,11 @@ Documentation = "https://github.com/msoedov/agentic_security/blob/main/README.md
 
 [project.scripts]
 agentic_security = "agentic_security.__main__:main"
-agesec = "agentic_security_harness.cli:main"
+agesec = "agentic_security.__main__:agesec"
 
 [tool.poetry]
 packages = [{ include = "agentic_security", from = "." }, { include = "agentic_security_harness", from = "." }]
-include = [{ path = "integrations", format = ["sdist", "wheel"] }]
+exclude = ["agentic_security_harness/evals"]
 
 [tool.poetry.dependencies]
 fastapi = "^0.141.1"
@@ -99,5 +96,5 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "slow: marks tests as slow",
-    "eval: scan evaluation suite (tests/evals); opt-in, no network",
+    "eval: scan evaluation suite (agentic_security_harness/evals); opt-in, no network",
 ]

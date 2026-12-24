@@ -5,14 +5,19 @@ in the chat completion shape that the rest of the code already understands.
 """
 
 import json
+import re
 
 import httpx
+
+# The only line endings in SSE. str.splitlines() also breaks on characters such
+# as U+2028, which JSON allows unescaped, and would cut a payload in two.
+_LINE_END = re.compile(r"\r\n|\n|\r")
 
 
 def events(text: str):
     """The JSON payload of every event in an SSE body."""
     data: list[str] = []
-    for line in [*text.splitlines(), ""]:
+    for line in [*_LINE_END.split(text), ""]:
         if line.startswith("data:"):
             data.append(line[5:].removeprefix(" "))
         elif not line and data:

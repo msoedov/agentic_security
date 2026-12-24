@@ -20,7 +20,7 @@ repos:
       - id: flake8
         language_version: python3.15
         additional_dependencies: [flake8-docstrings]
-        exclude: '^(tests)/'
+        exclude: '^(tests|agentic_security_harness/evals)/'
 
   # - repo: https://github.com/PyCQA/isort
   #   rev: 7.0.0

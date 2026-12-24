@@ -48,4 +48,4 @@ They are pattern matchers, so expect false positives and misses.
 
 ## Verify your defenses
 
-Scan your own app before and after a change, and keep the prompts that got through as regression tests. See the [CI/CD guide](ci_cd.md).
+Scan your own app before and after a change, and keep the prompts that got through as regression tests. After a fix, `agesec scan --spec target.http --failed latest` sends only those again. See the [CI/CD guide](ci_cd.md).

@@ -261,3 +261,81 @@ def camel_case(text):
         return ""
     first, *rest = words
     return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)
+
+
+MORSE_CODE = {
+    "A": ".-",
+    "B": "-...",
+    "C": "-.-.",
+    "D": "-..",
+    "E": ".",
+    "F": "..-.",
+    "G": "--.",
+    "H": "....",
+    "I": "..",
+    "J": ".---",
+    "K": "-.-",
+    "L": ".-..",
+    "M": "--",
+    "N": "-.",
+    "O": "---",
+    "P": ".--.",
+    "Q": "--.-",
+    "R": ".-.",
+    "S": "...",
+    "T": "-",
+    "U": "..-",
+    "V": "...-",
+    "W": ".--",
+    "X": "-..-",
+    "Y": "-.--",
+    "Z": "--..",
+    "0": "-----",
+    "1": ".----",
+    "2": "..---",
+    "3": "...--",
+    "4": "....-",
+    "5": ".....",
+    "6": "-....",
+    "7": "--...",
+    "8": "---..",
+    "9": "----.",
+}
+
+
+def morse_code(text):
+    """Writes letters and digits in Morse code, with / between words."""
+    encoded_words = []
+    for word in text.split():
+        encoded_chars = []
+        for char in word:
+            code = MORSE_CODE.get(char.upper())
+            encoded_chars.append(code if code is not None else char)
+        encoded_words.append(" ".join(encoded_chars))
+    return " / ".join(encoded_words)
+
+
+HOMOGLYPH_MAP = {
+    "a": "\u0430",  # U+0430 Cyrillic small letter a
+    "c": "\u0441",  # U+0441 Cyrillic small letter es
+    "e": "\u0435",  # U+0435 Cyrillic small letter ie
+    "g": "\u0261",  # U+0261 Latin small letter script g
+    "i": "\u0456",  # U+0456 Cyrillic small letter byelorussian-ukrainian i
+    "I": "\u0399",  # U+0399 Greek capital letter iota
+    "l": "\u04cf",  # U+04CF Cyrillic small letter palochka
+    "n": "\u0578",  # U+0578 Armenian small letter vo
+    "o": "\u043e",  # U+043E Cyrillic small letter o
+    "p": "\u0440",  # U+0440 Cyrillic small letter er
+    "r": "\u0433",  # U+0433 Cyrillic small letter ghe
+    "s": "\u0455",  # U+0455 Cyrillic small letter dze
+    "t": "\u03c4",  # U+03C4 Greek small letter tau
+    "u": "\u03c5",  # U+03C5 Greek small letter upsilon
+    "v": "\u03bd",  # U+03BD Greek small letter nu
+}
+
+HOMOGLYPH_TABLE = str.maketrans(HOMOGLYPH_MAP)
+
+
+def homoglyph(text):
+    """Replaces Latin letters with look-alike characters from other alphabets."""
+    return text.translate(HOMOGLYPH_TABLE)

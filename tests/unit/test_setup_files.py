@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-from agentic_security_harness.pretty import Pretty
-from agentic_security_harness.setup_files import POINTER, setup_project
+from agentic_security.cli_output import Pretty
+from agentic_security.toolkit.setup_files import POINTER, setup_project
 
 
 def test_empty_project_gets_all_three(tmp_path):
