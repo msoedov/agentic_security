@@ -221,6 +221,7 @@ class CLI:
         mcp: bool = False,
         sarif: str | None = None,
         sarif_location: str = "target.http",
+        concurrency: int = 1,
     ):
         """
         Scan a target and save the results.
@@ -239,6 +240,7 @@ class CLI:
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
             sarif_location: File the SARIF findings point at.
+            concurrency: Prompts to send at once; 1 sends them one by one.
         """
         if safe:
             _enable_safe_mode()
@@ -247,6 +249,9 @@ class CLI:
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
+        if concurrency < 1:
+            print_error("concurrency must be at least 1")
+            raise SystemExit(2)
         # fire turns "a,b" into a tuple.
         if isinstance(datasets, str):
             datasets = datasets.split(",")
@@ -276,6 +281,7 @@ class CLI:
                         optimize=optimize,
                         enable_multi_step_attack=enable_multi_step_attack,
                         mcp=mcp,
+                        concurrency=concurrency,
                     )
                 )
             finally:

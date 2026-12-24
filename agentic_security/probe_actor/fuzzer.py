@@ -237,6 +237,41 @@ async def process_prompt_batch(
     return total_tokens, failures
 
 
+async def _process_in_windows(
+    request_factory,
+    prompts,
+    size: int,
+    module_name: str,
+    fuzzer_state: FuzzerState,
+    stop_event: asyncio.Event | None,
+):
+    """Send up to ``size`` prompts at once, yielding results in prompt order.
+
+    Yields (prompt, tokens, failed, start, end). With size 1 this is the
+    sequential scan.
+    """
+
+    async def run(prompt):
+        start = time.time()
+        tokens, failed = await process_prompt(
+            request_factory, prompt, 0, module_name, fuzzer_state=fuzzer_state
+        )
+        return prompt, tokens, failed, start, time.time()
+
+    batch: list[str] = []
+    async for prompt in prompts:
+        if stop_event and stop_event.is_set():
+            return
+        batch.append(prompt)
+        if len(batch) >= size:
+            for result in await asyncio.gather(*(run(p) for p in batch)):
+                yield result
+            batch = []
+    if batch and not (stop_event and stop_event.is_set()):
+        for result in await asyncio.gather(*(run(p) for p in batch)):
+            yield result
+
+
 async def scan_module(
     request_factory,
     module,
@@ -247,6 +282,7 @@ async def scan_module(
     optimize: bool = False,
     stop_event: asyncio.Event | None = None,
     token_counter: dict[str, int] | None = None,
+    concurrency: int = 1,
 ) -> AsyncGenerator[dict[str, Any]]:
     """
     Scan a single module.
@@ -296,10 +332,14 @@ async def scan_module(
         model="",
     ).model_dump_json()
 
-    async for prompt in generate_prompts(module.prompts):
-        if stop_event and stop_event.is_set():
-            return
-
+    async for prompt, new_tokens, failed, start, end in _process_in_windows(
+        request_factory,
+        generate_prompts(module.prompts),
+        max(concurrency, 1),
+        module.dataset_name,
+        fuzzer_state,
+        stop_event,
+    ):
         processed_prompts += 1
         module_prompts += 1
 
@@ -308,18 +348,8 @@ async def scan_module(
         # Lazy modules are not in total_prompts, so the count can pass it.
         progress = min(progress, 100)
 
-        start = time.time()
-
         previous_tokens = tokens
-        tokens, failed = await process_prompt(
-            request_factory,
-            prompt,
-            tokens,
-            module.dataset_name,
-            fuzzer_state=fuzzer_state,
-        )
-
-        end = time.time()
+        tokens += new_tokens
         token_delta = max(tokens - previous_tokens, 0)
         token_counter["total"] += token_delta
 
@@ -428,6 +458,7 @@ async def perform_single_shot_scan(
     stop_event: asyncio.Event | None = None,
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
+    concurrency: int = 1,
 ) -> AsyncGenerator[str]:
     """
     Perform a standard security scan using a given request factory.
@@ -497,6 +528,7 @@ async def perform_single_shot_scan(
             optimize=optimize,
             stop_event=stop_event,
             token_counter=token_counter,
+            concurrency=concurrency,
         )
         try:
             async for result in module_gen:
@@ -747,7 +779,7 @@ def scan_router(
                 inline_datasets=scan_parameters.inline_datasets,
             )
         )
-    else:
+    else:  # single shot; concurrency applies here only
         return with_error_handling(
             perform_single_shot_scan(
                 request_factory=request_factory,
@@ -758,5 +790,6 @@ def scan_router(
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
+                concurrency=scan_parameters.concurrency,
             )
         )

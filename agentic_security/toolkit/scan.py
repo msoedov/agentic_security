@@ -82,6 +82,7 @@ async def run_scan(
     optimize: bool = False,
     enable_multi_step_attack: bool = False,
     mcp: bool = False,
+    concurrency: int = 1,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary."""
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
@@ -105,6 +106,7 @@ async def run_scan(
                 maxBudget=max_budget,
                 inline_datasets=inline,
                 optimize=optimize,
+                concurrency=concurrency,
                 enableMultiStepAttack=enable_multi_step_attack,
             )
         )
