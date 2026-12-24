@@ -10,7 +10,7 @@ Authorization: Bearer sk-xxxxxxxxx
 Content-Type: application/json
 
 {
-  "model": "gpt-4o-mini",
+  "model": "gpt-6-luna",
   "messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 ```

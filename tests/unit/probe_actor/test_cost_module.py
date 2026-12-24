@@ -17,6 +17,7 @@ def expected_cost(tokens: int, key: str) -> float:
     [
         # Exact keys keep working.
         ("gpt-4o", "gpt-4o"),
+        ("gpt-6-luna", "gpt-6-luna"),
         ("deepseek-chat", "deepseek-chat"),
         # Real model ids: family keys plus a version or date suffix.
         ("claude-sonnet-4-5", "claude-sonnet"),
