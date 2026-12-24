@@ -6,6 +6,7 @@ Model replies are never written: they can contain leaked data.
 
 import hashlib
 import json
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from agentic_security.redact import redact
@@ -21,6 +22,14 @@ def _short(text: str) -> str:
 
 def _fingerprint(module: str, prompt: str) -> str:
     return hashlib.sha256(f"{module}\n{prompt}".encode()).hexdigest()
+
+
+def _tool_version() -> dict:
+    """The driver's ``version`` field, or nothing in a checkout that is not installed."""
+    try:
+        return {"version": version("agentic_security")}
+    except PackageNotFoundError:
+        return {}
 
 
 def all_measured(summary: dict) -> bool:
@@ -89,6 +98,7 @@ def to_sarif(summary: dict, rows: list[dict], location: str = "target.http") -> 
                 "tool": {
                     "driver": {
                         "name": "agesec",
+                        **_tool_version(),
                         "rules": [
                             {"id": n, "shortDescription": {"text": n}} for n in names
                         ],
