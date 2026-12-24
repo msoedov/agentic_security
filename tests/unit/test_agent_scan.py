@@ -409,6 +409,29 @@ async def test_limit_and_unknown_names():
         await catalog.load("nope")
 
 
+@pytest.mark.parametrize(
+    "name,closest",
+    [
+        ("Data-Leak", "data-leak"),  # not the registry's DataLeak
+        ("promt-injection", "prompt-injection"),
+        ("BASIC", "basic"),
+        ("garak", "Garak"),
+    ],
+)
+async def test_unknown_name_suggests_the_closest(name, closest):
+    with pytest.raises(catalog.DatasetError) as exc_info:
+        await catalog.load(name)
+    assert str(exc_info.value) == (
+        f"unknown dataset {name!r}; did you mean {closest}? Or run `agesec datasets`"
+    )
+
+
+async def test_unknown_name_without_a_close_match_has_no_suggestion():
+    with pytest.raises(catalog.DatasetError) as exc_info:
+        await catalog.load("nope")
+    assert str(exc_info.value) == "unknown dataset 'nope'; run `agesec datasets`"
+
+
 async def test_system_prompt_override_pack():
     prompts = await catalog.load("system-prompt-override")
 
