@@ -102,7 +102,7 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## scan
 
-Does a scan without a configuration file and saves the results in `.agesec/scans/`.
+Does a scan without a configuration file and saves the results in `.agesec/scans/`. Everything the scan writes goes into its folder there: `results.jsonl`, `summary.json`, and the CSV exports `failures.csv` and `full_scan_log.csv`. A scan does not write those CSV files into the directory you run it from.
 
 ```bash
 agesec scan --spec=target.http --max_th=0.3
