@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import fire
+from fire import core, inspectutils
 
 from agentic_security import cli_output, logutils  # noqa: F401, sets up logging
 from agentic_security.cli_output import Pretty, print_error
@@ -485,6 +486,22 @@ class CLI:
         raise SystemExit(summary["exit_code"])
 
 
+def _unknown_flag(command, args: list[str]) -> str | None:
+    """The first flag in ``args`` that ``command`` does not have.
+
+    fire reports it only after the command has run. Its own parser decides, so
+    short forms, ``--flag=value`` and ``--noflag`` mean the same in both places.
+    """
+    args, _ = fire.parser.SeparateFlagArgs(args)
+    try:
+        _, unknown, _ = core._ParseKeywordArgs(
+            args, inspectutils.GetFullArgSpec(command)
+        )
+    except core.FireError:
+        return None  # An ambiguous short form: fire stops at it by itself.
+    return unknown[0].split("=")[0] if unknown else None
+
+
 def main(program: str = "agentic_security"):
     """Run a subcommand. With no arguments, launch the server.
 
@@ -497,7 +514,15 @@ def main(program: str = "agentic_security"):
         return
     args[0] = ALIASES.get(args[0], args[0])
     # An instance, not the class: fire then finds the methods.
-    fire.Fire(CLI(), command=args, name=program)
+    cli = CLI()
+    if command := getattr(cli, args[0].replace("-", "_"), None):
+        flag = _unknown_flag(command, args[1:])
+        if flag in ("--help", "-h"):
+            args[1:] = ["--help"]
+        elif flag:
+            print_error(f"Unknown flag {flag}. Try: {program} {args[0]} --help")
+            raise SystemExit(2)
+    fire.Fire(cli, command=args, name=program)
 
 
 def agesec():

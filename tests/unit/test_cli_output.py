@@ -33,6 +33,51 @@ def test_main_defaults_and_aliases(argv, expected, monkeypatch):
     assert calls == [[expected]]
 
 
+@pytest.mark.parametrize(
+    "argv,flag",
+    [
+        (["scan", "--spec", "t.http", "--limt", "1"], "--limt"),
+        (["scan", "--spec=t.http", "--limt=1"], "--limt"),
+        (["check", "--spec", "t.http", "--bogus"], "--bogus"),
+        (["ci", "-x"], "-x"),
+        (["datasets", "--serch", "leak"], "--serch"),
+    ],
+)
+def test_unknown_flag_stops_the_command(argv, flag, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["agesec", *argv])
+    monkeypatch.setattr(
+        cli_module.fire, "Fire", lambda *a, **kw: pytest.fail("the command ran")
+    )
+
+    with pytest.raises(SystemExit) as stop:
+        cli_module.agesec()
+
+    assert stop.value.code == 2
+    assert f"Unknown flag {flag}." in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv,command",
+    [
+        (["scan", "-d", "a.csv", "--limit=1"], None),
+        (["scan", "--max-budget", "5", "--nosafe"], None),
+        (["scan", "--spec", "t.http", "--max_th", "-1"], None),
+        (["ci", "--", "--help"], None),
+        (["scan", "--spec", "t.http", "--help"], ["scan", "--help"]),
+    ],
+)
+def test_known_flags_reach_the_command(argv, command, monkeypatch):
+    calls = []
+    monkeypatch.setattr(sys, "argv", ["agesec", *argv])
+    monkeypatch.setattr(
+        cli_module.fire, "Fire", lambda *a, **kw: calls.append(kw["command"])
+    )
+
+    cli_module.agesec()
+
+    assert calls == [command or argv]
+
+
 def test_mistyped_spec_path_is_named():
     with pytest.raises(ValueError, match="Spec file not found: missing.http"):
         cli_module._read_spec("missing.http")
