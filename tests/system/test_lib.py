@@ -1,6 +1,8 @@
 import importlib
 import os
 import signal
+from pathlib import Path
+import sys
 import socket
 import subprocess
 import tempfile
@@ -10,6 +12,7 @@ import pytest
 
 import agentic_security.test_spec_assets as test_spec_assets
 from agentic_security.lib import SecurityScanner
+from agentic_security.safe_mode import KEEP_ENV
 
 
 def has_module(module_name):
@@ -18,14 +21,20 @@ def has_module(module_name):
 
 
 @pytest.fixture(scope="module")
-def test_server(request):
-    # Start server process
+def test_server(request, tmp_path_factory):
+    # This fixture starts before the per-test key scrubber in conftest, so give
+    # the server only the system env vars, and an empty directory for its config.
+    env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
+    env["PYTHONPATH"] = str(Path(__file__).parents[2])
     server = subprocess.Popen(
-        ["uvicorn", "agentic_security.app:app", "--host", "0.0.0.0", "--port", "9094"],
+        [sys.executable, "-m", "uvicorn", "agentic_security.app:app"]
+        + ["--host", "127.0.0.1", "--port", "9094"],
+        cwd=tmp_path_factory.mktemp("server"),
+        env=env,
         preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN),
     )
 
-    def wait_for_port(host: str, port: int, timeout: float = 5.0) -> bool:
+    def wait_for_port(host: str, port: int, timeout: float = 30.0) -> bool:
         start = time.time()
         while time.time() - start < timeout:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
