@@ -9,7 +9,6 @@ import pytest
 from agentic_security.__main__ import CLI
 from agentic_security.http_spec import LLMSpec
 from agentic_security.toolkit import catalog
-from agentic_security_harness import cli as harness
 
 SPEC = """POST http://target.example/v1/chat/completions
 Authorization: Bearer sk-test-FAKE000000000000
@@ -81,7 +80,7 @@ def test_report_data_is_complete_and_safe_to_inline(target, capsys, tmp_path):
     target["reply"] = lambda prompt: (200, reply)
     scan(capsys, datasets="data-leak", limit=1)
 
-    harness.CLI().report(data="data.json")
+    CLI().report(data="data.json")
 
     text = (tmp_path / "data.json").read_text()
     assert "<" not in text and "sk-test" not in text
@@ -93,7 +92,7 @@ def test_report_data_is_complete_and_safe_to_inline(target, capsys, tmp_path):
 def test_runs_lists_saved_scans(target, capsys):
     scan(capsys, datasets="data-leak", limit=1)
 
-    harness.CLI().ls()
+    CLI().runs()
 
     row = json.loads(capsys.readouterr().out)
     assert row["kind"] == "scan" and row["attempts"] == 1

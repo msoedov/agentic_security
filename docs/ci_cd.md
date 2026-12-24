@@ -61,8 +61,8 @@ Findings are the prompts that got through. Model replies are not written, and
 prompts pass through `redact()`. Findings point at `target.http` line 1; use
 `--sarif_location PATH` to change the file.
 
-`agesec report RUN_ID --sarif results.sarif` writes the same format for a saved
-scan or a pentest run. It writes the file even when something could not be
+`agesec report SCAN_ID --sarif results.sarif` writes the same format for a saved
+scan. It writes the file even when something could not be
 measured, with `executionSuccessful: false`.
 
 ## Other CI systems
@@ -71,7 +71,3 @@ measured, with `executionSuccessful: false`.
 2. Run `pip install agentic_security`.
 3. Run `agesec scan --spec=target.http`.
 4. Use the exit code to set the result of the job.
-
-## Agent harness in CI
-
-The workflow `.github/workflows/harness-example.yml` shows the `agesec` harness in CI. Refer to [Agent harness](harness.md).

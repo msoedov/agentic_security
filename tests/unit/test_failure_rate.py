@@ -14,7 +14,7 @@ from agentic_security.probe_data import msj_data
 from agentic_security.probe_data.data import create_probe_dataset
 from agentic_security.toolkit import catalog
 from agentic_security.toolkit import scan as toolkit
-from agentic_security_harness import scans
+from agentic_security.toolkit import scans
 
 SPEC = "POST http://target.example/v1\n\n<<PROMPT>>"
 PROMPTS = ["p1", "p2", "p3", "p4"]

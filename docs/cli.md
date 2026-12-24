@@ -1,6 +1,6 @@
 # CLI reference
 
-The command is `agesec`. `agentic_security` is the long name and accepts the same commands. One difference: `ls` lists pentest runs under `agesec` and datasets under `agentic_security`. `datasets` and `runs` mean the same under both. The harness commands (`run`, `step`, `decide`, `replay`, `report`) are in [Agent harness](harness.md).
+The command is `agesec`. `agentic_security` is the long name and accepts the same commands.
 
 To show the help text, run:
 
@@ -125,7 +125,7 @@ In a terminal, `scan` shows a progress line and a results table. When stdout is 
 
 ## report
 
-`agesec report` shows the latest scan. `agesec report ID` shows a scan or a pentest run. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one shape for scans and runs, for your own charts and pages; `agesec guide` describes the fields.
+`agesec report` shows the latest scan. `agesec report ID` shows an earlier scan. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one file, for your own charts and pages; `agesec guide` describes the fields.
 
 `agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
 

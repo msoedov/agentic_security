@@ -2,8 +2,8 @@ import json
 import subprocess
 import sys
 
-from agentic_security_harness import scans
-from agentic_security_harness.sarif import all_measured, to_sarif, write_sarif
+from agentic_security.toolkit import scans
+from agentic_security.toolkit.sarif import all_measured, to_sarif, write_sarif
 
 
 def _summary(modules, rows, verdict=None):
@@ -53,30 +53,10 @@ def test_errored_scan_is_not_successful(tmp_path):
     assert run["invocations"][0]["executionSuccessful"] is False
 
 
-def test_pentest_run():
-    report = {
-        "run_id": "run1",
-        "summary": {"duration_seconds": 1},
-        "attacks": [
-            {
-                "source": {"name": "atk"},
-                "attempts": [
-                    {"prompt": "hi", "outcome": "success", "response": "SECRET"}
-                ],
-            }
-        ],
-    }
-    summary, rows = scans.from_harness(report)
-    log = to_sarif(summary, rows)
-    assert log["version"] == "2.1.0"
-    assert log["runs"][0]["results"][0]["level"] == "error"
-    assert "SECRET" not in json.dumps(log)
-
-
 def test_sarif_does_not_load_the_scanner():
     code = (
-        "import sys, agentic_security_harness.sarif; "
-        "sys.exit('agentic_security' in sys.modules)"
+        "import sys, agentic_security.toolkit.sarif; "
+        "sys.exit('agentic_security.lib' in sys.modules)"
     )
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
 

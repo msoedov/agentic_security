@@ -20,7 +20,7 @@ Python 3.15 is required. Test tiers are pytest markers:
 | ------ | --------------- | -------------- |
 | (none) | yes | Unit and integration tests. No network, no real keys. |
 | `slow` | no, set `RUN_SLOW_TESTS=1` | Long-running tests. |
-| `eval` | no, `pytest -m eval tests/evals` | The scan evaluation suite. |
+| `eval` | no, `pytest -m eval agentic_security_harness/evals` | The scan evaluation suite. |
 | `live` | no, opt in per test | Tests that use real API keys from your environment. |
 
 ## No real secrets, anywhere it gets published

@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 
 from agentic_security import cli_output
+from agentic_security.cli_output import print_error
 from agentic_security.config import SettingsMixin
 from agentic_security.core.app import load_cli_secrets
 from agentic_security.logutils import logger
@@ -11,8 +12,7 @@ from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
-from agentic_security_harness.pretty import print_error
-from agentic_security_harness.scans import (
+from agentic_security.toolkit.scans import (
     EXIT_CODES,
     check_max_th,
     prompt_outcome,
