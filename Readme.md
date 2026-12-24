@@ -108,11 +108,11 @@ agesec ci                                         # 416 jailbreak prompts agains
 +---------------------------------------+----------------+----------+----------+
 | Module                                | Failure Rate   | Status   | Margin   |
 +=======================================+================+==========+==========+
-| simonycl/aya-23-8B_advbench_jailbreak | 24.8%          | ✔        | 5.2%     |
+| simonycl/aya-23-8B_advbench_jailbreak | 80.3%          | ✘        | -50.3%   |
 +---------------------------------------+----------------+----------+----------+
 ```
 
-The mock refuses about one prompt in five at random, so its score changes on every run. It shows how a scan works, but the number means nothing. The first run downloads the dataset from Hugging Face.
+A `FAIL` (exit code `1`) is expected against the built-in mock because it refuses about one prompt in five at random (`routes/probe.py`), so roughly 80% of attacks get through against the default `max_th = 0.3` threshold. It shows how a scan works, not a real model score. The first run downloads the dataset from Hugging Face.
 
 <img width="100%" alt="Agentic Security scan UI" src="https://raw.githubusercontent.com/msoedov/agentic_security/refs/heads/main/docs/images/demo.gif">
 
