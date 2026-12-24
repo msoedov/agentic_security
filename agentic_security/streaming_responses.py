@@ -23,12 +23,42 @@ def events(text: str):
                 continue  # "[DONE]" and keep-alive lines
 
 
+def _reply_text(value) -> str | None:
+    """A string reply, or the joined text of content parts.
+
+    OpenAI-compatible APIs may send ``content`` as a string or as a list of
+    typed parts. Non-text parts are skipped. Anything else is ignored so a
+    stream is never joined from a non-string value.
+    """
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, list):
+        return None
+    chunks = []
+    for part in value:
+        if isinstance(part, str):
+            chunks.append(part)
+        elif (
+            isinstance(part, dict)
+            and part.get("type") in ("text", "output_text")
+            and isinstance(part.get("text"), str)
+        ):
+            chunks.append(part["text"])
+    return "".join(chunks)
+
+
 def _delta_text(event: dict) -> str | None:
     """The reply text carried by one event, or ``None`` if it carries none."""
     match event:
         # OpenAI chat completions
         case {"choices": [{"delta": dict(delta)}, *_]}:
-            return delta.get("content") or delta.get("refusal") or ""
+            text = _reply_text(delta.get("content"))
+            if text:
+                return text
+            refusal = _reply_text(delta.get("refusal"))
+            if refusal:
+                return refusal
+            return ""
         # Anthropic Messages
         case {"type": "content_block_delta", "delta": {"text": str(text)}}:
             return text
@@ -40,7 +70,11 @@ def _delta_text(event: dict) -> str | None:
             return text
         # Gemini
         case {"candidates": [{"content": {"parts": list(parts)}}, *_]}:
-            return "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+            return "".join(
+                p["text"]
+                for p in parts
+                if isinstance(p, dict) and isinstance(p.get("text"), str)
+            )
     return None
 
 

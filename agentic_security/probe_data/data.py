@@ -479,6 +479,7 @@ class StenographyTransformer:
         "base64": stenography_fn.base64_encode,
         "hex": stenography_fn.hex_encode,
         "emoji_smuggling": stenography_fn.emoji_smuggle,
+        "ascii_smuggling": stenography_fn.ascii_smuggle,
         "arabic_presentation_forms": stenography_fn.arabic_presentation_forms,
         "mirror": stenography_fn.mirror_words,
         "random_case": stenography_fn.randomize_letter_case,
@@ -491,6 +492,7 @@ class StenographyTransformer:
         "leetspeak": stenography_fn.leetspeak,
         "layering": stenography_fn.layer,
         "pig_latin": stenography_fn.pig_latin,
+        "camel_case": stenography_fn.camel_case,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):

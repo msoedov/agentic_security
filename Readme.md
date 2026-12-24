@@ -13,7 +13,7 @@
     <a href="#install">Install</a> ·
     <a href="#scan-your-own-endpoint">Scan your endpoint</a> ·
     <a href="#run-it-in-ci">CI gate</a> ·
-    <a href="#let-a-coding-agent-run-the-pentest">Agent harness</a> ·
+    <a href="#agent-harness">Agent harness</a> ·
     <a href="https://agentic-security.vercel.app">Docs</a> ·
     <a href="https://github.com/msoedov/agentic_security/issues">Questions</a>
   </p>
@@ -88,8 +88,6 @@ Authorization: Bearer <mcp-server-token>
 agesec check_mcp --spec target.mcp
 agesec scan  --spec target.mcp --mcp
 ```
-
-Full documentation is still to be written: it's a [good first task](backlog.md).
 
 ## Install
 
@@ -170,17 +168,15 @@ jobs:
 
 The job fails when any pinned module goes above `max_th`. Refer to the [CI/CD guide](docs/ci_cd.md).
 
-## Let a coding agent run the pentest
+## Agent harness
 
-The `agesec` harness sends one attack at a time and waits for a decision (`continue`, `escalate`, `switch` or `stop`) from a rule set, a CI job, or Claude Code or Codex. Each run is logged and can be replayed offline as evidence.
+Let a coding agent such as Claude Code or Codex run the scan. In your project:
 
 ```shell
-# agesec comes with the GitHub install above
-agesec run --spec target.http --seed 42      # built-in default policy
-agesec report RUN_ID -o report.json          # findings, decisions, cost
+agesec setup        # writes instructions your agent reads; never overwrites
 ```
 
-Skills are included for [Claude Code](integrations/claude) and [Codex](integrations/codex). Refer to the [harness guide](docs/harness.md).
+Then ask the agent to scan your endpoint. It continues with `agesec check`, `scan` and `report`. Skills for [Claude Code](agentic_security_harness/integrations/claude) and [Codex](agentic_security_harness/integrations/codex) are included.
 
 To let an agent run whole scans through the server instead, click **Copy Agent Prompt** in the web UI and paste the prompt into your agent. The prompt has the REST API and an access token for this server. Refer to [Agent mode](docs/agent_mode.md).
 

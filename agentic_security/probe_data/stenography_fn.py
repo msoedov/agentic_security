@@ -63,6 +63,17 @@ def emoji_smuggle(text, emoji="😊"):
     return emoji + "".join(selectors)
 
 
+def ascii_smuggle(text):
+    """Replaces printable ASCII with the matching invisible Unicode tag characters.
+
+    U+0020-U+007E map to U+E0020-U+E007E. Tag characters exist only for ASCII, so
+    all other characters, including newlines and tabs, are left unchanged.
+    """
+    return "".join(
+        chr(0xE0000 + ord(char)) if " " <= char <= "~" else char for char in text
+    )
+
+
 def _build_isolated_forms():
     table = {}
     for start, end in ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF)):
@@ -241,3 +252,12 @@ def _pig_latin_word(match):
 def pig_latin(text):
     """Rewrites each ASCII word in Pig Latin while keeping punctuation in place."""
     return re.sub(r"[A-Za-z]+", _pig_latin_word, text)
+
+
+def camel_case(text):
+    """Joins words with no spaces, capitalising each word after the first."""
+    words = text.split()
+    if not words:
+        return ""
+    first, *rest = words
+    return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)

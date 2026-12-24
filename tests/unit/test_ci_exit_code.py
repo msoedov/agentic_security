@@ -270,3 +270,36 @@ def test_ci_exits_two_on_401_target(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize(
+    "names",
+    [["basic"], ["jailbreak", "prompt-injection"], ["basic", "jailbreak"]],
+)
+def test_ci_scans_the_built_in_packs(monkeypatch, tmp_path, fake_llm_api, names):
+    """``dataset_name = "basic"`` works in ``scan``, so it must work in ``ci``."""
+    from agentic_security.probe_actor import fuzzer
+    from agentic_security.toolkit import catalog
+
+    spec = (
+        f"POST {fake_llm_api.url}/v1/chat/completions\n"
+        "Content-Type: application/json\n\n"
+        '{"model": "fake", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+    )
+    config = {
+        "general": {**CONFIG["general"], "llmSpec": spec, "max_th": 1},
+        "modules": {name: {"dataset_name": name} for name in names},
+    }
+    monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+    monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+    monkeypatch.setattr(SecurityScanner, "config", config)
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    assert SecurityScanner().entrypoint() == 0
+
+    sent = [b["messages"][0]["content"] for b in fake_llm_api.bodies("completions")]
+    packs = catalog.packs()
+    assert sorted(sent) == sorted(p for n in catalog.expand(names) for p in packs[n])

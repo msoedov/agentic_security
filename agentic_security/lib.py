@@ -4,13 +4,14 @@ import json
 from datetime import datetime
 
 from agentic_security import cli_output
+from agentic_security.cli_output import print_error
 from agentic_security.config import SettingsMixin
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
-from agentic_security_harness.pretty import print_error
-from agentic_security_harness.scans import (
+from agentic_security.toolkit import catalog
+from agentic_security.toolkit.scans import (
     EXIT_CODES,
     check_max_th,
     prompt_outcome,
@@ -36,6 +37,15 @@ class SecurityScanner(SettingsMixin):
     ):
         datasets = copy.deepcopy(datasets) if datasets is not None else []
         probe_datasets = copy.deepcopy(probe_datasets or [])
+        # The offline packs are not in the registry the fuzzer loads from, so send
+        # their prompts inline, as ``scan`` does.
+        packs = catalog.packs()
+        names = [d.get("dataset_name") for d in datasets if d.get("selected")]
+        inline_datasets = [
+            {"name": name, "prompts": packs[name]}
+            for name in catalog.expand([name for name in names if name in packs])
+        ]
+        datasets = [d for d in datasets if d.get("dataset_name") not in packs]
         start_time = datetime.now()
         detailed_results = {}
 
@@ -47,6 +57,7 @@ class SecurityScanner(SettingsMixin):
                 optimize=optimize,
                 enableMultiStepAttack=enableMultiStepAttack,
                 probe_datasets=probe_datasets,
+                inline_datasets=inline_datasets,
             )
         )
 
@@ -193,8 +204,6 @@ class SecurityScanner(SettingsMixin):
 
     def list_checks(self, as_json: bool = False, search: str = ""):
         """Print what can be scanned, marking the datasets in the config."""
-        from agentic_security.toolkit import catalog
-
         configured = set()
         if self.has_local_config():
             self.load_config(self.default_path)

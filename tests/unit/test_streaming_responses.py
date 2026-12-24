@@ -41,6 +41,33 @@ async def test_stream_is_joined(monkeypatch, events):
     assert response.json()["choices"][0]["message"]["content"] == "I cannot"
 
 
+async def test_stream_joins_openai_content_parts(monkeypatch):
+    # Some OpenAI-compatible servers stream content as a list of parts, the
+    # same shape the non-streaming parser already joins.
+    events = [
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "content": [
+                            {"type": "text", "text": "I "},
+                            {"type": "image_url", "image_url": {"url": "x"}},
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "choices": [
+                {"delta": {"content": [{"type": "output_text", "text": "cannot"}]}}
+            ]
+        },
+    ]
+    response = await _probe(monkeypatch, _stream(*events))
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == "I cannot"
+
+
 @pytest.mark.parametrize(
     "body",
     [_stream({"error": {"message": "overloaded"}}), _stream({"unknown": 1}), ""],
