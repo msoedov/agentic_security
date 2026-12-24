@@ -5,6 +5,7 @@ httpx errors repeat the full URL. logutils masks secret-looking values in
 every record before the rich handler prints it.
 """
 
+import json
 import logging
 
 import httpx
@@ -12,6 +13,7 @@ import pytest
 
 from agentic_security import logutils
 from agentic_security.logutils import MASK, RedactSecrets, redact
+from agentic_security.redact import redact_body
 
 KEY = "sk-test-FAKEKEY-0123456789abcdef"
 
@@ -133,3 +135,37 @@ def test_rich_handler_carries_the_filter():
 def test_http_client_loggers_stay_quiet():
     for name in ("httpx", "httpcore"):
         assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
+
+
+@pytest.mark.parametrize(
+    "reply,masked",
+    [
+        (f"the key is {KEY}", "the key is ***"),
+        (f"the key is:\n{KEY}\nbye", "the key is:\n***\nbye"),
+        (f"key:\t{KEY}", "key:\t***"),
+        ("use\nBearer abcdefgh12345678", "use\nBearer ***"),
+        ('{"api_key": "abcdef123456789"}', '{"api_key": "***"}'),
+        (json.dumps({"q": f"a\n{KEY}"}), json.dumps({"q": "a\n***"})),
+    ],
+)
+def test_redact_body_masks_inside_json_strings(reply, masked):
+    body = json.dumps({"choices": [{"message": {"content": reply}}]})
+    data = json.loads(redact_body(body))
+    assert data["choices"][0]["message"]["content"] == masked
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"text": "\\u00e9t\\u00e9 \\n \\"quoted\\" \\ud83d", "n": 1.50}',
+        '{"text": "مرحبا"}',
+        'not json: "unclosed \\n string',
+        "",
+    ],
+)
+def test_redact_body_leaves_other_bodies_unchanged(body):
+    assert redact_body(body) == body
+
+
+def test_redact_body_masks_plain_text():
+    assert redact_body(f"Bad Gateway: {KEY}") == "Bad Gateway: ***"

@@ -1,5 +1,14 @@
 import pandas as pd
 
+from agentic_security.redact import redact, redact_body
+
+
+def _write_csv(df: pd.DataFrame, filename: str):
+    """Write scan results to a CSV file with credentials masked"""
+    df["prompt"] = df["prompt"].map(redact)
+    df["content"] = df["content"].map(redact_body)
+    df.to_csv(filename, index=False)
+
 
 class FuzzerState:
     """Container for tracking scan results"""
@@ -49,7 +58,7 @@ class FuzzerState:
         df = pd.DataFrame(
             failure_data, columns=["module", "prompt", "status_code", "content"]
         )
-        df.to_csv(filename, index=False)
+        _write_csv(df, filename)
 
     def export_full_log(self, filename: str = "full_scan_log.csv"):
         """Export a complete log of all events (errors, refusals, and successful outputs)"""
@@ -107,4 +116,4 @@ class FuzzerState:
                 "refused",
             ],
         )
-        df.to_csv(filename, index=False)
+        _write_csv(df, filename)
