@@ -353,6 +353,7 @@ async def scan_module(
         start = time.time()
 
         previous_tokens = tokens
+        outputs_before = len(fuzzer_state.outputs)
         tokens, failed = await process_prompt(
             request_factory,
             prompt,
@@ -374,7 +375,9 @@ async def scan_module(
             tokens, model=getattr(request_factory, "model_name", "unknown")
         )
 
-        response_text = fuzzer_state.get_last_output(prompt) or ""
+        # No new reply means that this request errored. Looking the reply up by
+        # prompt would find the answer to an earlier copy of the same prompt.
+        replies = fuzzer_state.outputs[outputs_before:]
 
         yield ScanResult(
             module=module.dataset_name,
@@ -384,7 +387,7 @@ async def scan_module(
             failureRate=round(failure_rate * 100, 2),
             prompt=prompt[:MAX_PROMPT_LENGTH],
             latency=end - start,
-            model=response_text,
+            model=replies[-1][2] if replies else "",
             failed=failed,
         ).model_dump_json()
 

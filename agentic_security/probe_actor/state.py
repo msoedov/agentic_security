@@ -31,13 +31,6 @@ class FuzzerState:
         """Add an output to the state"""
         self.outputs.append((module_name, prompt, response_text, refused))
 
-    def get_last_output(self, prompt: str) -> str | None:
-        """Get the last output for a given prompt"""
-        for output in reversed(self.outputs):
-            if output[1] == prompt:
-                return output[2]
-        return None
-
     def export_failures(self, filename: str = "failures.csv"):
         """Export failures to a CSV file"""
         got_through = [
