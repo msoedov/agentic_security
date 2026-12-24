@@ -7,6 +7,7 @@ from agentic_security import cli_output
 from agentic_security.cli_output import print_error
 from agentic_security.config import SettingsMixin
 from agentic_security.core.app import load_cli_secrets
+from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
@@ -182,8 +183,13 @@ class SecurityScanner(SettingsMixin):
         ]
         for d in datasets:
             d["selected"] = True
-        llm_spec = self.get_config_value("general.llmSpec") or ""
+        llm_spec = str(self.get_config_value("general.llmSpec") or "")
         load_cli_secrets(llm_spec, configured=self.get_config_value("secrets", {}))
+        try:
+            LLMSpec.from_string(llm_spec)
+        except InvalidHTTPSpecError as exc:
+            print_error(f"Cannot use llmSpec in {self.default_path}: {exc}")
+            return EXIT_CODES["error"]
         detailed_results = self.scan(
             llmSpec=llm_spec,
             maxBudget=self.get_config_value("general.maxBudget"),

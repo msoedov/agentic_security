@@ -80,7 +80,7 @@ Does a scan with the settings in `agentic_security.toml` from the current direct
 agesec ci
 ```
 
-If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
+If the configuration file is missing, the command exits with code 1. If the file or its `llmSpec` cannot be used, the command shows an error, sends nothing and exits with code 2. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
 
 ## setup
 

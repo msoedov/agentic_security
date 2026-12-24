@@ -75,9 +75,6 @@ class SettingsMixin:
         except FileNotFoundError:
             logger.error(f"Configuration file {config_path} not found.")
             raise
-        except Exception as e:
-            logger.error(f"Error parsing TOML configuration: {e}")
-            raise
 
     @classmethod
     def get_config_value(cls, key: str, default=None):

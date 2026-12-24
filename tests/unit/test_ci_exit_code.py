@@ -14,7 +14,7 @@ from agentic_security.probe_data.data import create_probe_dataset
 
 CONFIG = {
     "general": {
-        "llmSpec": "POST http://localhost\n\n{}",
+        "llmSpec": 'POST http://localhost\n\n{"prompt": "<<PROMPT>>"}',
         "maxBudget": 1_000_000,
         "max_th": 0.3,
         "optimize": False,
@@ -154,6 +154,63 @@ def test_ci_accepts_a_threshold_from_0_to_1(scanner, monkeypatch, max_th):
     monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
 
     assert SecurityScanner().entrypoint() == 0
+
+
+def test_ci_exits_two_when_the_config_is_not_toml(tmp_path):
+    """In a new process: importing the scanner already reads the config."""
+    (tmp_path / "agentic_security.toml").write_text("[general\n", encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "agentic_security", "ci"],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        encoding="utf-8",
+        timeout=120,
+    )
+
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "Cannot use agentic_security.toml: Expected ']'" in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
+@pytest.mark.parametrize(
+    "llm_spec, message",
+    [
+        (None, "HTTP spec is empty"),
+        ("", "HTTP spec is empty"),
+        (3, "must include the method and URL"),
+        ("POST localhost\n\n<<PROMPT>>", "Invalid URL: localhost"),
+    ],
+)
+def test_ci_sends_nothing_without_a_usable_spec(
+    scanner, monkeypatch, capsys, llm_spec, message
+):
+    scanner(PASSING)
+    general = {**CONFIG["general"], "llmSpec": llm_spec}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 2
+
+    err = capsys.readouterr().err
+    assert "Cannot use llmSpec in" in err
+    assert message in err
+
+
+def test_ci_in_safe_mode_names_the_variable_the_spec_needs(
+    scanner, monkeypatch, capsys
+):
+    """``--safe`` drops the variable from the environment."""
+    scanner(PASSING)
+    monkeypatch.setattr("agentic_security.safe_mode.is_enabled", lambda: True)
+    monkeypatch.delenv("FAKE_TARGET_KEY", raising=False)
+    spec = "POST http://localhost\nAuthorization: $FAKE_TARGET_KEY\n\n<<PROMPT>>"
+    general = {**CONFIG["general"], "llmSpec": spec}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 2
+
+    assert "$FAKE_TARGET_KEY" in capsys.readouterr().err
 
 
 FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"

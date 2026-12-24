@@ -20,6 +20,7 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
+lazy from agentic_security.config import SettingsMixin, get_config
 lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
@@ -87,6 +88,18 @@ def _exit_2_on_error():
         yield
     except (OSError, ValueError) as exc:
         print_error(f"{type(exc).__name__}: {exc}")
+        raise SystemExit(2) from None
+
+
+def _check_config():
+    """Exit 2 if agentic_security.toml cannot be read.
+
+    Importing the scanner reads the config, so check it first.
+    """
+    try:
+        get_config()
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot use {SettingsMixin.default_path}: {exc}")
         raise SystemExit(2) from None
 
 
@@ -221,6 +234,7 @@ class CLI:
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
+        _check_config()
         _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
