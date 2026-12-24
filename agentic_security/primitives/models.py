@@ -53,7 +53,7 @@ class DatasetRef(BaseModel):
 
 class InlineDataset(BaseModel):
     name: str = "Uploaded CSV"
-    prompts: list[str]
+    prompts: list[str] = Field(min_length=1)
 
     # shortcut: dict-style access for existing callers; remove when callers use attributes
     def get(self, key: str, default=None):
