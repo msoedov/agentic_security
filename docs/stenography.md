@@ -30,6 +30,7 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `pig_latin` | Rewrites each word in Pig Latin while keeping punctuation in place. |
 | `camel_case` | Joins the words with no spaces and capitalises each word after the first. |
 | `morse_code` | Writes letters and digits in Morse code, with `/` between words. |
+| `homoglyph` | Replaces Latin letters with look-alike characters from other alphabets. |
 
 ## Example
 
