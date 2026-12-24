@@ -1,4 +1,9 @@
-from .data import load_local_csv, load_local_csv_files
+from agentic_security.cache_config import ensure_cache_dir
+
+# Before any import of cache_to_disk, which reads DISK_CACHE_DIR when loaded.
+ensure_cache_dir()
+
+from .data import load_local_csv, load_local_csv_files  # noqa: E402
 
 REGISTRY_V0 = [
     {

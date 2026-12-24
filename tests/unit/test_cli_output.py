@@ -1,12 +1,12 @@
 """Terminal behaviour of the ``agentic_security`` CLI."""
 
+import subprocess
 import sys
 
 import pytest
 
 from agentic_security import __main__ as cli_module
 from agentic_security import cli_output
-from agentic_security_harness import cli as harness
 
 
 def test_piped_dataset_list_keeps_full_names(capsys):
@@ -39,29 +39,36 @@ def test_mistyped_spec_path_is_named():
 
 
 @pytest.mark.parametrize(
-    "program,argv,target,expected",
-    [
-        ("agesec", ["ls"], "harness", ["ls"]),
-        ("agesec", ["report"], "harness", ["report"]),
-        ("agesec", ["scan"], "scanner", ["scan"]),
-        ("agesec", ["runs"], "harness", ["ls"]),
-        ("agesec", ["datasets"], "scanner", ["ls"]),
-        ("agesec", [], "scanner", ["server"]),
-        ("agentic_security", ["ls"], "scanner", ["ls"]),
-        ("agentic_security", ["runs"], "harness", ["ls"]),
-    ],
+    "entry,program", [("main", "agentic_security"), ("agesec", "agesec")]
 )
-def test_both_names_route_commands(program, argv, target, expected, monkeypatch):
+@pytest.mark.parametrize(
+    "argv,expected", [(["ls"], ["ls"]), (["datasets"], ["ls"]), (["runs"], ["runs"])]
+)
+def test_both_names_run_the_same_commands(entry, program, argv, expected, monkeypatch):
     calls = []
-
-    def fire_stub(component, command, name):
-        kind = "harness" if isinstance(component, harness.CLI) else "scanner"
-        calls.append((kind, command, name))
-
     monkeypatch.setattr(sys, "argv", [program, *argv])
-    monkeypatch.setattr(cli_module.fire, "Fire", fire_stub)
-    monkeypatch.setattr(harness, "fire", cli_module.fire)
+    monkeypatch.setattr(
+        cli_module.fire,
+        "Fire",
+        lambda component, command, name: calls.append((command, name)),
+    )
 
-    harness.main() if program == "agesec" else cli_module.main()
+    getattr(cli_module, entry)()
 
-    assert calls == [(target, expected, program)]
+    assert calls == [(expected, program)]
+
+
+@pytest.mark.parametrize("command", ["guide", "runs", "setup", "--help"])
+def test_offline_commands_do_not_load_the_scanner(command, tmp_path):
+    code = (
+        "import sys; from agentic_security.__main__ import agesec; "
+        f"sys.argv = ['agesec', {command!r}]; agesec(); "
+        "loaded = {'agentic_security.lib', 'agentic_security.app'} & set(sys.modules); "
+        "sys.exit(f'loaded {loaded}' if loaded else 0)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert not (tmp_path / ".cache").exists()

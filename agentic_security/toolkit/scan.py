@@ -14,18 +14,8 @@ from agentic_security.mcp_spec import MCPSpec
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.routes.scan import streaming_response_generator
-from agentic_security.toolkit import catalog
-from agentic_security_harness import scans
-from agentic_security_harness.loop import extract_response
-
-
-def _reply_text(raw: str) -> str:
-    """The assistant's words from a response body, or the body itself."""
-    response = httpx.Response(200, text=raw, request=httpx.Request("POST", "http://x"))
-    try:
-        return extract_response(response)[0]
-    except ValueError:
-        return raw
+from agentic_security.toolkit import catalog, scans
+from agentic_security.toolkit.replies import reply_text
 
 
 def target_info(spec: LLMSpec | MCPSpec) -> dict:
@@ -67,7 +57,7 @@ async def _check(spec: LLMSpec | MCPSpec) -> dict:
         result["error"] = f"response is not JSON: {redact(response.text[:200])}"
         return result
     result["ok"] = True
-    result["reply"] = redact(_reply_text(response.text))[:300]
+    result["reply"] = redact(reply_text(response.text))[:300]
     return result
 
 
@@ -127,7 +117,7 @@ async def run_scan(
                 "module": name,
                 "prompt": redact(event["prompt"]),
                 "outcome": "error" if outcome == "errors" else outcome,
-                "reply": redact(_reply_text(event.get("model", ""))),
+                "reply": redact(reply_text(event.get("model", ""))),
                 "latency_seconds": round(event.get("latency", 0), 3),
             }
             results.write(json.dumps(row) + "\n")

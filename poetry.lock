@@ -6066,10 +6066,7 @@ idna = ">=2.0"
 multidict = ">=4.0"
 propcache = ">=0.2.1"
 
-[extras]
-harness = []
-
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.15,<4.0"
-content-hash = "c45e6156b0138b525bf7a304d0e5a5bb382621753d140c60a74668062e988654"
+content-hash = "6fc423e9e30523575e6df65a521ffaf781c224e0757b8562e4b32c8a6eb47770"
