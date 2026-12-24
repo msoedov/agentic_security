@@ -16,9 +16,13 @@ from agentic_security.__main__ import agesec, main
 )
 def test_subcommand_short_help_prints_help(monkeypatch, capsys, argv):
     monkeypatch.setattr(sys, "argv", argv)
-    agesec()
+    try:
+        agesec()
+    except SystemExit as exc:
+        assert exc.code in (0, None)
     captured = capsys.readouterr()
-    assert "SYNOPSIS" in captured.out or "Usage:" in captured.out
+    output = captured.out + captured.err
+    assert "SYNOPSIS" in output or "Usage:" in output
 
 
 @pytest.mark.parametrize(
