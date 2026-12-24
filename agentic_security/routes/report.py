@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
-from ..primitives import Table
+from ..primitives import Settings, Table
 from ..report_chart import plot_security_report
 
 router = APIRouter()
@@ -18,6 +18,8 @@ async def failures_csv():
 
 @router.post("/plot.jpeg", response_class=Response)
 async def get_plot(table: Table):
+    if Settings.DISABLE_CHART:
+        return Response(status_code=204)
     # plot_security_report saves the figure as PNG, so the response must declare
     # PNG. It used to say image/jpeg for a .jpeg path, which made every client
     # save the chart under the wrong type. The path keeps its name because the

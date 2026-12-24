@@ -5,6 +5,7 @@ class Settings:
     MAX_BUDGET = 1000
     MAX_DATASETS = 10
     RATE_LIMIT = "100/minute"
+    DISABLE_CHART = False
     FEATURE_PROXY = False
 
 

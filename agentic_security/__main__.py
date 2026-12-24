@@ -28,6 +28,7 @@ lazy from agentic_security.lib import SecurityScanner
 lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
+lazy from agentic_security.primitives import Settings
 lazy from agentic_security.toolkit import catalog
 lazy from agentic_security.toolkit import scan as toolkit
 lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
@@ -210,6 +211,7 @@ class CLI:
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
+        no_chart: bool = False,
     ):
         """
         Start the web UI and the built-in mock LLM (alias: s).
@@ -221,6 +223,8 @@ class CLI:
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            no_chart (bool): Turn off the report chart in the web UI and
+                ``POST /plot.jpeg``.
         """
         if isinstance(host, bool) or not str(host).strip():
             print_error("--host needs a value.")
@@ -233,6 +237,7 @@ class CLI:
             raise SystemExit(2)
         if safe:
             _enable_safe_mode()
+        Settings.DISABLE_CHART = bool(no_chart)
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
