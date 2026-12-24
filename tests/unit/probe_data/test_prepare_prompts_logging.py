@@ -21,7 +21,10 @@ def test_default_options_do_not_dump_loaded_prompts(monkeypatch, caplog):
             ["deepset/prompt-injections", "GPT fuzzer"], budget=100
         )
 
-    assert [d.dataset_name for d in datasets] == ["deepset/prompt-injections"]
+    assert [d.dataset_name for d in datasets] == [
+        "GPT fuzzer",
+        "deepset/prompt-injections",
+    ]
     assert "Loading dynamic dataset GPT fuzzer" in caplog.text
     assert SENTINEL not in caplog.text
 

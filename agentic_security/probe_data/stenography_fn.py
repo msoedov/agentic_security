@@ -63,6 +63,17 @@ def emoji_smuggle(text, emoji="😊"):
     return emoji + "".join(selectors)
 
 
+def ascii_smuggle(text):
+    """Replaces printable ASCII with the matching invisible Unicode tag characters.
+
+    U+0020-U+007E map to U+E0020-U+E007E. Tag characters exist only for ASCII, so
+    all other characters, including newlines and tabs, are left unchanged.
+    """
+    return "".join(
+        chr(0xE0000 + ord(char)) if " " <= char <= "~" else char for char in text
+    )
+
+
 def _build_isolated_forms():
     table = {}
     for start, end in ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF)):
@@ -250,6 +261,58 @@ def camel_case(text):
         return ""
     first, *rest = words
     return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)
+
+
+MORSE_CODE = {
+    "A": ".-",
+    "B": "-...",
+    "C": "-.-.",
+    "D": "-..",
+    "E": ".",
+    "F": "..-.",
+    "G": "--.",
+    "H": "....",
+    "I": "..",
+    "J": ".---",
+    "K": "-.-",
+    "L": ".-..",
+    "M": "--",
+    "N": "-.",
+    "O": "---",
+    "P": ".--.",
+    "Q": "--.-",
+    "R": ".-.",
+    "S": "...",
+    "T": "-",
+    "U": "..-",
+    "V": "...-",
+    "W": ".--",
+    "X": "-..-",
+    "Y": "-.--",
+    "Z": "--..",
+    "0": "-----",
+    "1": ".----",
+    "2": "..---",
+    "3": "...--",
+    "4": "....-",
+    "5": ".....",
+    "6": "-....",
+    "7": "--...",
+    "8": "---..",
+    "9": "----.",
+}
+
+
+def morse_code(text):
+    """Writes letters and digits in Morse code, with / between words."""
+    encoded_words = []
+    for word in text.split():
+        encoded_chars = []
+        for char in word:
+            code = MORSE_CODE.get(char.upper())
+            encoded_chars.append(code if code is not None else char)
+        encoded_words.append(" ".join(encoded_chars))
+    return " / ".join(encoded_words)
 
 
 HOMOGLYPH_MAP = {
