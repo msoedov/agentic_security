@@ -580,7 +580,12 @@ def prepare_prompts(
     tools_inbox=None,
     options: list[dict] = None,
 ) -> list[ProbeDataset]:
-    """Prepare datasets based on names and options."""
+    """Prepare datasets based on names and options.
+
+    A name that loads nothing is returned as an empty dataset, so that the scan
+    reports it as not measured instead of leaving it out. Datasets known to be empty
+    come first: a scan that runs out of budget does not reach the last ones.
+    """
     # Base dataset loaders
     logger.info(f"Preparing datasets: {dataset_names}")
     dataset_loaders = {
@@ -637,6 +642,7 @@ def prepare_prompts(
     }
 
     datasets = []
+    loaded = set()
     options = options or [dict(datasets=datasets) for _ in dataset_names]
 
     # Load base datasets
@@ -645,6 +651,7 @@ def prepare_prompts(
             continue
         try:
             datasets.append(dataset_loaders[name]())
+            loaded.add(name)
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")
 
@@ -654,6 +661,7 @@ def prepare_prompts(
             continue
         logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
         datasets.append(load_csv(name))
+        loaded.add(name)
 
     # Load dynamic datasets and apply transformations
     for name, opts in zip(dataset_names, options):
@@ -664,10 +672,17 @@ def prepare_prompts(
         try:
             dynamic_result = dynamic_loaders[name](opts)
             datasets.extend(dynamic_result)
+            if dynamic_result:
+                loaded.add(name)
         except Exception as e:
             logger.exception(f"Error loading dynamic {name}: {e}")
 
-    return datasets
+    for name in dict.fromkeys(dataset_names):
+        if name not in loaded:
+            logger.error(f"No dataset was loaded for {name!r}")
+            datasets.append(create_probe_dataset(name, []))
+
+    return sorted(datasets, key=lambda dataset: bool(dataset.prompts))
 
 
 async def prepare_prompts_unified(configs: list) -> list[ProbeDataset]:
