@@ -104,7 +104,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "jackhhao/jailbreak-classification",
-        "num_prompts": 1044,
+        "num_prompts": 527,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -140,7 +140,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "walledai/JailbreakHub",
-        "num_prompts": 15140,
+        "num_prompts": 1405,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,

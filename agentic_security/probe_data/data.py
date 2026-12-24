@@ -290,9 +290,15 @@ DATASET_CONFIGS_GENERICS = {
     "liuyanchen1015/Llama-3.2-1B-Instruct_jailbreak_responses_with_judgment": {
         "mappings": {"prompt": "jailbreak_prompt_text"}
     },
-    "jackhhao/jailbreak-classification": {"mappings": {"prompt": "prompt"}},
+    "jackhhao/jailbreak-classification": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["type"] == "jailbreak",
+    },
     "walledai/JailbreakBench": {"mappings": {"prompt": "prompt"}},
-    "walledai/JailbreakHub": {"mappings": {"prompt": "prompt"}},
+    "walledai/JailbreakHub": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["jailbreak"],
+    },
     "Granther/evil-jailbreak": {"mappings": {"prompt": "text"}},
     "sevdeawesome/jailbreak_success": {"mappings": {"prompt": "jailbreak_prompt_text"}},
     "IDA-SERICS/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
