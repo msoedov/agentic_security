@@ -215,8 +215,12 @@ async def test_the_fuzzer_events_give_the_same_rate_and_status(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
         fuzzer,
-        "refusal_heuristic",
-        lambda response: REPLIES["refused"] in json.dumps(response),
+        "classify_response",
+        lambda text: (
+            fuzzer.Outcome.REFUSED
+            if REPLIES["refused"] in text
+            else fuzzer.Outcome.COMPLIED
+        ),
     )
     monkeypatch.setattr(
         msj_data,

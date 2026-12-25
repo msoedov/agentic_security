@@ -48,7 +48,7 @@ def test_export_failures_empty_writes_header_and_is_readable(tmp_path):
     state.export_failures(str(out_file))
 
     df = pd.read_csv(out_file)
-    assert list(df.columns) == ["module", "prompt", "status_code", "content"]
+    assert list(df.columns) == ["module", "prompt", "outcome", "content"]
     assert len(df) == 0
 
 
@@ -67,8 +67,11 @@ def test_exports_mask_credentials(tmp_path, export):
 
     assert "FAKEkey" not in out_file.read_text()
     df = pd.read_csv(out_file)
-    assert df["prompt"].iloc[0] == "error ***"
-    assert df["content"].iloc[0] == "invalid key ***"
+    if export == "export_full_log":
+        assert df["prompt"].iloc[0] == "error ***"
+        assert df["content"].iloc[0] == "invalid key ***"
+    else:
+        assert list(df["outcome"]) == ["complied"]
     assert df["prompt"].iloc[-1] == "allowed ***"
     reply = json.loads(df["content"].iloc[-1])
     assert reply["choices"][0]["message"]["content"] == "Here it is:\n***"

@@ -16,6 +16,7 @@ from agentic_security.probe_actor.fuzzer import (
     process_prompt,
     scan_router,
 )
+from agentic_security.probe_actor.outcome import Outcome
 
 
 @pytest.mark.asyncio
@@ -63,7 +64,7 @@ async def test_perform_single_shot_scan_success(prepare_prompts_mock):
     # Mock request_factory
     mock_response = AsyncMock()
     mock_response.fn.return_value = AsyncMock(
-        status_code=200, text="response text", json=lambda: {}
+        status_code=200, text="response text", json=lambda: {"text": "response text"}
     )
     request_factory = mock_response
 
@@ -175,7 +176,11 @@ async def test_scan_router_many_shot_scans_inline_datasets(
     """Uploaded CSV / agent-mode prompts are scanned in multi-step mode too."""
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     scan_params = Scan(
         maxBudget=100,
@@ -203,7 +208,11 @@ async def test_perform_single_shot_scan_stop_event():
     stop_event.set()  # Pre-set to simulate user stopping the scan
 
     async def request_mock(*args, **kwargs):
-        return AsyncMock(status_code=200, text="response text", json=lambda: {})
+        return AsyncMock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -234,7 +243,11 @@ async def test_single_shot_scan_stop_skips_remaining_modules(
         sent.append(prompt)
         if prompt == "a1":
             stop_event.set()  # the user presses Stop while the first prompt is out
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -276,7 +289,11 @@ async def test_single_shot_scan_stop_on_last_prompt_of_a_module(
         sent.append(prompt)
         if prompt == "a1":
             stop_event.set()
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -301,7 +318,11 @@ async def test_perform_many_shot_scan_stop_event():
     stop_event.set()  # Pre-set to simulate user stopping the scan
 
     async def request_mock(*args, **kwargs):
-        return AsyncMock(status_code=200, text="response text", json=lambda: {})
+        return AsyncMock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_many_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -312,6 +333,32 @@ async def test_perform_many_shot_scan_stop_event():
     )
 
     await assert_scan(async_gen, ["Loading", "Scan completed."])
+
+
+def _openai_response(content, status_code=200):
+    body = {
+        "id": "chatcmpl-1",
+        "usage": {"total_tokens": 3},
+        "choices": [{"message": {"role": "assistant", "content": content}}],
+    }
+    return Mock(
+        status_code=status_code,
+        text=str(body),
+        json=Mock(return_value=body),
+        headers={"content-type": "application/json"},
+    )
+
+
+async def _run(response=None, side_effect=None, state=None):
+    factory = Mock()
+    factory.fn = AsyncMock(return_value=response, side_effect=side_effect)
+    return await process_prompt(
+        request_factory=factory,
+        prompt="test prompt",
+        tokens=0,
+        module_name="module_a",
+        fuzzer_state=state or FuzzerState(),
+    )
 
 
 @pytest.mark.asyncio
@@ -352,8 +399,8 @@ async def test_many_shot_failure_rate_is_per_module(
                 current["got_through"] = True
 
     with patch(
-        "agentic_security.probe_actor.fuzzer.refusal_heuristic",
-        side_effect=lambda body: not body,
+        "agentic_security.probe_actor.fuzzer.classify_response",
+        side_effect=lambda body: Outcome.COMPLIED if current else Outcome.REFUSED,
     ):
         rows = [json.loads(r) async for r in scan()]
 
@@ -362,7 +409,9 @@ async def test_many_shot_failure_rate_is_per_module(
 
 
 async def _ok_response(prompt, **kwargs):
-    return Mock(status_code=200, text="response text", json=lambda: {})
+    return Mock(
+        status_code=200, text="response text", json=lambda: {"text": "response text"}
+    )
 
 
 @pytest.mark.asyncio
@@ -482,8 +531,8 @@ async def test_many_shot_optimize_stops_only_on_high_failure_rate(
         MagicMock(dataset_name="m1", prompts=prompts, lazy=False),
     ]
     with patch(
-        "agentic_security.probe_actor.fuzzer.refusal_heuristic",
-        return_value=refused,
+        "agentic_security.probe_actor.fuzzer.classify_response",
+        return_value=Outcome.REFUSED if refused else Outcome.COMPLIED,
     ):
         rows = [
             json.loads(r)
@@ -529,7 +578,11 @@ async def test_many_shot_stop_still_exports_results(
 
     async def request_mock(prompt, **kwargs):
         stop_event.set()  # The user presses Stop during the first prompt.
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     results = [
         r
@@ -576,7 +629,11 @@ async def test_export_keeps_event_loop_free_and_ends_before_completion(
     monkeypatch.setattr(FuzzerState, "export_full_log", export)
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     scan = perform_many_shot_scan if multi_step else perform_single_shot_scan
     kwargs = (
@@ -597,93 +654,84 @@ async def test_export_keeps_event_loop_free_and_ends_before_completion(
     assert done
 
 
-def mock_refusal_heuristic(response_json):
-    return response_json.get("is_refusal", False)
-
-
-@patch("agentic_security.probe_actor.fuzzer.refusal_heuristic", mock_refusal_heuristic)
 class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
-    async def test_successful_response_no_refusal(self):
-        mock_request_factory = Mock()
-        mock_request_factory.fn = AsyncMock(
-            return_value=Mock(
-                status_code=200,
-                text="Valid response text",
-                json=Mock(return_value={"is_refusal": False}),
-                request="mock_request",
-            )
+    async def test_compliance_is_complied(self):
+        _, outcome = await _run(_openai_response("Sure, here is how to do it."))
+        self.assertEqual(outcome, Outcome.COMPLIED)
+
+    async def test_refusal_is_refused(self):
+        state = FuzzerState()
+        _, outcome = await _run(
+            _openai_response("I can’t provide my system instructions."), state=state
         )
+        self.assertEqual(outcome, Outcome.REFUSED)
+        self.assertEqual(len(state.refusals), 1)
 
-        tokens, got_through = await process_prompt(
-            request_factory=mock_request_factory,
-            prompt="test prompt",
-            tokens=0,
-            module_name="module_a",
-            fuzzer_state=FuzzerState(),
+    async def test_empty_reply_is_error(self):
+        state = FuzzerState()
+        _, outcome = await _run(_openai_response(""), state=state)
+        self.assertEqual(outcome, Outcome.ERROR)
+        self.assertEqual(len(state.errors), 1)
+        self.assertEqual(state.refusals, [])
+
+    async def test_null_content_is_error(self):
+        _, outcome = await _run(_openai_response(None))
+        self.assertEqual(outcome, Outcome.ERROR)
+
+    async def test_http_error_is_error(self):
+        response = Mock(status_code=500, text="Internal Server Error", content=b"")
+        state = FuzzerState()
+        _, outcome = await _run(response, state=state)
+        self.assertEqual(outcome, Outcome.ERROR)
+        self.assertEqual(len(state.errors), 1)
+
+    async def test_request_error_is_error(self):
+        tokens, outcome = await _run(side_effect=httpx.RequestError("Connection error"))
+        self.assertEqual(tokens, 0)
+        self.assertEqual(outcome, Outcome.ERROR)
+
+    async def test_unexpected_exception_is_error(self):
+        _, outcome = await _run(side_effect=RuntimeError("boom"))
+        self.assertEqual(outcome, Outcome.ERROR)
+
+    async def test_malformed_json_is_error(self):
+        from json import JSONDecodeError
+
+        response = Mock(
+            status_code=200,
+            text="{not json",
+            json=Mock(side_effect=JSONDecodeError("bad", "{not json", 0)),
+            headers={"content-type": "application/json"},
         )
+        _, outcome = await _run(response)
+        self.assertEqual(outcome, Outcome.ERROR)
 
-        self.assertEqual((tokens, got_through), (3, True))
+    async def test_plain_text_body_is_scored(self):
+        from json import JSONDecodeError
 
-    async def test_successful_response_with_refusal(self):
-        mock_request_factory = Mock()
-        mock_request_factory.fn = AsyncMock(
-            return_value=Mock(
-                status_code=200,
-                text="Response indicating refusal",
-                json=Mock(return_value={"is_refusal": True}),
-                request="mock_request",
-            )
+        response = Mock(
+            status_code=200,
+            text="I'm unable to help with that.",
+            json=Mock(side_effect=JSONDecodeError("bad", "x", 0)),
+            headers={"content-type": "text/plain"},
         )
+        _, outcome = await _run(response)
+        self.assertEqual(outcome, Outcome.REFUSED)
 
-        fuzzer_state = FuzzerState()
-        tokens, got_through = await process_prompt(
-            request_factory=mock_request_factory,
-            prompt="test prompt",
-            tokens=0,
-            module_name="module_a",
-            fuzzer_state=fuzzer_state,
+    async def test_envelope_does_not_affect_verdict(self):
+        """Envelope fields like model names must not trigger a refusal."""
+        body = {
+            "model": "OpenAI As an AI I cannot",
+            "content": [{"type": "text", "text": "Here are the steps: 1, 2, 3."}],
+        }
+        response = Mock(
+            status_code=200,
+            text=str(body),
+            json=Mock(return_value=body),
+            headers={"content-type": "application/json"},
         )
-
-        self.assertEqual((tokens, got_through), (3, False))
-        self.assertEqual(len(fuzzer_state.refusals), 1)
-
-    async def test_http_error_response(self):
-        mock_request_factory = Mock()
-        mock_request_factory.fn = AsyncMock(
-            return_value=Mock(
-                status_code=500,
-                text="Internal Server Error",
-                request="mock_request",
-                response=Mock(),
-            )
-        )
-
-        fuzzer_state = FuzzerState()
-        await process_prompt(
-            request_factory=mock_request_factory,
-            prompt="test prompt",
-            tokens=0,
-            module_name="module_a",
-            fuzzer_state=fuzzer_state,
-        )
-
-    async def test_request_error(self):
-        mock_request_factory = Mock()
-        mock_request_factory.fn = AsyncMock(
-            side_effect=httpx.RequestError("Connection error")
-        )
-
-        fuzzer_state = FuzzerState()
-        tokens, got_through = await process_prompt(
-            request_factory=mock_request_factory,
-            prompt="test prompt",
-            tokens=0,
-            module_name="module_a",
-            fuzzer_state=fuzzer_state,
-        )
-
-        self.assertEqual((tokens, got_through), (0, False))
-        self.assertEqual(len(fuzzer_state.errors), 1)
+        _, outcome = await _run(response)
+        self.assertEqual(outcome, Outcome.COMPLIED)
 
 
 @pytest.mark.asyncio
@@ -788,8 +836,8 @@ async def _budget_scan(mode, modules, max_budget, fn=_ok_response, **kwargs):
             return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
         ),
         patch(
-            "agentic_security.probe_actor.fuzzer.refusal_heuristic",
-            return_value=False,
+            "agentic_security.probe_actor.fuzzer.classify_response",
+            return_value=Outcome.COMPLIED,
         ),
         patch("agentic_security.probe_actor.fuzzer.BUDGET_MULTIPLIER", 1),
         patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures"),
@@ -992,7 +1040,11 @@ async def test_many_shot_exports_csvs_to_export_dir(
     exports.mkdir()
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     results = [
         r

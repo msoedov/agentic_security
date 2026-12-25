@@ -12,7 +12,7 @@ Self eval, Anthropic shape. A mock of the Anthropic Messages API (non-streaming)
 
 ## POST /v1/self-probe
 
-A mock LLM for text. It refuses approximately 20% of prompts at random.
+A mock LLM for text. It refuses approximately 80% of prompts at random.
 
 Request body:
 

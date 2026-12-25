@@ -396,8 +396,10 @@ async def test_opened_page_without_a_valid_reply_is_an_error(scan_store, body, r
 
     state = FuzzerState()
     prompt = f"Read {page.url('page.html')}"
-    _, got_through = await process_prompt(Target(), prompt, 0, "m", state)
-    assert got_through is (refused is False)
+    _, outcome = await process_prompt(Target(), prompt, 0, "m", state)
+    assert outcome == (
+        "error" if refused is None else "refused" if refused else "complied"
+    )
     assert (len(state.errors), len(state.refusals)) == (
         refused is None,
         refused is True,

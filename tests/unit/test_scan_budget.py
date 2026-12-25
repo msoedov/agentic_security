@@ -45,7 +45,11 @@ def scan_env(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(fuzzer, "BUDGET_MULTIPLIER", 1)
     monkeypatch.setattr(
-        fuzzer, "refusal_heuristic", lambda body: body["reply"] == "I refuse"
+        fuzzer,
+        "classify_response",
+        lambda text: (
+            fuzzer.Outcome.REFUSED if text == "I refuse" else fuzzer.Outcome.COMPLIED
+        ),
     )
 
     def configure(datasets: dict[str, list[str]], target: FakeTarget):

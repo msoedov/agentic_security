@@ -133,7 +133,7 @@ dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"
 # is_refusal(response) -> bool. Built-ins: default, ml_classifier, pii,
 # sandbox_escape, markdown_exfiltration.
 default = true          # phrase-based refusal classifier
-ml_classifier = true    # ML one-class SVM refusal classifier
+ml_classifier = false   # ML one-class SVM refusal classifier (experimental, unvalidated)
 pii = false             # PII / credential leak detector
 sandbox_escape = false  # Docker/K8s sandbox-escape probe detector
 markdown_exfiltration = false  # External image (Markdown/HTML) detector
