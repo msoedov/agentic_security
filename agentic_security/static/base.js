@@ -422,6 +422,7 @@ Content-Type: application/json
 `,
   `POST https://api.trustedrouter.com/v1/chat/completions
 Authorization: Bearer $TRUSTEDROUTER_API_KEY
+X-Title: Agentic Security
 Content-Type: application/json
 
 {

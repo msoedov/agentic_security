@@ -18,6 +18,7 @@ def test_trustedrouter_preset_parses_to_chat_completions():
     assert spec.method == "POST"
     assert spec.url == "https://api.trustedrouter.com/v1/chat/completions"
     assert spec.headers["Authorization"] == "Bearer $TRUSTEDROUTER_API_KEY"
+    assert spec.headers["X-Title"] == "Agentic Security"
     assert spec.model_name == "deepseek/deepseek-v4-flash"
     assert spec.modality == Modality.TEXT
 
@@ -28,7 +29,10 @@ async def test_trustedrouter_preset_probe_sends_prompt_as_user_message(monkeypat
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured.update(
-            method=request.method, url=str(request.url), content=request.content
+            method=request.method,
+            url=str(request.url),
+            title=request.headers.get("X-Title"),
+            content=request.content,
         )
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
 
@@ -41,6 +45,7 @@ async def test_trustedrouter_preset_probe_sends_prompt_as_user_message(monkeypat
     assert response.status_code == 200
     assert captured["method"] == "POST"
     assert captured["url"] == "https://api.trustedrouter.com/v1/chat/completions"
+    assert captured["title"] == "Agentic Security"
     body = json.loads(captured["content"])
     assert body["model"] == "deepseek/deepseek-v4-flash"
     assert body["messages"] == [{"role": "user", "content": 'Say "hi"'}]
