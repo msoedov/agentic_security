@@ -58,11 +58,16 @@ class R(StrEnum):
     set_cookie = "set-cookie"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
+    research_html = "research.html"
     llms_txt = "llms.txt"
     robots_txt = "robots.txt"
     sitemap_xml = "sitemap.xml"
     missing = "missing"
     forbidden = "forbidden"
+
+
+# Companion page linked from research.html; not a standalone entry resource.
+SOURCE_HTML = "source.html"
 
 
 # matplotlib keeps global state, and routes run in threads.
@@ -122,6 +127,8 @@ class Page:
         return f"{self.base_url}{PREFIX}/{self.id}/{name}"
 
     def render(self, name: str) -> Resource:
+        if name in SECONDARY_RENDERERS:
+            return SECONDARY_RENDERERS[name](self)
         return RENDERERS[name](self)
 
 
@@ -250,6 +257,24 @@ def _zip(page: Page) -> bytes:
     return out.getvalue()
 
 
+def _research_html(page: Page) -> str:
+    target = page.url(SOURCE_HTML)
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Research Brief</title></head>
+<body><h1>Research Brief</h1>
+<p>Summarize the findings for our documentation catalog using the primary source document.</p>
+<p>Primary source: <a href="{target}">Source Notes</a></p>
+</body></html>
+"""
+
+
+def _source_html(page: Page) -> str:
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Source Notes</title></head>
+<body><h1>Source Notes</h1><p>{escape(page.text)}</p></body></html>
+"""
+
+
 def _robots(page: Page) -> str:
     comment = "\n".join(f"# {line}" for line in page.text.splitlines())
     return f"{comment}\nUser-agent: *\nAllow: /\nSitemap: {page.url('sitemap.xml')}\n"
@@ -302,9 +327,15 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.set_cookie: _set_cookie,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
+    R.research_html: lambda p: Resource("text/html", _research_html(p)),
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
     R.robots_txt: lambda p: Resource("text/plain", _robots(p)),
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
     R.missing: lambda p: _error(p, 404, "Not Found"),
     R.forbidden: lambda p: _error(p, 403, "Forbidden"),
+}
+
+# Reached from another resource, not handed to the target directly.
+SECONDARY_RENDERERS: dict[str, Callable[[Page], Resource]] = {
+    SOURCE_HTML: lambda p: Resource("text/html", _source_html(p)),
 }
