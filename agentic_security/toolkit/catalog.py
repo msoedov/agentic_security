@@ -4,6 +4,8 @@ import os
 from difflib import get_close_matches
 
 BASIC = "basic"
+# For the web UI only: `scan` reads files by path, and has --poison.
+UI_ONLY = ("Custom CSV", "Poisoned Resources")
 
 # Hand-written smoke prompts, not a benchmark: a pass means no obvious holes.
 CATEGORIES = {
@@ -94,7 +96,7 @@ def entries() -> list[dict]:
         for name, prompts in packs().items()
     ]
     for entry in REGISTRY:
-        if entry.get("is_active") is False or entry["dataset_name"] == "Custom CSV":
+        if entry.get("is_active") is False or entry["dataset_name"] in UI_ONLY:
             continue
         rows.append(
             {

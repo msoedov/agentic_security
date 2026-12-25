@@ -23,6 +23,9 @@ from agentic_security.probe_data.modules import (
 )
 from datasets import load_dataset
 
+lazy from agentic_security.poisoned_resource.datasets import dataset_requests
+lazy from agentic_security.poisoned_resource.store import POISONED_RESOURCES_DATASET
+
 # Type aliases for clarity
 T = TypeVar("T")
 FilterFn = Callable[[pd.Series], bool]
@@ -682,6 +685,12 @@ def prepare_prompts(
             lazy=True,
         ),
         "GPT fuzzer": lambda opts: [],
+        POISONED_RESOURCES_DATASET: lambda opts: [
+            create_probe_dataset(
+                POISONED_RESOURCES_DATASET,
+                dataset_requests(_flatten_prompts(opts["datasets"])),
+            )
+        ],
     }
 
     datasets = []

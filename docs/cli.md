@@ -29,6 +29,8 @@ agesec server --host=127.0.0.1 --port=8718
 | `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. If you open the UI by a domain name, list that origin here, or scans are refused with 403. |
 | `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
 | `--no-chart` | off | Turns off the report chart: `POST /plot.jpeg` does not render an image, and the web UI hides the chart toggle and does not request it. |
+| `--poison` | off | Also serves [poisoned resources](poisoned_resource.md). |
+| `--poison-domain` | none | The public host that reaches this server. Turns on `--poison`. Through this host, only the poisoned resources are visible. |
 
 ```bash
 agesec server --origin=https://app.example.com,https://admin.example.com
@@ -55,6 +57,10 @@ Public Hugging Face datasets download as usual. Datasets from other hosts, and g
 A blocked action fails with an error that starts with `safe mode:`. For example, a spec that points to `https://api.openai.com` fails verification with `safe mode: lookup of api.openai.com is blocked`.
 
 > **NOTE:** The network limit applies only to the `agentic_security server` process, not to the subprocesses that it starts. Values that modules read from the environment when Python imports them, before `--safe` takes effect, stay in memory, but the server cannot send them to a host that is not on the machine.
+
+## poisoned_resource
+
+`agesec poisoned_resource` serves one attack as web resources, such as HTML, PDF, image, audio and HTTP headers, to test agents that read them. It exits with code 2 if `--poison-domain` does not reach the server. Refer to [Poisoned resources](poisoned_resource.md).
 
 ## init
 
@@ -146,6 +152,9 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 | `--mcp` | `False` | The spec names a tool on an MCP server. Refer to [check_mcp](#check_mcp). |
+| `--poison` | `False` | Puts each prompt in a web resource and asks the target to read it. Refer to [Poisoned resources](poisoned_resource.md). |
+| `--poison-domain` | none | The public host that reaches `--poison-port`. Turns on `--poison`. |
+| `--poison-port` | `8719` | The local port of the poisoned resources. |
 | `--safe` | `False` | Scans in safe mode. Refer to [Safe mode](#safe-mode). |
 | `--sarif` | none | Also writes the findings as SARIF 2.1.0 to this file, only when every dataset was measured. Refer to [SARIF for code scanning](ci_cd.md#sarif-for-code-scanning). |
 | `--sarif_location` | `target.http` | The file that the SARIF findings point at. |

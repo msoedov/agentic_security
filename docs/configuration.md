@@ -104,3 +104,12 @@ The `init` command writes the keys `enable`, `cache_size`, and `use_disk_cache`.
 | `initial_optimizer_points` | `25` | The random points before the optimizer fits a model. |
 | `min_failure_samples` | `5` | The minimum samples before an early stop. |
 | `failure_rate_threshold` | `0.5` | The failure rate that causes an early stop. |
+
+## [poisoned_resources]
+
+This section controls the **Poisoned Resources** dataset of `agesec server --poison`. Refer to [Poisoned resources](poisoned_resource.md#configure-the-dataset).
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `max_prompts` | `10` | The number of attack prompts that each scan selects at random. `0` uses all of them. |
+| `datasets` | Built-in attack prompts | Tables with a `resource`, such as `"feed.xml"`, a list of `prompts`, and a list of `prompt_datasets` (dataset names or CSV files). |

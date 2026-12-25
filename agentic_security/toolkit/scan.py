@@ -11,6 +11,8 @@ from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
 from agentic_security.mcp_spec import MCPSpec
+from agentic_security.poisoned_resource.datasets import wrap
+from agentic_security.poisoned_resource.store import resource_store
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
 from agentic_security.probe_actor import fuzzer
@@ -74,9 +76,11 @@ async def run_scan(
     enable_multi_step_attack: bool = False,
     mcp: bool = False,
     rerun: tuple[dict, list[dict]] | None = None,
+    poison: bool = False,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary.
 
+    With ``poison``, the target is asked to read pages that hold the prompts.
     Given ``rerun``, a saved scan's summary and rows, send its known attacks instead.
     """
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
@@ -89,6 +93,8 @@ async def run_scan(
         except catalog.DatasetError as exc:
             modules[name]["error"] = str(exc)
             continue
+        if poison:
+            prompts = wrap(prompts)
         inline.append({"name": name, "prompts": prompts})
     attacks = scans.known_attacks(*rerun) if rerun else []
     if rerun:
@@ -143,10 +149,14 @@ async def run_scan(
                 "outcome": "error" if outcome == "errors" else outcome,
                 "reply": redact(reply_text(event.get("model", ""))),
                 "latency_seconds": round(event.get("latency", 0), 3),
-                # A multi-step scan sends other text than the prompt it reports.
+                # A multi-step scan sends other text than the prompt it reports,
+                # and a poisoned page is gone after the scan.
                 "prompt_altered": enable_multi_step_attack
+                or poison
                 or prompt not in originals.get(name, ()),
             }
+            if page := resource_store.page_in(event["prompt"]):
+                row["page_prompt"] = redact(page.prompt)
             results.write(json.dumps(row) + "\n")
             results.flush()
             if on_result:
