@@ -673,8 +673,11 @@ class CLI:
         elif datasets is None:
             datasets = "basic"
         # fire turns "a,b" into a tuple.
-        if isinstance(datasets, str):
-            datasets = datasets.split(",")
+        if isinstance(datasets, (str, bool)):
+            if isinstance(datasets, bool):
+            print_error("--datasets needs a value")
+            raise SystemExit(2)
+        datasets = datasets.split(",")
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
         with _target(spec, mcp) as llm_spec:
