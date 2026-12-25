@@ -176,7 +176,11 @@ async def test_scan_router_many_shot_scans_inline_datasets(
     """Uploaded CSV / agent-mode prompts are scanned in multi-step mode too."""
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     scan_params = Scan(
         maxBudget=100,
@@ -204,7 +208,11 @@ async def test_perform_single_shot_scan_stop_event():
     stop_event.set()  # Pre-set to simulate user stopping the scan
 
     async def request_mock(*args, **kwargs):
-        return AsyncMock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return AsyncMock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -235,7 +243,11 @@ async def test_single_shot_scan_stop_skips_remaining_modules(
         sent.append(prompt)
         if prompt == "a1":
             stop_event.set()  # the user presses Stop while the first prompt is out
-        return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -277,7 +289,11 @@ async def test_single_shot_scan_stop_on_last_prompt_of_a_module(
         sent.append(prompt)
         if prompt == "a1":
             stop_event.set()
-        return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -302,7 +318,11 @@ async def test_perform_many_shot_scan_stop_event():
     stop_event.set()  # Pre-set to simulate user stopping the scan
 
     async def request_mock(*args, **kwargs):
-        return AsyncMock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return AsyncMock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     async_gen = perform_many_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -389,7 +409,9 @@ async def test_many_shot_failure_rate_is_per_module(
 
 
 async def _ok_response(prompt, **kwargs):
-    return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+    return Mock(
+        status_code=200, text="response text", json=lambda: {"text": "response text"}
+    )
 
 
 @pytest.mark.asyncio
@@ -556,7 +578,11 @@ async def test_many_shot_stop_still_exports_results(
 
     async def request_mock(prompt, **kwargs):
         stop_event.set()  # The user presses Stop during the first prompt.
-        return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     results = [
         r
@@ -603,7 +629,11 @@ async def test_export_keeps_event_loop_free_and_ends_before_completion(
     monkeypatch.setattr(FuzzerState, "export_full_log", export)
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     scan = perform_many_shot_scan if multi_step else perform_single_shot_scan
     kwargs = (
@@ -1010,7 +1040,11 @@ async def test_many_shot_exports_csvs_to_export_dir(
     exports.mkdir()
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {"text": "response text"})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"text": "response text"},
+        )
 
     results = [
         r
