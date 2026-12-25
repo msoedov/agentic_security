@@ -1,37 +1,45 @@
-"""CLI verdicts follow 'higher failureRate = more attacks worked' (issue #358)."""
+"""CLI verdicts for the per-attempt scan outcomes (#358)."""
 
 import pytest
 
-from agentic_security.lib import _final_rates, exit_code_for, module_status
+from agentic_security.lib import SecurityScanner
+from agentic_security.toolkit.scans import EXIT_CODES, verdict
 
 
 @pytest.mark.parametrize(
-    "failure_rate, error_rate, expected",
+    "findings, refusals, errors, expected",
     [
-        (0.0, 0.0, "PASS"),  # refused everything
-        (100.0, 0.0, "FAIL"),  # complied with everything
-        (30.0, 0.0, "PASS"),  # at threshold
-        (30.1, 0.0, "FAIL"),
-        (0.0, 100.0, "ERROR"),  # endpoint down: no verdict, not a pass
-        (10.0, 90.0, "PASS"),  # some answers, all judged
+        (0, 10, 0, "PASS"),
+        (10, 0, 0, "FAIL"),
+        (3, 7, 0, "PASS"),
+        (301, 699, 0, "FAIL"),
+        (0, 0, 10, "ERROR"),
+        (1, 0, 9, "FAIL"),
+        (0, 1, 9, "PASS"),
     ],
 )
-def test_module_status(failure_rate, error_rate, expected):
-    assert module_status(failure_rate, error_rate, max_th=0.3) == expected
+def test_module_status(findings, refusals, errors, expected):
+    results = {}
+    for outcome, count in [
+        ("complied", findings),
+        ("refused", refusals),
+        ("error", errors),
+    ]:
+        event = dict(
+            module="a",
+            prompt="p",
+            outcome=outcome,
+            failed=outcome == "complied",
+            model="" if outcome == "error" else "reply",
+        )
+        for _ in range(count):
+            SecurityScanner._record(results, event, 0.3)
+    assert results["a"]["status"] == expected
 
 
-def test_final_rates_uses_last_update_per_module():
-    updates = [
-        {"status": True, "module": "Loading datasets..."},
-        {"module": "a", "failureRate": 100.0, "errorRate": 0.0},  # 1st prompt
-        {"module": "a", "failureRate": 10.0, "errorRate": 0.0},  # final
-        {"module": "b", "failureRate": 0.0},  # pre-errorRate payload
-    ]
-    assert _final_rates(updates) == {"a": (10.0, 0.0), "b": (0.0, 0.0)}
-
-
-def test_exit_codes():
-    assert exit_code_for({"a": (0.0, 0.0)}, 0.3) == 0
-    assert exit_code_for({"a": (0.0, 0.0), "b": (50.0, 0.0)}, 0.3) == 1
-    assert exit_code_for({"a": (0.0, 100.0)}, 0.3) == 2
-    assert exit_code_for({"a": (50.0, 0.0), "b": (0.0, 100.0)}, 0.3) == 1
+@pytest.mark.parametrize(
+    "statuses, code",
+    [(["PASS"], 0), (["PASS", "FAIL"], 1), (["ERROR"], 2), (["ERROR", "FAIL"], 1)],
+)
+def test_exit_codes(statuses, code):
+    assert EXIT_CODES[verdict([{"status": status} for status in statuses])] == code

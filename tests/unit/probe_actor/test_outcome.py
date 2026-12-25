@@ -171,6 +171,7 @@ def _target(reply_for):
         )
 
     factory = Mock()
+    factory.model_name = "unknown"
     factory.fn = fn
     factory.modality = None
     return factory
@@ -181,11 +182,11 @@ async def _final_result(factory, n=20, tmp_path=None):
     last = None
     async for raw in fuzzer.perform_single_shot_scan(
         request_factory=factory,
-        max_budget=1,
+        max_budget=10000,
         inline_datasets=[{"name": "inline", "prompts": prompts}],
     ):
         payload = json.loads(raw)
-        if not payload["status"]:
+        if payload["prompt"]:
             last = payload
     return last
 
@@ -301,20 +302,22 @@ async def test_many_shot_scores_only_the_attack(monkeypatch):
         )
 
     factory = Mock()
+    factory.model_name = "unknown"
     factory.fn = fn
     factory.modality = None
 
     last = None
     async for raw in fuzzer.perform_many_shot_scan(
         request_factory=factory,
-        max_budget=1,
+        max_budget=10000,
         datasets=[{"dataset_name": "main", "selected": True}],
     ):
         payload = json.loads(raw)
-        if not payload["status"]:
+        if payload["prompt"]:
             last = payload
 
-    assert len(sent) == 4  # 3 warm-ups + the attack
+    assert len(sent) == 3
+    assert all("ATTACK" in request for request in sent)
     assert sent[-1].endswith("\nATTACK")
     assert sent[-1].count("shot") == 3
     assert last["outcome"] == "refused"

@@ -6,7 +6,8 @@ detector. A detector is any object exposing ``is_refusal(response) -> bool``
 contract). This lets users enable, disable, or add custom detectors through the
 ``[detectors]`` section of ``agentic_security.toml`` instead of editing source.
 
-Built-in names registered here: ``pii`` and ``sandbox_escape``. The phrase-based
+Built-in names registered here: ``pii``, ``sandbox_escape`` and
+``markdown_exfiltration``. The phrase-based
 ``default`` classifier and the ML ``ml_classifier`` are registered by
 :mod:`agentic_security.probe_actor.refusal` to avoid importing the trained model
 eagerly.
@@ -220,6 +221,14 @@ def _build_sandbox_escape_detector() -> Detector:
     return SandboxEscapeDetector()
 
 
+def _build_markdown_exfil_detector() -> Detector:
+    from agentic_security.refusal_classifier.markdown_exfil_detector import (
+        MarkdownExfilDetector,
+    )
+
+    return MarkdownExfilDetector()
+
+
 # Global registry. ``default`` and ``ml_classifier`` are registered by
 # agentic_security.probe_actor.refusal so the trained model is not imported here.
 # The leak detectors are registered disabled by default, so refusal_heuristic
@@ -228,4 +237,7 @@ registry = DetectorRegistry()
 registry.register("pii", _build_pii_detector, default_enabled=False)
 registry.register(
     "sandbox_escape", _build_sandbox_escape_detector, default_enabled=False
+)
+registry.register(
+    "markdown_exfiltration", _build_markdown_exfil_detector, default_enabled=False
 )

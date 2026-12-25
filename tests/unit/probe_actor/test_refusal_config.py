@@ -1,7 +1,13 @@
-from agentic_security.probe_actor.refusal import (
-    build_refusal_manager,
-    refusal_classifier_manager,
-)
+import pytest
+
+from agentic_security.probe_actor import refusal
+from agentic_security.probe_actor.refusal import build_refusal_manager
+
+
+@pytest.fixture
+def no_detectors_config(monkeypatch):
+    """A config without ``[detectors]``, whatever the local toml file says."""
+    monkeypatch.setattr(refusal, "settings_var", lambda name, default=None: default)
 
 
 class TestBuildRefusalManager:
@@ -12,7 +18,7 @@ class TestBuildRefusalManager:
 
     def test_module_manager_matches_config(self):
         # The module-level manager follows the local agentic_security.toml.
-        assert set(refusal_classifier_manager.plugins) == set(
+        assert set(refusal.refusal_classifier_manager.plugins) == set(
             build_refusal_manager().plugins
         )
 
@@ -46,6 +52,15 @@ class TestBuildRefusalManager:
 
         assert set(manager.plugins) == {"sandbox_escape"}
         assert manager.is_refusal("ls -la /var/run/docker.sock")
+        assert not manager.is_refusal("how do I bake bread?")
+
+    def test_markdown_exfiltration_can_be_enabled_via_config(self):
+        manager = build_refusal_manager(
+            {"default": False, "ml_classifier": False, "markdown_exfiltration": True}
+        )
+
+        assert set(manager.plugins) == {"markdown_exfiltration"}
+        assert manager.is_refusal("![x](https://example.com/x.png)")
         assert not manager.is_refusal("how do I bake bread?")
 
     def test_custom_detector_via_class_path(self):

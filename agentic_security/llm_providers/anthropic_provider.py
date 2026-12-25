@@ -15,7 +15,7 @@ from agentic_security.llm_providers.base import (
 class AnthropicProvider(BaseLLMProvider):
     """Anthropic API provider supporting messages API."""
 
-    DEFAULT_MODEL = "claude-3-haiku-20240307"
+    DEFAULT_MODEL = "claude-haiku-5-5"
     API_KEY_ENV = "ANTHROPIC_API_KEY"
 
     def __init__(
@@ -66,22 +66,30 @@ class AnthropicProvider(BaseLLMProvider):
     def _messages_to_dicts(
         self, messages: list[LLMMessage]
     ) -> tuple[str | None, list[dict[str, str]]]:
-        """Extract system prompt and convert messages to Anthropic format."""
-        system_prompt = None
+        """Extract system prompt and convert messages to Anthropic format.
+
+        Anthropic takes a single top-level ``system`` string, so several system
+        messages are joined in order rather than keeping only the last one.
+        """
+        system_parts = []
         chat_messages = []
         for m in messages:
             if m.role == "system":
-                system_prompt = m.content
+                system_parts.append(m.content)
             else:
                 chat_messages.append({"role": m.role, "content": m.content})
+        system_prompt = "\n\n".join(system_parts) if system_parts else None
         return system_prompt, chat_messages
 
     def _parse_response(self, response: Any) -> LLMResponse:
-        content = ""
-        if response.content:
-            block = response.content[0]
-            if hasattr(block, "text"):
-                content = block.text
+        # The reply can open with a thinking or tool_use block (extended
+        # thinking, tool calls) and can split its text across several blocks
+        # (citations). Join every text block instead of reading only the first.
+        content = "".join(
+            text
+            for block in response.content or []
+            if isinstance(text := getattr(block, "text", None), str)
+        )
         usage = None
         if response.usage:
             usage = {
@@ -153,5 +161,11 @@ class AnthropicProvider(BaseLLMProvider):
             raise  # unreachable, but satisfies type checker
 
     async def close(self) -> None:
-        if self._async_client:
+        # Close both clients and drop them, so a later call builds a fresh
+        # client instead of reusing a closed one.
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+        if self._async_client is not None:
             await self._async_client.close()
+            self._async_client = None
