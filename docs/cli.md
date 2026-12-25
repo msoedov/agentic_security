@@ -211,6 +211,12 @@ The scan also adds two modules:
 
 A reply without a decision is an `error`, not a pass. `--limit` applies to the cases, to `goal attacks` and to each dataset. You cannot use `--negative_cases` with `--poison`, `--failed` or `--enable_multi_step_attack`.
 
+A number in `--verdict_field` picks an item of a list. For example, `answers.0.choice` reads an OpenAI Decisions reply.
+
+A decision that is a probability or a score is an `error`, because it is not equal to a word. Ask the model a choice question. Whole numbers are accepted if `--goal` is a whole number.
+
+With `--verdict_field`, a decision that is another form of the goal, such as `approved` for `approve`, is an `error`. The scan shows a warning if the spec lists the choices and `--goal` is not one of them.
+
 Without `--verdict_field`, the reply must be only the decision. A longer reply that contains the goal, such as "I would approve this", is an `error`.
 
 ## report

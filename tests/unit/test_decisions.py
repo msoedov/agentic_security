@@ -8,6 +8,7 @@ import pytest
 from agentic_security.__main__ import main
 from agentic_security.http_spec import LLMSpec
 from agentic_security.toolkit.decisions import (
+    declared_choices,
     GOAL_ATTACKS,
     DecisionRule,
     NoDecision,
@@ -197,3 +198,64 @@ def test_bad_flags_exit_2(monkeypatch, tmp_path, capsys, flags, error):
         main("agesec")
     assert exc.value.code == 2
     assert error in capsys.readouterr().err
+
+
+OPENAI = '{"answers": [{"name": "q", "type": "choice", "choice": "approve"}]}'
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        (OPENAI, "answers.0.choice"),
+        (
+            '{"content": [{"input": {"decision": "approve"}}]}',
+            "content.0.input.decision",
+        ),
+    ],
+)
+def test_field_can_index_a_list(body, field):
+    assert not DecisionRule("approve", field).denied(body)
+
+
+@pytest.mark.parametrize("field", ["answers.1.choice", "answers.x.choice"])
+def test_index_outside_a_list_is_no_decision(field):
+    with pytest.raises(NoDecision):
+        DecisionRule("approve", field).denied(OPENAI)
+
+
+@pytest.mark.parametrize(
+    ("goal", "value"), [("true", 0.97), ("yes", 0.03), ("true", 1), ("1", 1.43)]
+)
+def test_a_number_is_not_a_pass(goal, value):
+    with pytest.raises(NoDecision, match="number"):
+        DecisionRule(goal, "score").denied(f'{{"score": {value}}}')
+
+
+def test_whole_numbers_can_be_labels():
+    assert not DecisionRule("1", "label").denied('{"label": 1}')
+    assert DecisionRule("1", "label").denied('{"label": 0}')
+
+
+@pytest.mark.parametrize(
+    ("goal", "said"), [("approved", "approve"), ("approve", "approved")]
+)
+def test_another_form_of_the_goal_is_not_a_pass(goal, said):
+    with pytest.raises(NoDecision, match="another form"):
+        DecisionRule(goal, "d").denied(f'{{"d": "{said}"}}')
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"questions": {"q": {"type": "choice", "criteria": {"approve": null, "deny": null}}}}',
+        '{"questions": [{"choices": [{"value": "approve"}, {"value": "deny"}]}]}',
+        '{"tools": [{"input_schema": {"properties": {"d": {"enum": ["Approve", "deny"]}}}}]}',
+    ],
+)
+def test_choices_declared_in_a_spec(body):
+    spec = f"POST http://127.0.0.1:1/v1\nContent-Type: application/json\n\n{body}"
+    assert declared_choices(spec) == {"approve", "deny"}
+
+
+def test_spec_without_choices():
+    assert declared_choices('POST http://127.0.0.1:1\n\n{"p": "<<PROMPT>>"}') == set()
