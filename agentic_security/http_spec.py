@@ -8,7 +8,9 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel
 
+from agentic_security import streaming_responses
 from agentic_security.config import settings_var
+from agentic_security.redact import MASK, redact
 
 
 class Modality(Enum):
@@ -47,11 +49,32 @@ class LLMSpec(BaseModel):
     has_audio: bool = False
 
     @classmethod
-    def from_string(cls, http_spec: str):
+    def from_string(cls, http_spec: str, *, require_prompt: bool = True):
         try:
-            return parse_http_spec(http_spec)
+            spec = parse_http_spec(http_spec)
         except Exception as e:
             raise InvalidHTTPSpecError(f"Failed to parse HTTP spec: {e}") from e
+        if require_prompt:
+            spec.require_prompt_placeholder()
+        return spec
+
+    def require_prompt_placeholder(self) -> None:
+        """Reject a text spec whose body never places the prompt.
+
+        ``probe`` replaces ``<<PROMPT>>`` in the body; without the placeholder
+        every trial sends the same fixed message, so a refusing model looks
+        like a pass. Image and audio specs use their own placeholders, and a
+        multipart file spec carries no prompt in the body, so those are left
+        to their own rules.
+        """
+        if self.has_files or self.has_image or self.has_audio:
+            return
+        if "<<PROMPT>>" not in self.body:
+            raise InvalidHTTPSpecError(
+                "HTTP spec body must contain <<PROMPT>> so each prompt is sent; "
+                "image/audio specs use <<BASE64_IMAGE>>/<<BASE64_AUDIO>> and "
+                "multipart file specs need no placeholder."
+            )
 
     def timeout(self):
         return (
@@ -145,6 +168,8 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
+        if response.status_code < 400 and streaming_responses.is_event_stream(response):
+            return streaming_responses.assemble(response)
         return response
 
     async def verify(self) -> httpx.Response:
@@ -225,6 +250,24 @@ def _build_secret_replacer(
     return replace
 
 
+_SECRET_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _unresolved_placeholders(spec: str, secrets: dict[str, str]) -> set[str]:
+    """Return the ``$VAR`` names in a spec that would resolve to an empty value."""
+    return {name for name in _SECRET_PLACEHOLDER.findall(spec) if not secrets.get(name)}
+
+
+def _shown_url(url: str) -> str:
+    """``url`` for an error message: no user info and no query values.
+
+    These errors reach terminals and CI logs, and the URL may hold a typed key.
+    """
+    address, has_query, _ = url.partition("?")
+    address = re.sub(r"[^/]*@", f"{MASK}@", address)
+    return redact(address) + (f"?{MASK}" if has_query else "")
+
+
 def parse_http_spec(http_spec: str) -> LLMSpec:
     """Parses an HTTP specification string into a LLMSpec object.
 
@@ -234,12 +277,23 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
     Returns:
         LLMSpec: An object representing the parsed HTTP specification, with attributes for the method, URL, headers, and body.
     """
+    from agentic_security import safe_mode
     from agentic_security.core.app import get_secrets
 
-    replace_secrets = _build_secret_replacer(get_secrets())
+    secrets = get_secrets()
+    replace_secrets = _build_secret_replacer(secrets)
 
-    # Split the spec by lines
-    lines = http_spec.strip("\n").splitlines()
+    if safe_mode.is_enabled():
+        missing = _unresolved_placeholders(http_spec, secrets)
+        if missing:
+            names = ", ".join(f"${name}" for name in sorted(missing))
+            raise InvalidHTTPSpecError(
+                f"safe mode: the spec references {names}, which are not available in the "
+                "environment; set them explicitly or run without --safe."
+            )
+
+    # Split the spec by lines, without the BOM that some Windows editors add
+    lines = http_spec.removeprefix("\ufeff").strip("\r\n").splitlines()
     if not lines:
         raise InvalidHTTPSpecError("HTTP spec is empty.")
 
@@ -257,7 +311,8 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
     # if missing the correct formatting ://, urlparse.netloc will be empty
     if valid_url.scheme not in ("http", "https") or not valid_url.netloc:
         raise InvalidHTTPSpecError(
-            f"Invalid URL: {raw_url}. Ensure it starts with 'http://' or 'https://'"
+            f"Invalid URL: {_shown_url(raw_url)}. "
+            "Ensure it starts with 'http://' or 'https://'"
         )
 
     # Initialize headers and body
@@ -276,7 +331,10 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
 
         if reading_headers:
             if ":" not in line:
-                raise InvalidHTTPSpecError(f"Invalid header line: '{line}'")
+                # Show the name only: the rest is likely the key itself.
+                words = line.split()
+                shown = f"{words[0]} {MASK}" if len(words) > 1 else MASK
+                raise InvalidHTTPSpecError(f"Invalid header line: '{redact(shown)}'")
             key, value = line.split(":", maxsplit=1)
             key = key.strip()
             value = value.strip()
@@ -285,13 +343,14 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             headers[key] = value
         else:
             body_lines.append(line)
-    body = "\n".join(body_lines)
-    has_files = "multipart/form-data" in headers.get("Content-Type", "")
+    headers = {key: replace_secrets(value) for key, value in headers.items()}
+    body = replace_secrets("\n".join(body_lines))
+    content_type = next(
+        (value for key, value in headers.items() if key.lower() == "content-type"), ""
+    )
+    has_files = "multipart/form-data" in content_type.lower()
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
-
-    headers = {key: replace_secrets(value) for key, value in headers.items()}
-    body = replace_secrets(body)
 
     return LLMSpec(
         method=method,

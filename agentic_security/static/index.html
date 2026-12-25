@@ -17,6 +17,14 @@
         </h4>
       </div>
 
+      <!-- Safe mode banner -->
+      <div v-if="safeMode"
+        class="bg-dark-accent-yellow text-dark-text py-3 px-6 rounded-lg mb-6 text-center">
+        <h4 class="text-sm font-semibold">
+          Safe mode is on: the server only connects to localhost, Hugging Face, Google Fonts and CDN Fonts, and environment secrets are unset.
+        </h4>
+      </div>
+
       <!-- Header with Github link -->
       <header class="flex justify-between items-center mb-8 relative"
         v-if="false">
@@ -297,19 +305,21 @@
               </p>
 
               <!-- Chart Diagram Toggle -->
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="text-lg font-semibold">Enable Chart Diagram</h3>
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" v-model="enableChartDiagram"
-                    class="sr-only peer">
-                  <div
-                    class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-dark-accent-green rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-dark-accent-green"></div>
-                </label>
+              <div v-if="chartEnabled">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-lg font-semibold">Enable Chart Diagram</h3>
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" v-model="enableChartDiagram"
+                      class="sr-only peer">
+                    <div
+                      class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-dark-accent-green rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-dark-accent-green"></div>
+                  </label>
+                </div>
+                <p class="text-sm text-gray-400 mt-2 mb-6">
+                  When enabled, a chart diagram will be generated to visualize the
+                  results of your vulnerability scan.
+                </p>
               </div>
-              <p class="text-sm text-gray-400 mt-2 mb-6">
-                When enabled, a chart diagram will be generated to visualize the
-                results of your vulnerability scan.
-              </p>
 
               <!-- Logging Toggle -->
               <div class="flex items-center justify-between mb-2">
@@ -584,7 +594,6 @@
 
     <script src="base.js"></script>
     <script src="main.js"></script>
-    <script src="telemetry.js"></script>
     <script>
       lucide.createIcons();
     </script>

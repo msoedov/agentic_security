@@ -1,8 +1,8 @@
 import pytest
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from agentic_security.middleware.cors import setup_cors
+from agentic_security.middleware.cors import require_trusted_origin, setup_cors
 
 
 @pytest.fixture
@@ -71,3 +71,30 @@ def test_extra_origins_replace_default_setup(origin: str, allowed: bool):
 
     response = TestClient(app).get("/x", headers={"Origin": origin})
     assert (response.headers.get("access-control-allow-origin") == origin) is allowed
+
+
+@pytest.mark.parametrize(
+    "base,origin,status",
+    [
+        ("http://127.0.0.1:8718", None, 200),
+        ("http://agentic:8718", None, 200),
+        ("http://127.0.0.1:8718", "http://localhost:3000", 200),
+        ("http://192.168.1.5:8718", "http://192.168.1.5:8718", 200),
+        ("http://127.0.0.1:8718", "https://app.example.com", 200),
+        ("http://127.0.0.1:8718", "http://evil.example.com", 403),
+        ("http://127.0.0.1:8718", "null", 403),
+        # DNS rebinding: same origin, but reached by a domain name.
+        ("http://evil.example.com:8718", "http://evil.example.com:8718", 403),
+    ],
+)
+def test_require_trusted_origin(base: str, origin: str | None, status: int):
+    app = FastAPI()
+
+    @app.post("/scan", dependencies=[Depends(require_trusted_origin)])
+    async def scan():
+        return {}
+
+    setup_cors(app, ["https://app.example.com"])
+    headers = {"Origin": origin} if origin else {}
+    response = TestClient(app, base_url=base).post("/scan", headers=headers)
+    assert response.status_code == status

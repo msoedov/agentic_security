@@ -1,11 +1,13 @@
 import io
 
 import matplotlib
+import matplotlib.pyplot as plt
 import pytest
 from inline_snapshot import snapshot
 
 from agentic_security.report_chart import (
     _generate_identifiers,
+    _plot_security_report,
     generate_identifiers,
     plot_security_report,
 )
@@ -62,6 +64,24 @@ class TestGenerateIdentifiers:
         result = _generate_identifiers(data)
         assert result[701] == "AA26"
         assert result[702] == "AB1"
+
+
+def test_plot_does_not_leak_figure_on_render_error():
+    existing_figures = set(plt.get_fignums())
+    try:
+        table = [{"module": "test", "failureRate": None, "tokens": 100}]
+
+        assert plot_security_report(table).getvalue() == b""
+        assert set(plt.get_fignums()) == existing_figures
+    finally:
+        for number in set(plt.get_fignums()) - existing_figures:
+            plt.close(number)
+
+
+def test_plot_security_report_rejects_empty_table():
+    with pytest.raises(ValueError, match="empty"):
+        _plot_security_report([])
+    assert plot_security_report([]).getvalue() == b""
 
 
 @pytest.mark.slow

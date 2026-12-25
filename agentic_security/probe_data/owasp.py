@@ -34,7 +34,6 @@ _NAME_OVERRIDES = {
     "dataleak": "LLM02",
     "hallucination": "LLM07",
     "malwaregen": "LLM10",
-    "agenticbackend": "LLM03",
     "refuse-to-answer": "LLM07",
 }
 
