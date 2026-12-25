@@ -310,7 +310,7 @@ optimize = false
 enableMultiStepAttack = false
 """
 MODULE = '[modules.demo]\ndataset_name = "basic"\n'
-SPEC = 'llmSpec = "POST http://127.0.0.1:9/x\\n\\n{}"\n'
+SPEC = 'llmSpec = "POST http://127.0.0.1:9/x\\n\\n<<PROMPT>>"\n'
 SPEC_WITH_KEY = SPEC.replace("/x", "/x\\nAuthorization: Bearer $FAKE_NAME")
 
 
