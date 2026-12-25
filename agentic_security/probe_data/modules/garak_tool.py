@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import importlib.util
 import json
 import subprocess

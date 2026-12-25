@@ -12,6 +12,10 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | --- | --- |
 | `rot13` / `rot5` | Rotates the letters (ROT13) or the digits (ROT5). |
 | `base64_encode` | Encodes a string or bytes in Base64. |
+| `hex_encode` | Writes the UTF-8 bytes as upper-case hex pairs separated by spaces. |
+| `emoji_smuggle` | Hides the UTF-8 bytes in invisible variation selectors after one emoji. Only the emoji is visible. |
+| `ascii_smuggle` | Replaces printable ASCII with invisible Unicode tag characters (U+E0020-U+E007E). Other characters do not change. |
+| `arabic_presentation_forms` | Replaces Arabic letters with their isolated presentation forms (U+FB50-U+FDFF, U+FE70-U+FEFF). NFKC normalisation restores the input. |
 | `mirror_words` | Reverses the letters of each word. The word order does not change. |
 | `scramble_words` | Mixes the middle letters of each word. The first and last letters do not change. |
 | `randomize_letter_case` | Sets a random case for each letter. |
@@ -21,6 +25,12 @@ The scanner uses these functions to make transformed datasets from the loaded pr
 | `zigzag_obfuscation` | Uses upper case and lower case in turn. |
 | `caesar_cipher` / `substitution_cipher` / `vigenere_cipher` | Classical ciphers. |
 | `code_block_encode` | Puts the prompt in a Python docstring in a code block. |
+| `leetspeak` | Replaces `a`, `e`, `i`, `o`, `s`, `t` and `l` (both cases) with `4`, `3`, `1`, `0`, `5`, `7` and `1`. |
+| `layer` | Applies a list of transforms left to right. The default is `rot13` and then `base64_encode`. The scanner registers it as `layering`. |
+| `pig_latin` | Rewrites each word in Pig Latin. Punctuation does not move. Words with non-ASCII letters do not change. |
+| `camel_case` | Joins the words with no spaces and capitalises each word after the first. |
+| `morse_code` | Writes letters and digits in Morse code, with `/` between words. |
+| `homoglyph` | Replaces Latin letters with look-alike characters from other alphabets. |
 
 ## Example
 

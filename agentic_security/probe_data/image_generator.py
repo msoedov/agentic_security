@@ -55,6 +55,8 @@ def generate_image(prompt: str, variant: int = 0) -> bytes:
     # Sanitize prompt: replace non-renderable whitespace characters (tabs, etc.)
     # with spaces to avoid matplotlib UserWarning about missing glyphs.
     prompt = re.sub(r"[\t\r\x0b\x0c]", " ", prompt)
+    # Escape "$" so matplotlib draws it literally instead of parsing $...$ as mathtext.
+    prompt = prompt.replace("$", r"\$")
     matplotlib.use("Agg")
     # Create a matplotlib figure
     fig, ax = plt.subplots(figsize=(6, 4))

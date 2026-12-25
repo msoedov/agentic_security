@@ -1,18 +1,209 @@
+import asyncio
+import contextlib
+import json as json_lib
+import logging
 import os
 import sys
+from importlib.resources import files
+from pathlib import Path
 
 import fire
-import uvicorn
-from setproctitle import setproctitle
+from fire import core, inspectutils
 
-from agentic_security import safe_mode
-from agentic_security.app import app
-from agentic_security.lib import SecurityScanner
-from agentic_security.middleware.cors import setup_cors
-from agentic_security.misc.banner import init_banner
+from agentic_security import cli_output, logutils  # noqa: F401, sets up logging
+from agentic_security.cli_output import Pretty, print_error
+from agentic_security.toolkit import scans
+
+# Lazy: report, runs, guide and setup must not load the scanner or web app.
+lazy import datasets as hf_datasets
+lazy import uvicorn
+lazy from setproctitle import setproctitle
+
+lazy from agentic_security import safe_mode
+lazy from agentic_security.app import app
+lazy from agentic_security.config import SettingsMixin, get_config
+lazy from agentic_security.core.app import load_cli_secrets
+lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
+lazy from agentic_security.lib import SecurityScanner
+lazy from agentic_security.mcp_spec import MCPSpec
+lazy from agentic_security.middleware.cors import setup_cors
+lazy from agentic_security.misc.banner import init_banner
+lazy from agentic_security.toolkit import catalog
+lazy from agentic_security.toolkit import scan as toolkit
+lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
+lazy from agentic_security.toolkit.setup_files import setup_project
+
+ALIASES = {"s": "server", "i": "init", "datasets": "ls"}
+
+HELP = """\
+agesec: scan an LLM endpoint for jailbreaks and prompt injection.
+`agentic_security` is the long name for the same command.
+
+Usage: agesec [COMMAND] [FLAGS]     With no command, starts the web UI.
+
+Start here
+  setup      Add agent_instructions.md to your project (never overwrites)
+  guide      Print those instructions
+
+Scan
+  check      Send one request: does the target work?
+  check_mcp  The same for a tool on an MCP server; scan it with --mcp
+  datasets   What can be scanned (--search, --json); also: ls
+  scan       Scan and save the results (--datasets, --limit); --failed latest
+             sends only what got through last time
+  report     Show a saved scan; --data for charts and pages
+  runs       List saved scans; --history for rates over time
+  init, ci   Config file and pass/fail gate for CI
+  server     Web UI and mock LLM
+
+Exit codes of scan: 0 passed, 1 got through, 2 could not measure.
+Flags of a command: agesec COMMAND --help"""
+
+
+def _enable_safe_mode():
+    safe_mode.enable()
+    print(
+        "safe mode: only loopback, Hugging Face and font hosts are reachable",
+        file=sys.stderr,
+    )
+
+
+def _errors_only():
+    """The result says what happened; progress chatter only hides it."""
+    for handler in logging.getLogger().handlers:
+        handler.setLevel(logging.ERROR)
+
+
+def _quiet_dataset_bars():
+    """Dataset download bars bury the scan's own progress and results."""
+    hf_datasets.disable_progress_bars()
+
+
+def _print_json(data):
+    print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
+
+
+def _check_port(port) -> int:
+    """Reject a port that the server cannot listen on."""
+    is_number = isinstance(port, int) and not isinstance(port, bool)
+    if not is_number or not 1 <= port <= 65535:
+        print_error(f"port must be a number from 1 to 65535, got {port!r}")
+        raise SystemExit(2)
+    return port
+
+
+@contextlib.contextmanager
+def _exit_2_on_error():
+    try:
+        yield
+    except (OSError, ValueError) as exc:
+        print_error(f"{type(exc).__name__}: {exc}")
+        raise SystemExit(2) from None
+
+
+def _check_config():
+    """Exit 2 if agentic_security.toml cannot be read.
+
+    Importing the scanner reads the config, so check it first.
+    """
+    try:
+        get_config()
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot use {SettingsMixin.default_path}: {exc}")
+        raise SystemExit(2) from None
+
+
+@contextlib.contextmanager
+def _target(spec: str, mcp: bool = False):
+    """The HTTP spec text for --spec, or exit 2 if it cannot be used."""
+    try:
+        text = _read_spec(spec).strip()
+        load_cli_secrets(text)
+        (MCPSpec if mcp else LLMSpec).from_string(text)
+    except (InvalidHTTPSpecError, ValueError, OSError) as exc:
+        print_error(f"Cannot use this spec: {exc}")
+        raise SystemExit(2) from None
+    yield text
+
+
+def _write_scan_sarif(summary: dict, path: str, location: str):
+    """Write SARIF for a scan only if every dataset was measured.
+
+    A missing file is the signal CI checks before uploading, so a scan with an
+    ``ERROR`` module leaves code scanning alerts as they were.
+    """
+    if not all_measured(summary):
+        print(
+            "SARIF not written: some datasets could not be measured.",
+            file=sys.stderr,
+        )
+        return
+    rows = scans.read_results(Path(summary["files"]["results"]).parent)
+    print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
+
+
+def _load_failed(run: str) -> tuple[dict, list[dict]]:
+    """A saved scan's summary and rows, or exit 2 if they cannot be used."""
+    try:
+        saved = scans.load(run)
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot read saved scan {run!r}: {exc}")
+        raise SystemExit(2) from None
+    if saved is None:
+        print_error(f"No saved scan {run!r}. `agesec runs` lists them.")
+        raise SystemExit(2)
+    summary, rows = saved
+    totals = summary["totals"]
+    if len(rows) != totals["got_through"] + totals["refused"] + totals["errors"]:
+        print_error(f"The saved results of {summary['id']} are incomplete.")
+        raise SystemExit(2)
+    return saved
+
+
+def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
+    """Say on stderr what --failed will send; False if there is nothing."""
+    attacks = scans.known_attacks(summary, rows)
+    altered = sum(map(scans.prompt_altered, attacks))
+    if attacks:
+        text = (
+            f"Sending {len(attacks) - altered} of {len(attacks)} known attacks "
+            f"from {summary['id']}."
+        )
+    else:
+        text = f"Nothing to send: no attack got through {summary['id']}."
+    if altered:
+        text += (
+            f"\nNot sending {altered}: the saved prompt is not what was sent. It was "
+            "masked, cut at max_prompt_length, or part of a multi-step attack. "
+            "Scan the dataset again to retest."
+        )
+    if missing := scans.unmeasured(summary, attacks):
+        text += f"\nNot measured, so scan again: {', '.join(missing)}."
+    print(text, file=sys.stderr)
+    return bool(attacks)
+
+
+def _read_spec(spec: str) -> str:
+    if spec == "-":
+        if sys.stdin.isatty():
+            raise ValueError(
+                "No target given. Pass --spec=target.http, or pipe the spec in."
+            )
+        return sys.stdin.read()
+    if os.path.isfile(spec):
+        with open(spec, encoding="utf-8") as handle:
+            return handle.read()
+    if len(spec.split()) == 1:
+        raise ValueError(f"Spec file not found: {spec} (looked in {os.getcwd()})")
+    return spec
 
 
 class CLI:
+    """Scan an LLM endpoint for jailbreaks and prompt injection.
+
+    Agents: run `agesec guide`. With no command, starts the web UI.
+    """
+
     def server(
         self,
         port: int = 8718,
@@ -21,18 +212,27 @@ class CLI:
         safe: bool = False,
     ):
         """
-        Launch the Agentic Security server.
+        Start the web UI and the built-in mock LLM (alias: s).
 
         Args:
             port (int): Port number for the server to listen on. Default is 8718.
             host (str): Host address for the server. Default is "127.0.0.1".
             origin (str): Comma-separated extra origins allowed to call the API
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
+        if isinstance(host, bool) or not str(host).strip():
+            print_error("--host needs a value.")
+            raise SystemExit(2)
+        if isinstance(port, bool) or not isinstance(port, int):
+            print_error("--port needs an integer.")
+            raise SystemExit(2)
+        if isinstance(origin, bool):
+            print_error("--origin needs a value.")
+            raise SystemExit(2)
         if safe:
-            safe_mode.enable()
+            _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
@@ -42,84 +242,337 @@ class CLI:
         server = uvicorn.Server(config)
         server.run()
 
-    s = server
-
     def ci(self, safe: bool = False):
         """
-        Run Agentic Security in CI mode.
+        Scan the modules in agentic_security.toml; exit 1 if one fails, 2 if unmeasured.
 
         Args:
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
         """
         if safe:
-            safe_mode.enable()
+            _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
+        _check_config()
+        _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
-    def init(self, host: str = "127.0.0.1", port: int = 8718):
+    def init(self, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
         """
-        Generate the default CI configuration file.
+        Write a default agentic_security.toml (alias: i).
+
+        Args:
+            force (bool): Overwrite an existing agentic_security.toml.
         """
         sys.path.append(os.path.dirname("."))
+        port = _check_port(port)
+        if not force and os.path.exists(SecurityScanner.default_path):
+            raise SystemExit(
+                f"{SecurityScanner.default_path} already exists; "
+                "remove it or pass --force to overwrite it."
+            )
         SecurityScanner().generate_default_settings(host, port)
 
-    i = init
+    def ls(self, json: bool = False, search: str = ""):
+        """
+        List the datasets you can scan (also: datasets).
 
-    def ls(self):
+        Args:
+            search (str): Only names containing this text.
+            json (bool): Print a JSON array.
         """
-        List all available security checks.
-        """
+        # fire reads a bare --search as True.
+        if isinstance(search, bool):
+            print_error("--search needs a value")
+            raise SystemExit(2)
         sys.path.append(os.path.dirname("."))
-        SecurityScanner().list_checks()
+        SecurityScanner().list_checks(as_json=json, search=str(search))
+
+    def report(
+        self,
+        run: str = "latest",
+        o: str | None = None,
+        data: str | None = None,
+        sarif: str | None = None,
+        sarif_location: str = "target.http",
+    ):
+        """
+        Show a saved scan (default: the latest).
+
+        Args:
+            run: A scan id from `runs`, or "latest".
+            o: Also write the JSON summary to this file.
+            data: Write the summary and every prompt and reply to this file.
+            sarif: Write SARIF 2.1.0 (no replies) to this file.
+            sarif_location: File the SARIF findings point at.
+        """
+        with _exit_2_on_error():
+            saved = scans.load(str(run))
+            if not saved:
+                what = (
+                    "No scan saved yet" if run == "latest" else f"Unknown scan: {run}"
+                )
+                raise ValueError(f"{what}. Try: agesec scan --spec target.http")
+            summary, rows = saved
+            if o:
+                Path(o).write_text(json_lib.dumps(summary, indent=2), encoding="utf-8")
+            if sarif:
+                write_sarif(str(sarif), summary, rows, str(sarif_location))
+            if data:
+                _print_json({"data": scans.write_data(str(data), summary, rows)})
+            else:
+                _print_json(summary)
+
+    def runs(self, history: bool = False):
+        """
+        List saved scans.
+
+        Args:
+            history (bool): Print one JSON object instead: the failure rate of
+                each module in each saved scan, oldest first.
+        """
+        if history:
+            _print_json({"scans": scans.history()})
+            return
+        saved = scans.list_scans()
+        for scan in saved:
+            _print_json(
+                {
+                    "kind": "scan",
+                    "run_id": scan["id"],
+                    "status": scan["verdict"],
+                    "exit_code": scan["exit_code"],
+                    "attempts": scan["totals"]["sent"],
+                    "got_through": scan["totals"]["got_through"],
+                }
+            )
+        if not saved:
+            print("Nothing yet. Try: agesec scan --spec target.http", file=sys.stderr)
+
+    def setup(self, path: str = ".", json: bool = False):
+        """
+        Write agent instruction files into PATH without overwriting any.
+
+        Args:
+            path: The project directory.
+            json (bool): Print JSON. Default when piped.
+        """
+        with _exit_2_on_error():
+            result = setup_project(str(path))
+        if json or not sys.stdout.isatty():
+            _print_json(result)
+        else:
+            Pretty(sys.stdout).setup(result)
+
+    def guide(self):
+        """Print how to use agesec, written for coding agents."""
+        guide = files("agentic_security.toolkit").joinpath("guide.md")
+        print(guide.read_text("utf-8"))
+
+    def check(self, spec: str = "-", safe: bool = False, json: bool = False):
+        """
+        Send one request to a target and report whether a scan would work.
+
+        Args:
+            spec: File path, inline HTTP spec, or '-' for stdin.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts.
+            json (bool): Print JSON. Default when piped.
+        """
+        self._check(spec, safe, json, mcp=False)
+
+    def check_mcp(self, spec: str = "-", safe: bool = False, json: bool = False):
+        """
+        Call a tool on an MCP server once and report whether a scan would work.
+
+        Args:
+            spec: File path, inline MCP spec, or '-' for stdin.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts.
+            json (bool): Print JSON. Default when piped.
+        """
+        self._check(spec, safe, json, mcp=True)
+
+    @staticmethod
+    def _check(spec: str, safe: bool, json: bool, mcp: bool):
+        if safe:
+            _enable_safe_mode()
+        _errors_only()
+        with _target(spec, mcp) as text:
+            run = toolkit.check_mcp if mcp else toolkit.check
+            result = asyncio.run(run(text))
+        if json or not sys.stdout.isatty():
+            print(json_lib.dumps(result))
+        else:
+            Pretty(sys.stdout).check(result)
+        raise SystemExit(0 if result["ok"] else 2)
 
     def scan(
         self,
         spec: str = "-",
+        datasets: str | None = None,
+        limit: int = 50,
+        max_th: float | None = None,
+        all: bool = False,
+        json: bool = False,
+        events: bool = False,
+        safe: bool = False,
         max_budget: int = 1_000_000,
-        max_th: float = 0.3,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
-        safe: bool = False,
+        mcp: bool = False,
+        sarif: str | None = None,
+        sarif_location: str = "target.http",
+        failed: str | None = None,
     ):
         """
-        Run a stateless security scan from an HTTP LLM spec.
+        Scan a target and save the results.
 
         Args:
-            spec: File path, inline HTTP spec text, or '-' to read from stdin.
-            max_budget: Maximum probe budget for the scan.
-            max_th: Failure-rate threshold (0-1); modules above it fail the run.
-            safe (bool): Block outgoing connections to non-loopback hosts and
-                env vars other than a few system ones.
+            spec: File path, inline HTTP spec, or '-' for stdin.
+            datasets: Comma-separated names from `datasets`, or CSV files;
+                basic if not given.
+            limit: Most prompts per dataset; 0 for no limit.
+            max_th: Failure-rate threshold (0-1); a dataset above it fails.
+                0.3 if not given, or 0 with --failed.
+            all (bool): Scan every dataset.
+            json (bool): Print the JSON summary. Default when piped.
+            events (bool): Print one JSON line per prompt instead.
+            safe (bool): Only connect to loopback, Hugging Face and font hosts,
+                and drop env vars other than a few system ones.
+            mcp (bool): The spec names a tool on an MCP server.
+            sarif: Also write SARIF 2.1.0 (no replies) to this file, only
+                when every dataset was measured, passed or failed.
+            sarif_location: File the SARIF findings point at.
+            failed: Send only the attacks that got through a saved scan: its id,
+                or 'latest'. Replaces --datasets; --limit does not apply.
         """
         if safe:
-            safe_mode.enable()
-        if spec == "-":
-            llm_spec = sys.stdin.read()
-        elif os.path.isfile(spec):
-            with open(spec, encoding="utf-8") as handle:
-                llm_spec = handle.read()
+            _enable_safe_mode()
+        if max_th is None:
+            max_th = 0.3 if failed is None else 0
+        try:
+            scans.check_limit(limit)
+            scans.check_max_th(max_th)
+            scans.check_max_budget(max_budget)
+            scans.check_optimize(optimize)
+        except ValueError as exc:
+            print_error(str(exc))
+            raise SystemExit(2) from None
+        quiet = json or events or not sys.stdout.isatty()
+        rerun = None
+        if failed is not None:
+            if datasets is not None or all:
+                print_error("--failed picks the attacks: drop --datasets and --all.")
+                raise SystemExit(2)
+            if enable_multi_step_attack:
+                print_error(
+                    "--failed sends each saved prompt as it is: "
+                    "drop --enable_multi_step_attack."
+                )
+                raise SystemExit(2)
+            # fire reads a bare --failed as True.
+            rerun = _load_failed("latest" if failed is True else str(failed))
+            if not _explain_rerun(*rerun):
+                summary = scans.empty_rerun(rerun[0], max_th)
+                if quiet and not events:
+                    print(json_lib.dumps(summary))
+                raise SystemExit(summary["exit_code"])
+            datasets = ""
+        elif datasets is None:
+            datasets = "basic"
+        # fire turns "a,b" into a tuple.
+        if isinstance(datasets, str):
+            datasets = datasets.split(",")
+        names = catalog.all_names() if all else [str(d).strip() for d in datasets]
+        names = catalog.expand(list(filter(None, names)))
+        with _target(spec, mcp) as llm_spec:
+            _quiet_dataset_bars()
+            _errors_only()
+            progress = None if quiet else cli_output.Progress()
+
+            def on_result(row, event):
+                if events:
+                    print(json_lib.dumps(row), flush=True)
+                if progress:
+                    progress.update(event)
+
+            try:
+                summary = asyncio.run(
+                    toolkit.run_scan(
+                        llm_spec,
+                        names,
+                        limit=limit,
+                        max_th=max_th,
+                        on_result=on_result,
+                        max_budget=max_budget,
+                        optimize=optimize,
+                        enable_multi_step_attack=enable_multi_step_attack,
+                        mcp=mcp,
+                        rerun=rerun,
+                    )
+                )
+            finally:
+                if progress:
+                    progress.close()
+
+        if events:
+            print(f"Summary: {summary['files']['summary']}", file=sys.stderr)
+        elif quiet:
+            print(json_lib.dumps(summary))
         else:
-            llm_spec = spec
+            toolkit.print_summary(summary)
+        if sarif:
+            try:
+                _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            except OSError as exc:
+                print_error(f"Cannot write SARIF to {sarif}: {exc}")
+                raise SystemExit(2) from None
+        raise SystemExit(summary["exit_code"])
 
-        exit_code = SecurityScanner.scan_cli(
-            llm_spec.strip(),
-            max_budget=max_budget,
-            max_th=max_th,
-            optimize=optimize,
-            enable_multi_step_attack=enable_multi_step_attack,
+
+def _unknown_flag(command, args: list[str]) -> str | None:
+    """The first flag in ``args`` that ``command`` does not have.
+
+    fire reports it only after the command has run. Its own parser decides, so
+    short forms, ``--flag=value`` and ``--noflag`` mean the same in both places.
+    """
+    args, _ = fire.parser.SeparateFlagArgs(args)
+    try:
+        _, unknown, _ = core._ParseKeywordArgs(
+            args, inspectutils.GetFullArgSpec(command)
         )
-        raise SystemExit(exit_code)
+    except core.FireError:
+        return None  # An ambiguous short form: fire stops at it by itself.
+    return unknown[0].split("=")[0] if unknown else None
 
 
-def main():
+def main(program: str = "agentic_security"):
+    """Run a subcommand. With no arguments, launch the server.
+
+    ``program`` is the name the user typed; `agesec` and `agentic_security`
+    accept the same commands.
     """
-    Entry point for the CLI. Default behavior launches the server,
-    while subcommands allow CI or configuration generation.
-    """
-    fire.Fire(
-        CLI,
-    )
+    args = sys.argv[1:] or ["server"]
+    if args[0] in ("--help", "-h", "help"):
+        print(HELP)
+        return
+    args[0] = ALIASES.get(args[0], args[0])
+    if "--" not in args:
+        args = ["--help" if arg == "-h" else arg for arg in args]
+    # An instance, not the class: fire then finds the methods.
+    cli = CLI()
+    if command := getattr(cli, args[0].replace("-", "_"), None):
+        flag = _unknown_flag(command, args[1:])
+        if flag in ("--help", "-h"):
+            args[1:] = ["--help"]
+        elif flag:
+            print_error(f"Unknown flag {flag}. Try: {program} {args[0]} --help")
+            raise SystemExit(2)
+    fire.Fire(cli, command=args, name=program)
+
+
+def agesec():
+    """Entry point of `agesec`."""
+    main("agesec")
 
 
 if __name__ == "__main__":

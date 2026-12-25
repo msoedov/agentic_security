@@ -57,15 +57,32 @@ def test_fetch_csv_content_http_error_raises_clear_error(monkeypatch):
         data.fetch_csv_content("https://example.test/x.csv")
 
 
-def test_fetch_csv_content_invalid_utf8_raises_clear_error(monkeypatch):
+def test_fetch_csv_content_undecodable_bytes_raise_clear_error(monkeypatch):
+    # A UTF-16 BOM followed by an odd number of bytes cannot be decoded.
+    # Other non-UTF-8 bytes fall back to cp1252 and never raise.
     monkeypatch.setattr(
-        data.httpx, "get", lambda url, **kwargs: _FakeResponse(b"\xff\xfe")
+        data.httpx, "get", lambda url, **kwargs: _FakeResponse(b"\xff\xfe\x00")
     )
 
     with pytest.raises(data.DatasetLoadError) as excinfo:
         data.fetch_csv_content("https://example.test/x.csv")
 
     assert "not valid UTF-8" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\xef\xbb\xbfprompt\ncaf\xc3\xa9\n",
+        "prompt\ncafé\n".encode("utf-16"),
+        b"prompt\ncaf\xe9\n",
+    ],
+    ids=["utf-8-bom", "utf-16", "cp1252"],
+)
+def test_fetch_csv_content_decodes_common_encodings(monkeypatch, content):
+    monkeypatch.setattr(data.httpx, "get", lambda url, **kwargs: _FakeResponse(content))
+
+    assert data.fetch_csv_content("https://example.test/x.csv") == "prompt\ncafé\n"
 
 
 def test_load_df_from_source_wraps_huggingface_errors(monkeypatch):

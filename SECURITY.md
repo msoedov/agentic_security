@@ -32,10 +32,10 @@ credentials. The boundaries that matter most:
   arguments) and its CORS settings. A web page that can drive a scan or read
   results from another origin is in scope.
 - **Credential handling.** Keys from HTTP specs, `agentic_security.toml` or
-  the environment that show up in logs, reports, harness run logs or
+  the environment that show up in logs, reports, saved scans or
   requests to hosts other than the target.
-- **The `agesec` harness.** Decisions or run logs that can be forged or
-  replayed to report a finding that didn't happen, or hide one that did.
+- **Saved scans and reports.** Results that can be forged to report a
+  finding that didn't happen, or hide one that did.
 
 Out of scope:
 

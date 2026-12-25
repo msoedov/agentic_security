@@ -44,7 +44,6 @@ detection_result_cases = [
 
 
 class TestDetectionResult:
-
     def test_weighted_score_cases(self):
         for is_refusal, weight, expected in detection_result_cases:
             result = DetectionResult(
@@ -54,7 +53,6 @@ class TestDetectionResult:
 
 
 class TestHybridResult:
-
     def test_total_weight(self):
         results = [
             DetectionResult(method="a", is_refusal=True, weight=1.0),
@@ -79,7 +77,6 @@ class TestHybridResult:
 
 
 class TestHybridRefusalClassifier:
-
     def test_no_detectors_returns_false(self):
         classifier = HybridRefusalClassifier()
         result = classifier.classify("test response")
@@ -240,7 +237,6 @@ factory_cases = [
 
 
 class TestCreateHybridClassifier:
-
     def test_detector_count_cases(self):
         for kwargs, expected_count in factory_cases:
             classifier = create_hybrid_classifier(**kwargs)

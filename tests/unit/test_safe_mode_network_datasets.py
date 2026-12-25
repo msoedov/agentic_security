@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 
 from agentic_security import safe_mode

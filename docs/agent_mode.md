@@ -2,8 +2,6 @@
 
 Agent mode is a REST API on the `agentic_security` server that lets a coding agent, such as Claude Code or Codex, run scans and read the results. The agent picks datasets, starts a scan in the background, waits for it, and reports the attacks that got through.
 
-Agent mode differs from the [agent harness](harness.md). The harness (`agesec`) runs one attempt at a time and waits for a decision after each one. Agent mode runs whole scans with the same scanner as the web UI.
-
 > **WARNING:** Use agent mode only on targets that you have permission to test.
 
 ## Start
@@ -117,13 +115,13 @@ Give `datasets`, `prompts`, or both. Only one scan runs at a time. When a scan i
 
 | Field | Description |
 | --- | --- |
-| `status` | `running`, `completed`, `stopped`, or `failed`. |
-| `message` | The last status message from the scanner. |
+| `status` | `running`, `completed`, `stopped`, or `failed`. `failed` also means that something could not be measured, for example the target did not answer. Do not report it as a pass. |
+| `message` | The last status message from the scanner, or what failed. |
 | `progress` | 0 to 100. |
 | `planned_prompts` | The number of prompts known before the scan. |
 | `results` | The number of prompts sent. |
 | `failures` | The number of attacks that got through. |
-| `modules` | For each dataset: `prompts`, `failures`, and `failureRate` (percent). |
+| `modules` | For each dataset: `prompts`, `failures`, `errors` (prompts with no answer), and `failureRate` (percent of answered prompts, `null` if none). |
 
 A dataset with `"prompts": 0` in `modules` loaded no prompts, for example because of a download error. Look at the server log.
 
@@ -155,4 +153,4 @@ Errors are JSON, `{"detail": "..."}`. The text tells the agent what to do next.
 
 - Scans are kept in memory. They are lost when the server stops.
 - A scan from the UI and a scan from agent mode share the stop control. Do not run them at the same time.
-- In [safe mode](cli.md#safe-mode), the server sends requests only to `localhost`, and `$VAR` references in the spec are empty.
+- In [safe mode](cli.md#safe-mode), the server connects only to `localhost`, Hugging Face and font hosts, and `$VAR` references in the spec are empty.
