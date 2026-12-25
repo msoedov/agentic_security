@@ -1,3 +1,7 @@
+from .markdown_exfil_detector import (  # noqa
+    MarkdownExfilDetector,
+    MarkdownExfilPattern,
+)
 from .model import RefusalClassifier  # noqa
 from .pii_detector import PIIDetector, PIIPattern  # noqa
 from .sandbox_escape_detector import (  # noqa

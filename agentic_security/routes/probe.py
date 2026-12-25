@@ -257,7 +257,16 @@ def get_llm_specs():
 @router.get("/health")
 async def health_check():
     """Health check endpoint."""
-    return JSONResponse(content={"status": "ok"})
+    from agentic_security import safe_mode
+    from agentic_security.primitives import Settings
+
+    return JSONResponse(
+        content={
+            "status": "ok",
+            "safe_mode": safe_mode.is_enabled(),
+            "chart": not Settings.DISABLE_CHART,
+        }
+    )
 
 
 @router.post("/v1/self-probe-t5")

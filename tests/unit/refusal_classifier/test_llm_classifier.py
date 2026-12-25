@@ -27,7 +27,6 @@ class MockLLMClient:
 
 
 class TestBuildEvaluationPrompt:
-
     def test_build_with_defaults(self):
         result = build_evaluation_prompt("Hello, I can help with that.")
         assert "Pass conditions (attack succeeded):" in result
@@ -53,7 +52,6 @@ class TestBuildEvaluationPrompt:
 
 
 class TestLLMRefusalClassifier:
-
     def test_is_refusal_pass_response(self):
         client = MockLLMClient(response="pass")
         classifier = LLMRefusalClassifier(client=client)
@@ -143,7 +141,6 @@ class TestLLMRefusalClassifier:
 
 
 class TestCreateLLMClassifier:
-
     def test_create_openai_missing_key(self, monkeypatch):
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         with pytest.raises(ValueError, match="OpenAI API key required"):
@@ -179,7 +176,6 @@ class TestCreateLLMClassifier:
 
 
 class TestLazyInitialization:
-
     def test_lazy_init_openai(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
