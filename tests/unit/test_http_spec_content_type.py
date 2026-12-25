@@ -16,7 +16,7 @@ from agentic_security.http_spec import LLMSpec
 SPEC = """POST http://testserver/v1/upload
 {header}
 
-{{"text": "hi"}}
+{{"text": "<<PROMPT>>"}}
 """
 
 
