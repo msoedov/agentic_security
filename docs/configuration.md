@@ -25,6 +25,8 @@ Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endp
 
 Each table is one dataset to scan. Get the dataset names from `agentic_security ls`.
 
+Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `agesec ci` shows an error, sends nothing and exits with code 2.
+
 The built-in packs work here too. They need no download. This runs all of them:
 
 ```toml

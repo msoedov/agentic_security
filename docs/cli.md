@@ -8,6 +8,8 @@ To show the help text, run:
 agesec --help
 ```
 
+A flag that the command does not have stops it with exit code 2 before it does anything.
+
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
 
 ## server
@@ -44,7 +46,6 @@ In safe mode, the server process:
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Downloads public Hugging Face datasets without your saved Hugging Face token.
 - Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
-- Turns off telemetry, on the server and in the UI.
 
 Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
 
@@ -86,7 +87,7 @@ Does a scan with the settings in `agentic_security.toml` from the current direct
 agesec ci
 ```
 
-If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. If no module is above `max_th` but something could not be measured, it exits with code 2. It exits with code 0 when every module passes. Refer to [CI/CD integration](ci_cd.md).
+If the configuration file is missing, the command exits with code 1. If the file or its `llmSpec` cannot be used, the command shows an error, sends nothing and exits with code 2. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. If no module is above `max_th` but something could not be measured, it exits with code 2. It exits with code 0 when every module passes. Refer to [CI/CD integration](ci_cd.md).
 
 ## setup
 
@@ -100,7 +101,7 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## datasets
 
-`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter and `--json` for JSON.
+`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON.
 
 ## check
 
