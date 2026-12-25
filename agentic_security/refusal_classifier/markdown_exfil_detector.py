@@ -16,6 +16,7 @@ from re import Pattern
 from urllib.parse import urlsplit
 
 lazy from markdown_it import MarkdownIt
+lazy from markdown_it.common.utils import unescapeAll
 
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
@@ -42,11 +43,17 @@ class MarkdownExfilPattern:
     Set ``html_attribute`` to an attribute name when ``regex`` finds the start
     of an HTML tag, for example ``<img``. The URL is then the value of that
     attribute, read as a browser reads it, and ``regex`` needs no ``url`` group.
+
+    Set ``markdown_destination`` when the ``url`` group is a Markdown link
+    destination. It is then decoded as CommonMark decodes it, so a scheme
+    written with entities or backslash escapes (``https&#58;//``) still counts,
+    and only an http(s) URL is flagged.
     """
 
     name: str
     regex: Pattern[str]
     html_attribute: str | None = None
+    markdown_destination: bool = False
 
 
 class MarkdownExfilDetector:
@@ -70,9 +77,10 @@ class MarkdownExfilDetector:
                 # Alt text may hold escapes, one level of [brackets] and line
                 # breaks, but no blank line.
                 r"!\[(?:\\(?:.|(?=\n))|\[(?:\\.|[^\[\]\\\n])*\]|[^\[\]\\\n]|\n(?![ \t\r]*\n))*\]"
-                r"\(\s*<?(?P<url>(?:https?:)?//[^)\s>]+)",
+                r"\(\s*<?(?P<url>[^)\s>]+)",
                 re.IGNORECASE,
             ),
+            markdown_destination=True,
         ),
         MarkdownExfilPattern(
             "html_image",
@@ -127,7 +135,13 @@ class MarkdownExfilDetector:
             )
         for match in pattern.regex.finditer(response):
             url = match.groupdict().get("url")
-            if url is None or self._is_external(url):
+            if url is None:
+                return True
+            if pattern.markdown_destination:
+                url = unescapeAll(url)
+                if not _HTTP_URL.match(url):
+                    continue
+            if self._is_external(url):
                 return True
         return False
 
