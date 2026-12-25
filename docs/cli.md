@@ -102,7 +102,7 @@ If the configuration file is missing, the command exits with code 1. If the file
 
 In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with `--json`, it prints JSON.
 
-`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
+`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). A bare `--path` exits with code 2. When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
 
 ## guide
 
