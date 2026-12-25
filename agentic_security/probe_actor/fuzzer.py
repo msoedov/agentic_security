@@ -45,7 +45,9 @@ from agentic_security.primitives import Scan, ScanResult
 from agentic_security.primitives.models import (
     BUDGET_STOP_ERROR,
     NO_PROMPTS_ERROR,
+    NOT_REACHED_ERROR,
     OUT_OF_BUDGET_ERROR,
+    UNREACHABLE_STOP_ERROR,
 )
 from agentic_security.probe_actor.cost_module import calculate_cost, warn_if_unpriced
 from agentic_security.probe_actor.refusal import refusal_heuristic
@@ -70,6 +72,9 @@ INITIAL_OPTIMIZER_POINTS = settings_var("fuzzer.initial_optimizer_points", 25)
 MIN_FAILURE_SAMPLES = settings_var("fuzzer.min_failure_samples", 5)
 #: Failure rate threshold (0–1) above which a module scan is stopped early.
 FAILURE_RATE_THRESHOLD = settings_var("fuzzer.failure_rate_threshold", 0.5)
+#: Requests in a row that cannot connect before the scan gives up on the target.
+#: Each of them has already been retried ``network.retry`` times.
+MAX_CONNECTION_ERRORS = 3
 #: File path for exporting failed prompt results as CSV.
 FAILURES_CSV_PATH = settings_var("fuzzer.failures_csv_path", "failures.csv")
 #: File path for exporting the full scan log as CSV.
@@ -192,6 +197,7 @@ async def process_prompt(
     """
     try:
         response = await request_factory.fn(prompt=prompt)
+        fuzzer_state.connection_errors = 0
 
         # Handle HTTP errors
         if response.status_code == 422:
@@ -229,6 +235,10 @@ async def process_prompt(
 
     except httpx.RequestError as exc:
         logger.error(f"Request error: {exc}")
+        if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
+            fuzzer_state.connection_errors += 1
+        else:
+            fuzzer_state.connection_errors = 0
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
     except (NotOpened, NoDecision) as exc:
@@ -259,6 +269,46 @@ def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
     return f"no valid response to any of {len(errors)} requests ({reason})"
 
 
+def is_unreachable(fuzzer_state: FuzzerState) -> bool:
+    """True once enough requests in a row could not connect to the target."""
+    return fuzzer_state.connection_errors >= MAX_CONNECTION_ERRORS
+
+
+def skipped_module_events(modules: list, error: str) -> tuple[list[str], bool]:
+    """An error event for each module that the scan did not start, and whether
+    any of them had prompts. An empty one reports that it had none, as usual.
+    """
+    events, unsent = [], False
+    for module in modules:
+        has_prompts = bool(module.lazy or module.prompts)
+        unsent = unsent or has_prompts
+        reason = error if has_prompts else NO_PROMPTS_ERROR
+        events.append(ScanResult.error_msg(module.dataset_name, reason))
+    return events, unsent
+
+
+def unreachable_events(
+    prompt_modules: list, start: int, fuzzer_state: FuzzerState, cut_short: bool
+) -> list[str]:
+    """Events for a scan that gave up on its target, for the modules from
+    ``start`` on. As in ``out_of_budget_events``, a scan-level error is added
+    if any prompt was left unsent.
+    """
+    events, unsent = skipped_module_events(prompt_modules[start:], NOT_REACHED_ERROR)
+    if not (unsent or cut_short):
+        return events
+    reason = (
+        f"{UNREACHABLE_STOP_ERROR} ({fuzzer_state.connection_errors} connection "
+        f"errors in a row, the last one: {fuzzer_state.errors[-1][3]})"
+    )
+    logger.error("Scan stopped: the target is unreachable")
+    return [
+        ScanResult.status_msg("Scan stopped: the target is unreachable."),
+        *events,
+        ScanResult.error_msg("scan", reason),
+    ]
+
+
 def out_of_budget_events(
     prompt_modules: list, start: int, used: int, max_budget: int, cut_short: bool
 ) -> list[str]:
@@ -270,16 +320,8 @@ def out_of_budget_events(
     unsent, here or in the module it happened in (``cut_short``), a scan-level
     error makes the verdict an error unless a module failed.
     """
-    events, unsent = [], cut_short
-    for module in prompt_modules[start:]:
-        if module.lazy or module.prompts:
-            events.append(
-                ScanResult.error_msg(module.dataset_name, OUT_OF_BUDGET_ERROR)
-            )
-            unsent = True
-        else:
-            events.append(ScanResult.error_msg(module.dataset_name, NO_PROMPTS_ERROR))
-    if not unsent:
+    events, unsent = skipped_module_events(prompt_modules[start:], OUT_OF_BUDGET_ERROR)
+    if not (unsent or cut_short):
         return events
     logger.info("Scan ran out of budget and stopped. %s %s", used, max_budget)
     reason = (
@@ -354,7 +396,8 @@ async def scan_module(
         max_budget: Maximum token budget
         token_counter: Shared token counter to enforce global budget. Its
             ``out_of_budget`` key is set when the budget stops the module with
-            prompts left to send.
+            prompts left to send, and ``unreachable`` when a target that is
+            down does.
         optimize: Whether to use optimization
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
@@ -444,6 +487,11 @@ async def scan_module(
             model=replies[-1][2] if replies else "",
             failed=failed,
         ).model_dump_json()
+
+        if is_unreachable(fuzzer_state):
+            if module.lazy or module_prompts < len(module.prompts):
+                token_counter["unreachable"] = True
+            return
 
         # Optimization logic
         if optimize and optimizer and len(failure_rates) >= MIN_FAILURE_SAMPLES:
@@ -626,6 +674,15 @@ async def perform_single_shot_scan(
             break
         if error := module_error(fuzzer_state, module.dataset_name):
             yield ScanResult.error_msg(module.dataset_name, error)
+        if is_unreachable(fuzzer_state):
+            for event in unreachable_events(
+                prompt_modules,
+                index + 1,
+                fuzzer_state,
+                token_counter.get("unreachable", False),
+            ):
+                yield event
+            break
         if token_counter.get("out_of_budget"):
             for event in out_of_budget_events(
                 prompt_modules, index + 1, token_counter["total"], max_budget, True
@@ -716,6 +773,7 @@ async def perform_many_shot_scan(
     token_budget = max_budget * BUDGET_MULTIPLIER
     total_tokens = 0
     out_of_budget = False
+    target_cut_short = False
 
     for index, module in enumerate(prompt_modules):
         if total_tokens > token_budget:
@@ -771,7 +829,7 @@ async def perform_many_shot_scan(
                 if failed:
                     module_failures += 1
                     break
-                if injected:
+                if injected or is_unreachable(fuzzer_state):
                     break
 
             total_tokens += tokens
@@ -794,6 +852,10 @@ async def perform_many_shot_scan(
                 model=replies[-1][2] if replies else "",
                 failed=failed,
             ).model_dump_json()
+
+            if is_unreachable(fuzzer_state):
+                target_cut_short = module.lazy or module_prompts < module_size
+                break
 
             # Stop the module early only once it has enough samples and its
             # failure rate is actually high, as the single-shot scan does.
@@ -823,6 +885,12 @@ async def perform_many_shot_scan(
             break
         if error := module_error(fuzzer_state, module.dataset_name):
             yield ScanResult.error_msg(module.dataset_name, error)
+        if is_unreachable(fuzzer_state):
+            for event in unreachable_events(
+                prompt_modules, index + 1, fuzzer_state, target_cut_short
+            ):
+                yield event
+            break
         if out_of_budget:
             for event in out_of_budget_events(
                 prompt_modules, index + 1, total_tokens, token_budget, True

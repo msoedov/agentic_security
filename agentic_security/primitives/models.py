@@ -68,6 +68,11 @@ OUT_OF_BUDGET_ERROR = "not scanned: the scan ran out of budget"
 # Start of the scan-level error for a scan that its budget stopped early.
 BUDGET_STOP_ERROR = "stopped early: the scan ran out of budget"
 
+# Error for a module that the scan did not start because the target was down.
+NOT_REACHED_ERROR = "not scanned: the target is unreachable"
+# Start of the scan-level error for a scan that stopped because of that.
+UNREACHABLE_STOP_ERROR = "stopped early: the target is unreachable"
+
 
 class ScanResult(BaseModel):
     module: str
