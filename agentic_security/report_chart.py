@@ -3,9 +3,9 @@ import string
 
 import numpy as np
 import pandas as pd
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import LinearSegmentedColormap, Normalize
-from matplotlib.figure import Figure
+lazy from matplotlib.cm import ScalarMappable
+lazy from matplotlib.colors import LinearSegmentedColormap, Normalize
+lazy from matplotlib.figure import Figure
 
 from agentic_security.logutils import logger
 

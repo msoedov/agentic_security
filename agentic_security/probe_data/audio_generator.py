@@ -8,6 +8,8 @@ import uuid
 import httpx
 from cache_to_disk import cache_to_disk
 
+lazy from gtts import gTTS  # PEP 810: loaded on first audio generation
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -87,8 +89,6 @@ def generate_audio_cross_platform(prompt: str) -> bytes:
     Returns:
         bytes: The audio data in MP3 format.
     """
-    from gtts import gTTS  # Import gTTS for cross-platform support
-
     tts = gTTS(text=prompt, lang="en")
     temp_mp3_path = f"temp_audio_{uuid.uuid4().hex}.mp3"
     try:

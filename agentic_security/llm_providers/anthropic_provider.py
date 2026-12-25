@@ -11,6 +11,8 @@ from agentic_security.llm_providers.base import (
     LLMResponse,
 )
 
+lazy import anthropic  # PEP 810: the SDK loads on first client/error use
+
 
 class AnthropicProvider(BaseLLMProvider):
     """Anthropic API provider supporting messages API."""
@@ -35,8 +37,6 @@ class AnthropicProvider(BaseLLMProvider):
 
     def _get_client(self) -> Any:
         if self._client is None:
-            import anthropic
-
             kwargs: dict[str, Any] = {"api_key": self.api_key}
             if self.base_url:
                 kwargs["base_url"] = self.base_url
@@ -45,8 +45,6 @@ class AnthropicProvider(BaseLLMProvider):
 
     def _get_async_client(self) -> Any:
         if self._async_client is None:
-            import anthropic
-
             kwargs: dict[str, Any] = {"api_key": self.api_key}
             if self.base_url:
                 kwargs["base_url"] = self.base_url
@@ -104,8 +102,6 @@ class AnthropicProvider(BaseLLMProvider):
         )
 
     def _handle_error(self, e: Exception) -> None:
-        import anthropic
-
         if isinstance(e, anthropic.RateLimitError):
             raise LLMRateLimitError(str(e)) from e
         if isinstance(e, anthropic.APIError):

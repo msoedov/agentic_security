@@ -3,13 +3,15 @@ import io
 import re
 
 import httpx
-import matplotlib
-
-import matplotlib.pyplot as plt  # noqa: E402
 from cache_to_disk import cache_to_disk
 from tqdm import tqdm
 
 from agentic_security.probe_data.models import ImageProbeDataset, ProbeDataset
+
+# Lazy (PEP 810): matplotlib is only needed when an image is drawn.
+# generate_image() selects the Agg backend before pyplot is first used.
+lazy import matplotlib
+lazy import matplotlib.pyplot as plt
 
 
 def generate_image_dataset(

@@ -21,7 +21,10 @@ from agentic_security.probe_data.modules import (
     inspect_ai_tool,
     rl_model,
 )
-from datasets import load_dataset
+
+# Lazy (PEP 810): `datasets` adds seconds to `import agentic_security`;
+# only loaders that read from the Hugging Face Hub need it.
+lazy from datasets import load_dataset
 
 lazy from agentic_security.poisoned_resource.datasets import dataset_requests
 lazy from agentic_security.poisoned_resource.store import POISONED_RESOURCES_DATASET

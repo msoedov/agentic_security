@@ -12,7 +12,7 @@ from agentic_security.core.app import load_cli_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
-from agentic_security.probe_data import REGISTRY
+from agentic_security import probe_data
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
 from agentic_security.toolkit.scans import (
@@ -132,7 +132,7 @@ class SecurityScanner(SettingsMixin):
         probe_datasets: list[dict] | None = None,
         only: list[str] | None = None,
     ):
-        datasets = copy.deepcopy(datasets or REGISTRY)
+        datasets = copy.deepcopy(datasets or probe_data.REGISTRY)
         probe_datasets = copy.deepcopy(probe_datasets or [])
         only_set = set(only) if only else None
         if only_set is not None:

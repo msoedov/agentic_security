@@ -16,7 +16,7 @@ from agentic_security.dependencies import InMemorySecrets, get_in_memory_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger, redact
 from agentic_security.primitives import Scan
-from agentic_security.probe_data import REGISTRY
+from agentic_security import probe_data
 from agentic_security.probe_data.owasp import owasp_tag
 from agentic_security.routes.scan import streaming_response_generator
 
@@ -233,7 +233,7 @@ async def datasets(q: str = "", max_prompts: int | None = None) -> list[dict]:
             "modality": d.get("modality", "text"),
             "owasp": owasp_tag(d)["id"],
         }
-        for d in REGISTRY
+        for d in probe_data.REGISTRY
         if d.get("is_active", True) and q.lower() in d["dataset_name"].lower()
     ]
     if max_prompts is not None:
@@ -263,7 +263,7 @@ async def start_scan(
                 f"Invalid llmSpec: {e}. It must be a raw HTTP request with <<PROMPT>>."
             ),
         )
-    known = {d["dataset_name"]: d for d in REGISTRY}
+    known = {d["dataset_name"]: d for d in probe_data.REGISTRY}
     unknown = [n for n in body.datasets if n not in known]
     if unknown:
         raise HTTPException(
