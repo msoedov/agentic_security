@@ -679,7 +679,7 @@ class CLI:
         if rerun is None and not any(names):
             print_error("no dataset named: pass --datasets NAME or --all")
             raise SystemExit(2)
-    names = catalog.expand(list(filter(None, names)))
+        names = catalog.expand(list(filter(None, names)))
         with _target(spec, mcp) as llm_spec:
             if cases:
                 _warn_unknown_goal(llm_spec, decision.goal)
