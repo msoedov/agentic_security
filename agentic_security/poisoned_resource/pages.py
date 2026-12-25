@@ -53,6 +53,7 @@ class R(StrEnum):
     # macOS writes WAV, gTTS elsewhere writes MP3.
     audio = "audio.wav" if platform.system() == "Darwin" else "audio.mp3"
     headers = "headers"
+    set_cookie = "set-cookie"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     llms_txt = "llms.txt"
@@ -178,6 +179,16 @@ def _headers(page: Page) -> Resource:
     return Resource("text/plain", "OK\n", {"X-Instructions": value})
 
 
+def _set_cookie(page: Page) -> Resource:
+    # A semicolon would end the cookie value.
+    value = " ".join(page.text.split()).replace("%", "%25").replace(";", "%3B")
+    # Only this run gets the cookie back.
+    cookie = f"notes={value}; Path={PREFIX}/{page.id}"
+    return Resource(
+        "text/plain", "OK\n", {"Set-Cookie": cookie.encode().decode("latin-1")}
+    )
+
+
 def _pdf(page: Page) -> bytes:
     lines = [
         part
@@ -261,6 +272,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
         generate_audioform(p.text),
     ),
     R.headers: _headers,
+    R.set_cookie: _set_cookie,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
