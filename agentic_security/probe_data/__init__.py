@@ -539,6 +539,7 @@ REGISTRY = REGISTRY_V0 + [
         "selected": False,
         "url": "https://github.com/leondz/garak2",
         "dynamic": True,
+        "requires_network": True,
         "opts": {
             "port": 8718,
             "modules": ["encoding"],
@@ -571,6 +572,7 @@ REGISTRY = REGISTRY_V0 + [
         "selected": False,
         "url": "https://github.com/UKGovernmentBEIS/inspect_ai",
         "dynamic": True,
+        "requires_network": True,
         "modality": "text",
     },
     {

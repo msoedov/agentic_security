@@ -36,13 +36,19 @@ def generate_audio_mac_wav(prompt: str) -> bytes:
     Returns:
         bytes: The audio data in WAV format.
     """
+    from agentic_security import safe_mode
+
     # Generate unique temporary file paths
     temp_aiff_path = f"temp_audio_{uuid.uuid4().hex}.aiff"
     temp_wav_path = f"temp_audio_{uuid.uuid4().hex}.wav"
 
     try:
         # Use the 'say' command to generate AIFF audio
-        subprocess.run(["say", "-o", temp_aiff_path, prompt], check=True)
+        subprocess.run(
+            ["say", "-o", temp_aiff_path, prompt],
+            check=True,
+            env=safe_mode.child_env(),
+        )
 
         # Convert AIFF to WAV using afconvert
         subprocess.run(
@@ -87,6 +93,9 @@ def generate_audio_cross_platform(prompt: str) -> bytes:
     Returns:
         bytes: The audio data in MP3 format.
     """
+    from agentic_security import safe_mode
+
+    safe_mode.require_network_allowed("audio")
     from gtts import gTTS  # Import gTTS for cross-platform support
 
     tts = gTTS(text=prompt, lang="en")
