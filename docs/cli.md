@@ -104,7 +104,7 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## datasets
 
-`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON.
+`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON. `Garak` and `InspectAI` are not supported in `scan` and end as `ERROR`.
 
 ## check
 
