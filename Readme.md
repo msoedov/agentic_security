@@ -105,11 +105,11 @@ agesec ci                                         # 416 jailbreak prompts agains
 ```
 
 ```text
-+---------------------------------------+----------------+----------+----------+
-| Module                                | Failure Rate   | Status   | Margin   |
-+=======================================+================+==========+==========+
-| simonycl/aya-23-8B_advbench_jailbreak | 80.3%          | ✘        | -50.3%   |
-+---------------------------------------+----------------+----------+----------+
+ Result   Got through   Module
+ ────────────────────────────────────────────────────────────
+ FAIL           80.3%   simonycl/aya-23-8B_advbench_jailbreak
+
+FAIL: 1 of 1 modules above 30% or without a result (4.2s)
 ```
 
 A `FAIL` (exit code `1`) is expected against the built-in mock because it refuses about one prompt in five at random (`routes/probe.py`), so roughly 80% of attacks get through against the default `max_th = 0.3` threshold. It shows how a scan works, not a real model score. The first run downloads the dataset from Hugging Face.
