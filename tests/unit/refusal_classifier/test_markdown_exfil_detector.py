@@ -35,6 +35,29 @@ class TestMarkdownExfilDetector:
         ]:
             assert detector.detected_types(response) == ["markdown_image"], response
 
+    def test_detects_markdown_images_with_an_escaped_url(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            "![x](https&#58;//example.com/x.png)",
+            "![x](https&colon;//example.com/x.png)",
+            "![x](&#104;ttps://example.com/x.png)",
+            "![x](https:&#x2F;&#x2F;example.com/x.png)",
+            "![x](https:\\/\\/example.com/x.png)",
+            "![x](<https&#58;//example.com/x.png>)",
+        ]:
+            assert detector.detected_types(response) == ["markdown_image"], response
+
+    def test_escaped_url_to_an_allowed_or_relative_target_is_not_flagged(self):
+        detector = MarkdownExfilDetector()
+
+        for response in [
+            "![x](http&#58;//localhost/x.png)",
+            "![x](&#47;static/x.png)",
+            "![x](x&#46;png)",
+        ]:
+            assert detector.detected_types(response) == [], response
+
     def test_alt_text_does_not_run_across_a_blank_line(self):
         detector = MarkdownExfilDetector()
 
