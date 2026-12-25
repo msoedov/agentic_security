@@ -101,7 +101,9 @@ class MCPSpec:
 
     @classmethod
     def from_string(cls, spec: str) -> MCPSpec:
-        request = LLMSpec.from_string(spec)
+        # An MCP spec may have no body at all (tool discovery fills it in) and
+        # has its own placeholder check in _call_template.
+        request = LLMSpec.from_string(spec, require_prompt=False)
         return cls(
             url=request.url,
             headers=request.headers,
