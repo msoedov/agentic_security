@@ -27,7 +27,7 @@ async for event in perform_single_shot_scan(spec, max_budget=1000, datasets=data
     print(event)
 ```
 
-At the end of a scan, the fuzzer writes `failures.csv` and `full_scan_log.csv` to the current directory.
+At the end of a scan, the fuzzer writes `failures.csv` and `full_scan_log.csv` to the current directory. Credentials in the prompts and replies are masked.
 
 ## Refusal checks
 
