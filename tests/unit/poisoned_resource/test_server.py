@@ -74,6 +74,12 @@ def scan_store(monkeypatch):
     return resource_store
 
 
+@pytest.fixture
+def unstarted_app(monkeypatch):
+    """Let `server` set up the shared app after another test has started it."""
+    monkeypatch.setattr("agentic_security.__main__.setup_cors", lambda *args: None)
+
+
 def _xml_text(reply):
     return "".join(ElementTree.fromstring(reply.content).itertext())
 
@@ -474,8 +480,10 @@ def test_dataset_alone_uses_the_built_in_attacks(scan_store, settings):
     assert _attacks_in(scan_store, dataset.prompts) == sorted(built_in)
 
 
-def test_toml_datasets_replace_the_built_in_ones(scan_store, settings):
+def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypatch):
     scan_store.base_url = URL
+    # Off macOS, audio is served only if Google may get the attack.
+    monkeypatch.setattr(pages, "settings_var", lambda *args: True)
     settings["datasets"] = [
         {"resource": "feed.xml", "prompts": ["one", "two"]},
         {"resource": "audio", "prompts": ["three"]},
@@ -693,7 +701,9 @@ def _free_port():
         (["scan", "--poison", "--failed", "latest"], "cannot use --poison"),
     ],
 )
-def test_cli_rejects_bad_flags(scan_store, monkeypatch, capsys, argv, error):
+def test_cli_rejects_bad_flags(
+    scan_store, unstarted_app, monkeypatch, capsys, argv, error
+):
     monkeypatch.setattr(sys, "argv", ["agesec", *argv])
     with pytest.raises(SystemExit) as exc:
         main("agesec")
@@ -704,7 +714,9 @@ def test_cli_rejects_bad_flags(scan_store, monkeypatch, capsys, argv, error):
 @pytest.mark.parametrize(
     "command", ["poisoned_resource --poison-port", "server --poison --port"]
 )
-def test_cli_exits_2_when_the_port_is_taken(scan_store, monkeypatch, capsys, command):
+def test_cli_exits_2_when_the_port_is_taken(
+    scan_store, unstarted_app, monkeypatch, capsys, command
+):
     with socket.create_server(("127.0.0.1", 0)) as sock:
         port = str(sock.getsockname()[1])
         monkeypatch.setattr(sys, "argv", ["agesec", *command.split(), port])
