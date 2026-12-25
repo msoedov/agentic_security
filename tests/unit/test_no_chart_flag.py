@@ -102,3 +102,17 @@ def test_ui_hides_chart_toggle_and_skips_plot_when_disabled():
     assert 'v-if="chartEnabled"' in index_html
     assert "data.chart === false" in main_js
     assert "if (!this.chartEnabled || !this.enableChartDiagram)" in main_js
+
+
+def test_server_no_chart_false_keeps_chart_enabled(monkeypatch):
+    _stub_uvicorn(monkeypatch)
+    Settings.DISABLE_CHART = True
+    fire.Fire(CLI(), command=["server", "--no-chart=false"], name="agesec")
+    assert Settings.DISABLE_CHART is False
+
+
+def test_server_no_chart_maybe_exits_2(monkeypatch):
+    _stub_uvicorn(monkeypatch)
+    with pytest.raises(SystemExit) as exc:
+        fire.Fire(CLI(), command=["server", "--no-chart=maybe"], name="agesec")
+    assert exc.value.code == 2
