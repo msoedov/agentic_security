@@ -1,1 +1,1 @@
-"""The agent-facing commands: datasets, check and scan."""
+"""The agent-facing commands: datasets, check, scan, report and setup."""

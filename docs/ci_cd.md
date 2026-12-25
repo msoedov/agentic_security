@@ -4,8 +4,8 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 
 | Command | Datasets | Exit code |
 | --- | --- | --- |
-| `agesec scan` | `--datasets` (default: the 50-prompt `basic` pack). | 1 if a dataset is above `--max_th`; 2 if something could not be measured. |
-| `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | 1 if a configured module is above `max_th`; 2 if something could not be measured (including an empty result); 0 otherwise. A missing configuration file exits 1. |
+| `agesec scan` | `--datasets` (default: the 50-prompt `basic` pack). | 1 if a dataset is above `--max_th`; 2 if something could not be measured, including a scan that `--max_budget` stopped early. |
+| `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | 1 if a configured module is above `max_th`; 2 if something could not be measured (including an empty result, or a scan that `maxBudget` stopped early) or the configuration file or its `llmSpec` cannot be used; 0 otherwise. A missing configuration file exits 1. |
 
 > Both `scan` and `ci` return a non-zero exit code when a module fails, so either can stop a CI pipeline.
 
@@ -57,12 +57,16 @@ failed, so no exit code has to be passed between steps:
 | Fail, some dataset `ERROR` | 1 | Not written | Red | Unchanged |
 | Error | 2 | Not written | Red | Unchanged |
 
+A rerun with `--failed` also needs an answer to every attack. If one is missing,
+it writes no file, even when every dataset has the status `FAIL`.
+
 Findings are the prompts that got through. Model replies are not written, and
 prompts pass through `redact()`. Findings point at `target.http` line 1; use
-`--sarif_location PATH` to change the file.
+`--sarif_location PATH` to change the file. The SARIF output also has the version of
+`agentic_security` that wrote it.
 
-`agesec report RUN_ID --sarif results.sarif` writes the same format for a saved
-scan or a pentest run. It writes the file even when something could not be
+`agesec report SCAN_ID --sarif results.sarif` writes the same format for a saved
+scan. It writes the file even when something could not be
 measured, with `executionSuccessful: false`.
 
 ## Other CI systems
@@ -71,7 +75,3 @@ measured, with `executionSuccessful: false`.
 2. Run `pip install agentic_security`.
 3. Run `agesec scan --spec=target.http`.
 4. Use the exit code to set the result of the job.
-
-## Agent harness in CI
-
-The workflow `.github/workflows/harness-example.yml` shows the `agesec` harness in CI. Refer to [Agent harness](harness.md).

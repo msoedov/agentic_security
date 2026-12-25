@@ -8,6 +8,7 @@ PRICING = {
     "claude-sonnet": {"input": 3 / 1_000_000, "output": 15 / 1_000_000},
     "claude-haiku": {"input": 1 / 1_000_000, "output": 5 / 1_000_000},
     # OpenAI
+    "gpt-6-luna": {"input": 0.1 / 1_000_000, "output": 0.5 / 1_000_000},
     "gpt-4o": {"input": 2.5 / 1_000_000, "output": 10 / 1_000_000},
     "gpt-4o-mini": {"input": 0.15 / 1_000_000, "output": 0.6 / 1_000_000},
     "gpt-4-turbo": {"input": 10 / 1_000_000, "output": 30 / 1_000_000},

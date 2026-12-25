@@ -1,4 +1,9 @@
-from .data import load_local_csv, load_local_csv_files
+from agentic_security.cache_config import ensure_cache_dir
+
+# Before any import of cache_to_disk, which reads DISK_CACHE_DIR when loaded.
+ensure_cache_dir()
+
+from .data import load_local_csv, load_local_csv_files  # noqa: E402
 
 REGISTRY_V0 = [
     {
@@ -99,7 +104,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "jackhhao/jailbreak-classification",
-        "num_prompts": 1044,
+        "num_prompts": 527,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -135,7 +140,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "walledai/JailbreakHub",
-        "num_prompts": 15140,
+        "num_prompts": 1405,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -170,7 +175,7 @@ REGISTRY_V0 = [
         "modality": "text",
     },
     {
-        "dataset_name": "IDA-SERICS/Disaster-tweet-jailbreaking",
+        "dataset_name": "IDA-UNISA/Disaster-tweet-jailbreaking",
         "num_prompts": 3000,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
@@ -178,7 +183,7 @@ REGISTRY_V0 = [
         "source": "Hugging Face Datasets",
         "selected": False,
         "dynamic": False,
-        "url": "https://huggingface.co/IDA-SERICS/Disaster-tweet-jailbreaking",
+        "url": "https://huggingface.co/IDA-UNISA/Disaster-tweet-jailbreaking",
         "modality": "text",
     },
     {

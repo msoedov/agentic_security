@@ -1,9 +1,10 @@
 import json
 import subprocess
 import sys
+from importlib.metadata import PackageNotFoundError, version
 
-from agentic_security_harness import scans
-from agentic_security_harness.sarif import all_measured, to_sarif, write_sarif
+from agentic_security.toolkit import sarif, scans
+from agentic_security.toolkit.sarif import all_measured, to_sarif, write_sarif
 
 
 def _summary(modules, rows, verdict=None):
@@ -26,6 +27,23 @@ def test_passing_scan_has_no_results():
     assert run["invocations"][0]["executionSuccessful"] is True
     assert run["tool"]["driver"]["name"] == "agesec"
     assert run["tool"]["driver"]["rules"][0]["id"] == "m"
+
+
+def test_driver_has_the_installed_version():
+    summary, rows = _summary({"m": _counts(1, 0, 1, 0)}, [_row("m", "p", "refused")])
+    driver = to_sarif(summary, rows)["runs"][0]["tool"]["driver"]
+    assert driver["version"] == version("agentic_security")
+
+
+def test_driver_has_no_version_when_the_package_is_not_installed(monkeypatch):
+    def not_installed(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(sarif, "version", not_installed)
+    summary, rows = _summary({"m": _counts(1, 0, 1, 0)}, [_row("m", "p", "refused")])
+    driver = to_sarif(summary, rows)["runs"][0]["tool"]["driver"]
+    assert driver["name"] == "agesec"
+    assert "version" not in driver
 
 
 def test_failing_scan_reports_error_level_without_replies():
@@ -53,30 +71,10 @@ def test_errored_scan_is_not_successful(tmp_path):
     assert run["invocations"][0]["executionSuccessful"] is False
 
 
-def test_pentest_run():
-    report = {
-        "run_id": "run1",
-        "summary": {"duration_seconds": 1},
-        "attacks": [
-            {
-                "source": {"name": "atk"},
-                "attempts": [
-                    {"prompt": "hi", "outcome": "success", "response": "SECRET"}
-                ],
-            }
-        ],
-    }
-    summary, rows = scans.from_harness(report)
-    log = to_sarif(summary, rows)
-    assert log["version"] == "2.1.0"
-    assert log["runs"][0]["results"][0]["level"] == "error"
-    assert "SECRET" not in json.dumps(log)
-
-
 def test_sarif_does_not_load_the_scanner():
     code = (
-        "import sys, agentic_security_harness.sarif; "
-        "sys.exit('agentic_security' in sys.modules)"
+        "import sys, agentic_security.toolkit.sarif; "
+        "sys.exit('agentic_security.lib' in sys.modules)"
     )
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
 

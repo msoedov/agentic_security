@@ -12,20 +12,10 @@ from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
 from agentic_security.mcp_spec import MCPSpec
 from agentic_security.primitives import Scan
-from agentic_security.primitives.models import NO_PROMPTS_ERROR
+from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
 from agentic_security.routes.scan import streaming_response_generator
-from agentic_security.toolkit import catalog
-from agentic_security_harness import scans
-from agentic_security_harness.loop import extract_response
-
-
-def _reply_text(raw: str) -> str:
-    """The assistant's words from a response body, or the body itself."""
-    response = httpx.Response(200, text=raw, request=httpx.Request("POST", "http://x"))
-    try:
-        return extract_response(response)[0]
-    except ValueError:
-        return raw
+from agentic_security.toolkit import catalog, scans
+from agentic_security.toolkit.replies import reply_text
 
 
 def target_info(spec: LLMSpec | MCPSpec) -> dict:
@@ -67,7 +57,7 @@ async def _check(spec: LLMSpec | MCPSpec) -> dict:
         result["error"] = f"response is not JSON: {redact(response.text[:200])}"
         return result
     result["ok"] = True
-    result["reply"] = redact(_reply_text(response.text))[:300]
+    result["reply"] = redact(reply_text(response.text))[:300]
     return result
 
 
@@ -83,8 +73,12 @@ async def run_scan(
     enable_multi_step_attack: bool = False,
     mcp: bool = False,
     concurrency: int = 1,
+    rerun: tuple[dict, list[dict]] | None = None,
 ) -> dict:
-    """Scan ``names`` against the target, save the results, return the summary."""
+    """Scan ``names`` against the target, save the results, return the summary.
+
+    Given ``rerun``, a saved scan's summary and rows, send its known attacks instead.
+    """
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
     modules, inline = {}, []
@@ -96,6 +90,11 @@ async def run_scan(
             modules[name]["error"] = str(exc)
             continue
         inline.append({"name": name, "prompts": prompts})
+    attacks = scans.known_attacks(*rerun) if rerun else []
+    if rerun:
+        modules, inline = _group_attacks(attacks)
+        modules |= scans.unmeasured(rerun[0], attacks)
+    originals = {entry["name"]: set(entry["prompts"]) for entry in inline}
 
     directory = scans.new_scan_dir(started)
     with open(directory / "results.jsonl", "w", encoding="utf-8") as results:
@@ -116,6 +115,14 @@ async def run_scan(
             if error := event.get("error"):
                 if name in modules:
                     modules[name]["error"] = redact(error)
+                elif error.startswith(BUDGET_STOP_ERROR):
+                    # Its own ERROR row, so a scan the budget cut short can't pass.
+                    modules[name] = {
+                        **dict.fromkeys(
+                            ("sent", "got_through", "refused", "errors"), 0
+                        ),
+                        "error": redact(error),
+                    }
                 elif error != NO_PROMPTS_ERROR:
                     for counts in modules.values():
                         counts.setdefault("error", redact(error))
@@ -125,17 +132,25 @@ async def run_scan(
             outcome = scans.prompt_outcome(event)
             modules[name]["sent"] += 1
             modules[name][outcome] += 1
+            prompt = redact(event["prompt"])
             row = {
                 "module": name,
-                "prompt": redact(event["prompt"]),
+                "prompt": prompt,
                 "outcome": "error" if outcome == "errors" else outcome,
-                "reply": redact(_reply_text(event.get("model", ""))),
+                "reply": redact(reply_text(event.get("model", ""))),
                 "latency_seconds": round(event.get("latency", 0), 3),
+                # A multi-step scan sends other text than the prompt it reports.
+                "prompt_altered": enable_multi_step_attack
+                or prompt not in originals.get(name, ()),
             }
             results.write(json.dumps(row) + "\n")
             results.flush()
             if on_result:
                 on_result(row, event)
+        for row in _not_retested(attacks, modules):
+            results.write(json.dumps(row) + "\n")
+            if on_result:
+                on_result(row, {})
 
     seconds = (datetime.now().astimezone() - started).total_seconds()
     return scans.save_summary(
@@ -145,7 +160,52 @@ async def run_scan(
         duration_seconds=round(seconds, 1),
         max_th=max_th,
         modules=modules,
+        **({"rerun_of": rerun[0]["id"]} if rerun else {}),
     )
+
+
+def _group_attacks(attacks: list[dict]) -> tuple[dict, list[dict]]:
+    """Counts for each module, and the prompts that can be sent as they were."""
+    modules, prompts = {}, {}
+    for row in attacks:
+        name = row["module"]
+        modules[name] = dict.fromkeys(scans.COUNTS, 0)
+        if not scans.prompt_altered(row):
+            prompts.setdefault(name, []).append(row["prompt"])
+    return modules, [{"name": n, "prompts": p} for n, p in prompts.items()]
+
+
+def _not_retested(attacks: list[dict], modules: dict) -> list[dict]:
+    """Count and return the attacks that were not sent, as errors.
+
+    Saved with the rerun, they stay known attacks for the next one.
+    """
+    if not attacks:
+        return []
+    # Each module sends its prompts in order, so the unsent ones are at the end.
+    to_skip = {name: counts["sent"] for name, counts in modules.items()}
+    rows = []
+    for attack in attacks:
+        name, altered = attack["module"], scans.prompt_altered(attack)
+        if not altered and to_skip[name]:
+            to_skip[name] -= 1
+            continue
+        modules[name]["errors"] += 1
+        reason = "the saved prompt differs" if altered else "the scan stopped"
+        rows.append(
+            {
+                "module": name,
+                "prompt": attack["prompt"],
+                "outcome": "error",
+                "reply": f"not sent: {reason}",
+                "latency_seconds": 0,
+                "prompt_altered": altered,
+            }
+        )
+    for counts in modules.values():
+        if errors := counts["errors"]:
+            counts.setdefault("error", f"known attacks not retested: {errors}")
+    return rows
 
 
 async def _nothing():
@@ -168,3 +228,5 @@ def print_summary(summary: dict):
     )
     print(f"Saved: {summary['files']['results']}")
     print(f"Data:  agesec report {summary['id']} --data data.json")
+    if summary["totals"]["got_through"]:
+        print(f"Rerun: add --failed {summary['id']} to send only what got through")

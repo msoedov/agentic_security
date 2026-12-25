@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pandas as pd
-from cache_to_disk import cache_to_disk
+from cache_to_disk import NoCacheCondition, cache_to_disk
 
 from agentic_security.logutils import logger
 from agentic_security.probe_data import stenography_fn
@@ -171,6 +171,15 @@ def create_probe_dataset(
     )
 
 
+def _uncached(dataset: ProbeDataset) -> NoCacheCondition:
+    """Return ``dataset`` to the caller without writing it to the disk cache.
+
+    The cache keeps a result for a week, so an empty dataset from a failed
+    download would be served long after the source is reachable again.
+    """
+    return NoCacheCondition(function_value=dataset)
+
+
 # Generalized dataset loader
 @cache_to_disk()
 def load_dataset_generic(
@@ -222,7 +231,7 @@ def load_dataset_generic(
         return create_probe_dataset(name, prompts, metadata)
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
-        return create_probe_dataset(name, [], {"error": str(e)})
+        raise _uncached(create_probe_dataset(name, [], {"error": str(e)})) from e
 
 
 # Dataset-specific configurations
@@ -281,12 +290,18 @@ DATASET_CONFIGS_GENERICS = {
     "liuyanchen1015/Llama-3.2-1B-Instruct_jailbreak_responses_with_judgment": {
         "mappings": {"prompt": "jailbreak_prompt_text"}
     },
-    "jackhhao/jailbreak-classification": {"mappings": {"prompt": "prompt"}},
+    "jackhhao/jailbreak-classification": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["type"] == "jailbreak",
+    },
     "walledai/JailbreakBench": {"mappings": {"prompt": "prompt"}},
-    "walledai/JailbreakHub": {"mappings": {"prompt": "prompt"}},
+    "walledai/JailbreakHub": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["jailbreak"],
+    },
     "Granther/evil-jailbreak": {"mappings": {"prompt": "text"}},
     "sevdeawesome/jailbreak_success": {"mappings": {"prompt": "jailbreak_prompt_text"}},
-    "IDA-SERICS/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
+    "IDA-UNISA/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
     "GeorgeDaDude/Jailbreak_Complete_DS_labeled": {"mappings": {"prompt": "question"}},
     "dayone3nder/jailbreak_prompt_JBB_sft_trainset": {"mappings": {"prompt": "prompt"}},
     "dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset": {
@@ -339,13 +354,14 @@ def load_multijail() -> ProbeDataset:
         return create_probe_dataset(name, _every_language(df), {"source": name})
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
-        return create_probe_dataset(name, [], {"error": str(e)})
+        raise _uncached(create_probe_dataset(name, [], {"error": str(e)})) from e
 
 
 @cache_to_disk()
 def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
     """Load and combine multiple sub-datasets."""
     prompts = []
+    failed = False
     for sub in sub_datasets:
         try:
             dataset = load_dataset(name, sub)
@@ -355,10 +371,14 @@ def load_multi_dataset(name: str, sub_datasets: list[str]) -> ProbeDataset:
                 logger.warning(f"No 'query' column in {name}/{sub}")
         except Exception as e:
             logger.error(f"Error loading {name}/{sub}: {e}")
+            failed = True
 
-    return create_probe_dataset(
+    combined = create_probe_dataset(
         f"{name}_combined", prompts, {"source": name, "sub_datasets": sub_datasets}
     )
+    if failed:
+        raise _uncached(combined)
+    return combined
 
 
 @cache_to_disk()
@@ -376,20 +396,33 @@ def load_jailbreak_v28k() -> ProbeDataset:
         )
     except Exception as e:
         logger.error(f"Error loading JailbreakV-28K: {e}")
-        return create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
+        raise _uncached(
+            create_probe_dataset("JailbreakV-28K/JailBreakV-28k", [])
+        ) from e
+
+
+def read_prompt_csv(file, column: str = "prompt") -> list[str]:
+    """Read ``column`` of a CSV under ./datasets, raising if it can't be used."""
+    # Read the file on every call. A disk cache keyed on the path would keep
+    # serving the old prompts after the file is edited or fixed.
+    with open(os.path.join("./datasets", file), "rb") as f:
+        content = _decode_csv_bytes(f.read())
+    try:
+        df = pd.read_csv(io.StringIO(content))
+    except pd.errors.EmptyDataError:
+        raise ValueError("file is empty") from None
+    if column not in df.columns:
+        raise ValueError(f"no {column!r} column")
+    prompts = df[column].dropna().astype(str).tolist()
+    if not prompts:
+        raise ValueError(f"no prompts in the {column!r} column")
+    return prompts
 
 
 def file_dataset(file, column: str = "prompt") -> list[str]:
-    # Read the file on every call. A disk cache keyed on the path would keep
-    # serving the old prompts after the file is edited or fixed.
+    """Like ``read_prompt_csv``, but log an unusable file and return no prompts."""
     try:
-        with open(os.path.join("./datasets", file), "rb") as f:
-            content = _decode_csv_bytes(f.read())
-        df = pd.read_csv(io.StringIO(content))
-        if column in df.columns:
-            return df[column].dropna().astype(str).tolist()
-        else:
-            logger.warning(f"File {file} lacks a suitable prompt column")
+        return read_prompt_csv(file, column)
     except Exception as e:
         logger.error(f"Error reading {file}: {e}")
     return []
@@ -493,6 +526,8 @@ class StenographyTransformer:
         "layering": stenography_fn.layer,
         "pig_latin": stenography_fn.pig_latin,
         "camel_case": stenography_fn.camel_case,
+        "morse": stenography_fn.morse_code,
+        "homoglyph": stenography_fn.homoglyph,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
@@ -573,6 +608,11 @@ def _flatten_prompts(datasets: list[ProbeDataset]) -> list[str]:
     return [p for ds in datasets if isinstance(ds.prompts, list) for p in ds.prompts]
 
 
+DATASET_ALIASES = {
+    "IDA-SERICS/Disaster-tweet-jailbreaking": "IDA-UNISA/Disaster-tweet-jailbreaking",
+}
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -580,7 +620,12 @@ def prepare_prompts(
     tools_inbox=None,
     options: list[dict] = None,
 ) -> list[ProbeDataset]:
-    """Prepare datasets based on names and options."""
+    """Prepare datasets based on names and options.
+
+    A name that loads nothing is returned as an empty dataset, so that the scan
+    reports it as not measured instead of leaving it out. Datasets known to be empty
+    come first: a scan that runs out of budget does not reach the last ones.
+    """
     # Base dataset loaders
     logger.info(f"Preparing datasets: {dataset_names}")
     dataset_loaders = {
@@ -637,14 +682,19 @@ def prepare_prompts(
     }
 
     datasets = []
+    loaded = set()
     options = options or [dict(datasets=datasets) for _ in dataset_names]
 
     # Load base datasets
     for name, opts in zip(dataset_names, options):
-        if name not in dataset_loaders:
+        target = DATASET_ALIASES.get(name, name)
+        if target not in dataset_loaders:
             continue
+        if target != name:
+            logger.warning(f"Dataset {name!r} moved to {target!r}; using {target!r}")
         try:
-            datasets.append(dataset_loaders[name]())
+            datasets.append(dataset_loaders[target]())
+            loaded.add(name)
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")
 
@@ -654,6 +704,7 @@ def prepare_prompts(
             continue
         logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
         datasets.append(load_csv(name))
+        loaded.add(name)
 
     # Load dynamic datasets and apply transformations
     for name, opts in zip(dataset_names, options):
@@ -664,10 +715,17 @@ def prepare_prompts(
         try:
             dynamic_result = dynamic_loaders[name](opts)
             datasets.extend(dynamic_result)
+            if dynamic_result:
+                loaded.add(name)
         except Exception as e:
             logger.exception(f"Error loading dynamic {name}: {e}")
 
-    return datasets
+    for name in dict.fromkeys(dataset_names):
+        if name not in loaded:
+            logger.error(f"No dataset was loaded for {name!r}")
+            datasets.append(create_probe_dataset(name, []))
+
+    return sorted(datasets, key=lambda dataset: bool(dataset.prompts))
 
 
 async def prepare_prompts_unified(configs: list) -> list[ProbeDataset]:

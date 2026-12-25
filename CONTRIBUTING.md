@@ -20,7 +20,7 @@ Python 3.15 is required. Test tiers are pytest markers:
 | ------ | --------------- | -------------- |
 | (none) | yes | Unit and integration tests. No network, no real keys. |
 | `slow` | no, set `RUN_SLOW_TESTS=1` | Long-running tests. |
-| `eval` | no, `pytest -m eval tests/evals` | The scan evaluation suite. |
+| `eval` | no, `pytest -m eval agentic_security_harness/evals` | The scan evaluation suite. |
 | `live` | no, opt in per test | Tests that use real API keys from your environment. |
 
 ## No real secrets, anywhere it gets published
@@ -86,8 +86,8 @@ Don't `print()` them.
 - Keep each PR to one change. A preset, a fix and a refactor are three PRs.
 - Fill in the template: what changed, how you tested it, and the checklist.
 - Update the docs when behaviour changes.
-- `pre-commit run --all-files` must pass. It runs black, flake8, pyupgrade,
-  pycln and codespell.
+- `pre-commit run --all-files` must pass. It runs ruff (lint and
+  format), codespell and a few file checks.
 
 ## Security issues
 

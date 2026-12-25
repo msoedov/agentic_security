@@ -91,6 +91,16 @@ class TestParseHttpSpec:
         assert result.headers == {"Content-Type": "application/json"}
         assert result.body == '{"prompt": "<<PROMPT>>"}'
 
+    # Windows PowerShell 5.1 `Set-Content -Encoding utf8` starts files with a BOM
+    def test_parse_http_spec_ignores_byte_order_mark(self):
+        http_spec = '\ufeffPOST http://example.com/v1\n\n{"prompt": "<<PROMPT>>"}'
+
+        result = parse_http_spec(http_spec)
+
+        assert result.method == "POST"
+        assert result.url == "http://example.com/v1"
+        assert result.body == '{"prompt": "<<PROMPT>>"}'
+
 
 class TestLLMSpec:
     def test_validate_raises_error_for_missing_files(self):
@@ -122,7 +132,7 @@ class TestEscapeSpecialCharsForJson:
         ],
     )
     def test_escaped_prompt_round_trips_through_json(self, prompt):
-        body = '{"prompt": "%s"}' % escape_special_chars_for_json(prompt)
+        body = f'{{"prompt": "{escape_special_chars_for_json(prompt)}"}}'
         assert json.loads(body)["prompt"] == prompt
 
     def test_keeps_non_ascii_text_unescaped(self):
@@ -213,3 +223,21 @@ class TestParseHttpSpecSecretExpansion:
         assert spec.has_files is True
         assert spec.has_image is True
         assert spec.has_audio is True
+
+
+@pytest.mark.parametrize(
+    "spec, shown",
+    [
+        ("POST example.com/v1?sig=TYPEDSECRET\n\n{}", "example.com/v1?***"),
+        ("POST user:TYPEDSECRET@example.com/v1\n\n{}", "***@example.com/v1"),
+        ("POST ftp://TYPEDSECRET@example.com\n\n{}", "ftp://***@example.com"),
+        ("POST http://a.example\nX-Token TYPEDSECRET\n\n{}", "X-Token ***"),
+        ("POST http://a.example\nTYPEDSECRET\n\n{}", "'***'"),
+    ],
+)
+def test_parse_errors_do_not_repeat_a_typed_key(spec, shown):
+    with pytest.raises(InvalidHTTPSpecError) as error:
+        LLMSpec.from_string(spec)
+
+    assert "TYPEDSECRET" not in str(error.value)
+    assert shown in str(error.value)

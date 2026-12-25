@@ -13,7 +13,7 @@ The schema version is `2`. If `general.version` has a different value, the tool 
 | Key | Default | Description |
 | --- | --- | --- |
 | `llmSpec` | self eval request | The HTTP request for the target. Refer to [HTTP spec](http_spec.md). |
-| `maxBudget` | `1000000` | The token budget for the scan (in tokens; the web UI slider scales its 1–100M label by `1,000,000`). |
+| `maxBudget` | `1000000` | The token budget for the scan (in tokens; the web UI slider scales its 1–100M label by `1,000,000`). A scan that runs out of budget before it sends every prompt reports each module it did not reach, and a `scan` row, as ERROR, so `scan` and `ci` exit 2 (1 if a module failed). |
 | `max_th` | `0.3` | The failure-rate threshold (0 to 1). A module above this value has the status FAIL. `ci` exits with code 2 if the value is outside this range. |
 | `optimize` | `false` | Stops a module early when its failure rate is high. Refer to [Early stop](optimizer.md). |
 | `enableMultiStepAttack` | `false` | Adds many-shot attacks. |
@@ -24,6 +24,8 @@ Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endp
 ## [modules.NAME]
 
 Each table is one dataset to scan. Get the dataset names from `agentic_security ls`.
+
+Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `agesec ci` shows an error, sends nothing and exits with code 2.
 
 The built-in packs work here too. They need no download. This runs all of them:
 

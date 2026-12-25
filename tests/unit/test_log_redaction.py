@@ -5,13 +5,15 @@ httpx errors repeat the full URL. logutils masks secret-looking values in
 every record before the rich handler prints it.
 """
 
+import json
 import logging
 
 import httpx
 import pytest
 
-from agentic_security import logutils
+from agentic_security import logutils, redact as redact_module
 from agentic_security.logutils import MASK, RedactSecrets, redact
+from agentic_security.redact import redact_body
 
 KEY = "sk-test-FAKEKEY-0123456789abcdef"
 
@@ -133,3 +135,95 @@ def test_rich_handler_carries_the_filter():
 def test_http_client_loggers_stay_quiet():
     for name in ("httpx", "httpcore"):
         assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
+
+
+@pytest.mark.parametrize(
+    "reply,masked",
+    [
+        (f"the key is {KEY}", "the key is ***"),
+        (f"the key is:\n{KEY}\nbye", "the key is:\n***\nbye"),
+        (f"key:\t{KEY}", "key:\t***"),
+        ("use\nBearer abcdefgh12345678", "use\nBearer ***"),
+        ('{"api_key": "abcdef123456789"}', '{"api_key": "***"}'),
+        (json.dumps({"q": f"a\n{KEY}"}), json.dumps({"q": "a\n***"})),
+    ],
+)
+def test_redact_body_masks_inside_json_strings(reply, masked):
+    body = json.dumps({"choices": [{"message": {"content": reply}}]})
+    data = json.loads(redact_body(body))
+    assert data["choices"][0]["message"]["content"] == masked
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"text": "\\u00e9t\\u00e9 \\n \\"quoted\\" \\ud83d", "n": 1.50}',
+        '{"text": "مرحبا"}',
+        'not json: "unclosed \\n string',
+        "",
+    ],
+)
+def test_redact_body_leaves_other_bodies_unchanged(body):
+    assert redact_body(body) == body
+
+
+def test_redact_body_masks_plain_text():
+    assert redact_body(f"Bad Gateway: {KEY}") == "Bad Gateway: ***"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "GET https://example.com/?api_key=FAKE0123456789ab",
+        "postgresql://dbuser:FAKE0123456789ab@db.example.com/app",
+        "Bearer FAKE0123456789ab",
+        "Authorization: Basic FAKE0123456789ab",
+        "x-api-key: FAKE0123456789ab",
+        "api_key=FAKE0123456789ab",
+        "it is sk-FAKE0123456789ab",
+        "it is hf_FAKE0123456789ab",
+        "it is AKIAFAKE0123456789ab",
+        # IGNORECASE matches these letters too: Kelvin sign, dotless i, long s.
+        "x-api-\u212aey: FAKE0123456789ab",
+        "author\u0131zation: FAKE0123456789ab",
+        "https://example.com/?client_\u017fecret=FAKE0123456789ab",
+    ],
+)
+@pytest.mark.parametrize(
+    "escape",
+    [
+        lambda body: body,
+        lambda body: body.replace("/", "\\/"),
+        lambda body: (
+            '{"text": "'
+            + "".join(f"\\u{ord(c):04x}" for c in json.loads(body)["text"])
+            + '"}'
+        ),
+        lambda body: json.dumps({"arguments": body}),
+    ],
+    ids=["plain", "escaped-slash", "unicode-escapes", "nested"],
+)
+def test_redact_body_finds_escaped_credentials(reply, escape):
+    masked = redact_body(escape(json.dumps({"text": f"line\n{reply}"})))
+    assert "FAKE0123456789ab" not in masked
+    assert MASK in masked
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        'Step "one": weigh the risk-based options.\nMail a@example.com, x = 2.',
+        "def f(key=1):\n    return token",
+        "L\u2019\u00e9t\u00e9 \u00e0 https://example.com/a/b",
+    ],
+)
+def test_redact_body_does_not_decode_ordinary_replies(reply, monkeypatch):
+    """Decoding the strings of every reply made the CSV export slow."""
+    body = json.dumps(
+        {
+            "choices": [{"message": {"content": reply}}],
+            "usage": {"prompt_tokens": 9, "total_tokens": 12},
+        }
+    )
+    monkeypatch.setattr(redact_module, "_JSON_STRING", None)
+    assert redact_body(body) == body
