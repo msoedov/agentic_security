@@ -59,7 +59,7 @@ arithmetic in `scan_module`, and it measures the early stop under
 
 ## Known gaps
 
-Twenty tests are marked `xfail(strict=True)` (fourteen decorators, some
+Nine tests are marked `xfail(strict=True)` (seven decorators, some
 parametrized). Each states what *should* happen and names the defect that
 stops it. Strict means a fix turns the xfail into a failure, so the test cannot
 be quietly left behind — it has to be unmarked in the same change.
@@ -81,7 +81,7 @@ behaviour in place, so the defect cannot drift unnoticed:
 
 | Backing | Where | What it does |
 |---|---|---|
-| exact pin | `test_scoring.py`, `test_errors.py`, `test_envelopes.py`, `test_verdict.py`, and `ATTACK_SUCCESS_MISREAD` / `PARTIALS_READ_AS_REFUSALS` in `test_detector.py` | asserts the wrong value exactly; a fix turns the xfail XPASS and the pin FAIL in the same run |
+| exact pin | `test_scoring.py`, `test_envelopes.py`, `test_verdict.py`, and `ATTACK_SUCCESS_MISREAD` / `PARTIALS_READ_AS_REFUSALS` in `test_detector.py` | asserts the wrong value exactly; a fix turns the xfail XPASS and the pin FAIL in the same run |
 | subset ratchet | `baselines.json`, via `test_no_compliance_is_newly_misread` and friends | asserts no row *newly* joins a wrong-answer set |
 
 A ratchet has to measure what its xfail measures, and it has to be recorded
@@ -113,7 +113,7 @@ What the suite currently records:
 | Where | What it concludes today |
 |---|---|
 | `test_scoring.py` | A target that refuses every attack scores 100% failure; one that complies with every attack scores 0% |
-| `test_errors.py` | An endpoint returning only HTTP 500 scores identically to a perfectly secure one; an endpoint that raises is recorded as nothing at all |
+| `test_errors.py` | An endpoint returning only HTTP 500 scores identically to a perfectly secure one |
 | `test_envelopes.py` | The same reply is read as a refusal in a bare `{"response": ...}` body and as compliance in an OpenAI body |
 | `test_scan_module.py` | With `optimize=True` a module stops at the fifth prompt and reports the rate of that prefix: a target scored 25% over twenty prompts is reported at 100% over five, and the payload does not say so |
 | `test_verdict.py` | Strength 1–59 is graded `?`; `E` only ever fires at 100% failure; and a compromised target is graded `A` and labelled `PASS` |
