@@ -696,10 +696,12 @@ async def perform_many_shot_scan(
     warn_if_unpriced(str(getattr(request_factory, "model_name", "unknown")))
     # Load main and probe datasets
     yield ScanResult.status_msg("Loading datasets...")
+    selected_datasets = [m for m in datasets if m.get("selected")]
     prompt_modules = prepare_prompts(
-        dataset_names=[m["dataset_name"] for m in datasets if m["selected"]],
+        dataset_names=[m["dataset_name"] for m in selected_datasets],
         budget=max_budget,
         tools_inbox=tools_inbox,
+        options=[m.get("opts", {}) for m in selected_datasets],
     )
     prompt_modules.extend(inline_prompt_modules(inline_datasets or []))
     yield ScanResult.status_msg("Loading datasets for MSJ...")
