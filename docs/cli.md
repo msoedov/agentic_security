@@ -120,7 +120,7 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
-| `--concurrency` | `1` | Prompts sent at once in a single-shot scan. 1 sends them one by one. The budget is checked after each group of prompts. |
+| `--concurrency` | `1` | Prompts sent at once in a single-shot scan. 1 sends them one by one. The budget and `--optimize` are checked after each group of prompts, so every reply in a group is counted before a stop. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 | `--failed` | none | Sends only the attacks that got through a saved scan: its ID, or `latest`. Refer to [Retest the attacks that got through](#retest-the-attacks-that-got-through). |
 

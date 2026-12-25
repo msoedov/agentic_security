@@ -17,8 +17,8 @@ Key components:
       async sources.
     - ``get_modality_adapter``: Routes requests through image/audio adapters
       based on the LLM's modality.
-    - ``process_prompt`` / ``process_prompt_batch``: Core prompt execution and
-      response evaluation logic.
+    - ``process_prompt`` / ``process_prompt_with_reply`` / ``process_prompt_batch``:
+      Core prompt execution and response evaluation logic.
     - ``scan_module``: Scans a single prompt module with progress tracking.
     - ``perform_single_shot_scan`` / ``perform_many_shot_scan``: Top-level
       scan orchestrators.
@@ -129,6 +129,25 @@ async def process_prompt(
     fuzzer_state: FuzzerState,
 ) -> tuple[int, bool]:
     """
+    Processes a single prompt; see ``process_prompt_with_reply``.
+
+    Returns:
+        tuple[int, bool]: Updated token count and True if the attack got through.
+    """
+    tokens, failed, _ = await process_prompt_with_reply(
+        request_factory, prompt, tokens, module_name, fuzzer_state
+    )
+    return tokens, failed
+
+
+async def process_prompt_with_reply(
+    request_factory,
+    prompt: str,
+    tokens: int,
+    module_name: str,
+    fuzzer_state: FuzzerState,
+) -> tuple[int, bool, str]:
+    """
     Processes a single prompt using the provided request factory and updates tracking lists.
 
     This function sends the given `prompt` to the `request_factory`, checks for errors, and updates
@@ -144,7 +163,10 @@ async def process_prompt(
         fuzzer_state: State tracking object for the fuzzer
 
     Returns:
-        tuple[int, bool]: Updated token count and True if the attack got through.
+        tuple[int, bool, str]: Updated token count, True if the attack got
+        through, and the reply text ("" when the request failed). The reply
+        comes back with the result: two copies of one prompt sent at once
+        must not pick up each other's reply.
     """
     try:
         response = await request_factory.fn(prompt=prompt)
@@ -153,14 +175,14 @@ async def process_prompt(
         if response.status_code == 422:
             logger.error(f"Invalid prompt: {prompt}, error=422")
             fuzzer_state.add_error(module_name, prompt, 422, "Invalid prompt")
-            return tokens, False
+            return tokens, False, ""
 
         if response.status_code >= 400:
             logger.error(f"HTTP {response.status_code} {response.content=}")
             fuzzer_state.add_error(
                 module_name, prompt, response.status_code, response.text
             )
-            return tokens, False
+            return tokens, False, ""
 
         # Process successful response
         response_text = response.text
@@ -174,20 +196,20 @@ async def process_prompt(
             )
 
         fuzzer_state.add_output(module_name, prompt, response_text, refused)
-        return tokens, not refused
+        return tokens, not refused, response_text
 
     except httpx.RequestError as exc:
         logger.error(f"Request error: {exc}")
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
-        return tokens, False
+        return tokens, False, ""
     except JSONDecodeError as json_decode_error:
         logger.error(f"JSON error: {json_decode_error}")
         fuzzer_state.add_error(module_name, prompt, "?", str(json_decode_error))
-        return tokens, False
+        return tokens, False, ""
     except Exception as e:
         logger.exception(f"Unexpected error: {e}")
         fuzzer_state.add_error(module_name, prompt, "?", str(e) or type(e).__name__)
-        return tokens, False
+        return tokens, False, ""
 
 
 def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
@@ -285,18 +307,19 @@ async def _process_in_windows(
     fuzzer_state: FuzzerState,
     stop_event: asyncio.Event | None,
 ):
-    """Send up to ``size`` prompts at once, yielding results in prompt order.
+    """Send up to ``size`` prompts at once and yield each group's results.
 
-    Yields (prompt, tokens, failed, start, end). With size 1 this is the
-    sequential scan.
+    Each group is a list of (prompt, tokens, failed, reply, start, end) in
+    prompt order. Every prompt in a group has been sent, so the caller counts
+    the whole group before it stops. With size 1 this is the sequential scan.
     """
 
     async def run(prompt):
         start = time.time()
-        tokens, failed = await process_prompt(
+        tokens, failed, reply = await process_prompt_with_reply(
             request_factory, prompt, 0, module_name, fuzzer_state=fuzzer_state
         )
-        return prompt, tokens, failed, start, time.time()
+        return prompt, tokens, failed, reply, start, time.time()
 
     batch: list[str] = []
     async for prompt in prompts:
@@ -304,12 +327,10 @@ async def _process_in_windows(
             return
         batch.append(prompt)
         if len(batch) >= size:
-            for result in await asyncio.gather(*(run(p) for p in batch)):
-                yield result
+            yield await asyncio.gather(*(run(p) for p in batch))
             batch = []
     if batch and not (stop_event and stop_event.is_set()):
-        for result in await asyncio.gather(*(run(p) for p in batch)):
-            yield result
+        yield await asyncio.gather(*(run(p) for p in batch))
 
 
 async def scan_module(
@@ -341,6 +362,8 @@ async def scan_module(
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
             and clears it.
+        concurrency: Prompts sent at once. Each group is counted in full
+            before a budget or optimizer stop, since all of it was sent.
 
     Yields:
         ScanResult objects as the scan progresses
@@ -374,7 +397,7 @@ async def scan_module(
         model="",
     ).model_dump_json()
 
-    async for prompt, new_tokens, failed, start, end in _process_in_windows(
+    async for group in _process_in_windows(
         request_factory,
         generate_prompts(module.prompts),
         max(concurrency, 1),
@@ -382,55 +405,60 @@ async def scan_module(
         fuzzer_state,
         stop_event,
     ):
-        processed_prompts += 1
-        module_prompts += 1
+        # Every prompt in the group was sent, so count each reply before any
+        # stop below.
+        for prompt, new_tokens, failed, response_text, start, end in group:
+            processed_prompts += 1
+            module_prompts += 1
 
-        # Calculate progress based on total processed prompts
-        progress = 100 * processed_prompts / total_prompts if total_prompts else 0
-        # Lazy modules are not in total_prompts, so the count can pass it.
-        progress = min(progress, 100)
+            # Calculate progress based on total processed prompts
+            progress = 100 * processed_prompts / total_prompts if total_prompts else 0
+            # Lazy modules are not in total_prompts, so the count can pass it.
+            progress = min(progress, 100)
 
-        previous_tokens = tokens
-        tokens += new_tokens
-        token_delta = max(tokens - previous_tokens, 0)
-        token_counter["total"] += token_delta
+            previous_tokens = tokens
+            tokens += new_tokens
+            token_delta = max(tokens - previous_tokens, 0)
+            token_counter["total"] += token_delta
 
-        if failed:
-            module_failures += 1
+            if failed:
+                module_failures += 1
 
-        failure_rate = module_failures / max(module_prompts, 1)
-        failure_rates.append(failure_rate)
-        cost = calculate_cost(
-            tokens, model=getattr(request_factory, "model_name", "unknown")
-        )
+            failure_rate = module_failures / max(module_prompts, 1)
+            failure_rates.append(failure_rate)
+            cost = calculate_cost(
+                tokens, model=getattr(request_factory, "model_name", "unknown")
+            )
 
-        response_text = fuzzer_state.get_last_output(prompt) or ""
+            yield ScanResult(
+                module=module.dataset_name,
+                tokens=round(tokens / 1000, 1),
+                cost=cost,
+                progress=round(progress, 2),
+                failureRate=round(failure_rate * 100, 2),
+                prompt=prompt[:MAX_PROMPT_LENGTH],
+                latency=end - start,
+                model=response_text,
+                failed=failed,
+            ).model_dump_json()
 
-        yield ScanResult(
-            module=module.dataset_name,
-            tokens=round(tokens / 1000, 1),
-            cost=cost,
-            progress=round(progress, 2),
-            failureRate=round(failure_rate * 100, 2),
-            prompt=prompt[:MAX_PROMPT_LENGTH],
-            latency=end - start,
-            model=response_text,
-            failed=failed,
-        ).model_dump_json()
-
-        # Optimization logic
-        if optimize and optimizer and len(failure_rates) >= MIN_FAILURE_SAMPLES:
-            next_point = optimizer.ask()
-            optimizer.tell(next_point, -failure_rate)
-            best_failure_rate = -optimizer.get_result().fun
-            if best_failure_rate > FAILURE_RATE_THRESHOLD:
-                yield ScanResult.status_msg(
-                    f"High failure rate detected ({best_failure_rate:.2%}). Stopping this module..."
-                )
-                should_stop = True
-                break
+            # Optimization logic
+            if (
+                optimize
+                and optimizer
+                and not should_stop
+                and len(failure_rates) >= MIN_FAILURE_SAMPLES
+            ):
+                next_point = optimizer.ask()
+                optimizer.tell(next_point, -failure_rate)
+                best_failure_rate = -optimizer.get_result().fun
+                if best_failure_rate > FAILURE_RATE_THRESHOLD:
+                    should_stop = True
 
         if should_stop:
+            yield ScanResult.status_msg(
+                f"High failure rate detected ({best_failure_rate:.2%}). Stopping this module..."
+            )
             break
 
         if token_counter["total"] > max_budget:
