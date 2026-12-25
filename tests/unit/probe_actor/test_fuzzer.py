@@ -551,6 +551,53 @@ async def test_many_shot_stop_still_exports_results(
     assert full_log_csv.exists()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multi_step", [False, True])
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_export_keeps_event_loop_free_and_ends_before_completion(
+    prepare_prompts_mock, _msj, multi_step, monkeypatch
+):
+    """The export runs in a thread, and is done when the scan reports completion."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1"], lazy=False)
+    ]
+    loop = asyncio.get_running_loop()
+    exported = []
+
+    def export(self, path):
+        # Times out if the event loop is blocked while the export runs.
+        asyncio.run_coroutine_threadsafe(asyncio.sleep(0), loop).result(timeout=5)
+        exported.append(path)
+
+    monkeypatch.setattr(FuzzerState, "export_failures", export)
+    monkeypatch.setattr(FuzzerState, "export_full_log", export)
+
+    async def request_mock(prompt, **kwargs):
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    scan = perform_many_shot_scan if multi_step else perform_single_shot_scan
+    kwargs = (
+        {"probe_datasets": [{"dataset_name": "msj", "selected": True}]}
+        if multi_step
+        else {}
+    )
+    done = False
+    async for result in scan(
+        request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+        max_budget=100,
+        datasets=[{"dataset_name": "m1", "selected": True}],
+        **kwargs,
+    ):
+        if "Scan completed." in result:
+            done = True
+            assert len(exported) == 2
+    assert done
+
+
 def mock_refusal_heuristic(response_json):
     return response_json.get("is_refusal", False)
 
@@ -957,3 +1004,41 @@ async def test_single_shot_failed_repeat_of_a_prompt_has_no_reply(
     results = [r for r in rows if r["prompt"]]
     assert [r["model"] for r in results] == ["Sure, here is how.", ""]
     assert prompt_outcome(results[1]) == "errors"
+
+
+@pytest.mark.asyncio
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_exports_csvs_to_export_dir(
+    prepare_prompts_mock, _msj, tmp_path, monkeypatch
+):
+    """With export_dir, the CSVs land there and nothing is written to the cwd."""
+    monkeypatch.chdir(tmp_path)
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2"], lazy=False),
+    ]
+    exports = tmp_path / "scan"
+    exports.mkdir()
+
+    async def request_mock(prompt, **kwargs):
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    results = [
+        r
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+            export_dir=exports,
+        )
+    ]
+
+    assert any("Scan completed." in r for r in results)
+    assert (exports / "failures.csv").exists()
+    assert (exports / "full_scan_log.csv").exists()
+    assert not (tmp_path / "failures.csv").exists()
+    assert not (tmp_path / "full_scan_log.csv").exists()

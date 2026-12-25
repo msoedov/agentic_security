@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import fire
+from fire import core, inspectutils
 
 from agentic_security import cli_output, logutils  # noqa: F401, sets up logging
 from agentic_security.cli_output import Pretty, print_error
@@ -20,12 +21,14 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
+lazy from agentic_security.config import SettingsMixin, get_config
 lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
 lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
+lazy from agentic_security.primitives import Settings
 lazy from agentic_security.toolkit import catalog
 lazy from agentic_security.toolkit import scan as toolkit
 lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
@@ -81,12 +84,40 @@ def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
 
 
+def _require_file_name(flag, value):
+    """Exit 2 when fire read a bare file flag such as --sarif as True."""
+    if value is True:
+        print_error(f"{flag} needs a file name")
+        raise SystemExit(2)
+
+
+def _check_port(port) -> int:
+    """Reject a port that the server cannot listen on."""
+    is_number = isinstance(port, int) and not isinstance(port, bool)
+    if not is_number or not 1 <= port <= 65535:
+        print_error(f"port must be a number from 1 to 65535, got {port!r}")
+        raise SystemExit(2)
+    return port
+
+
 @contextlib.contextmanager
 def _exit_2_on_error():
     try:
         yield
     except (OSError, ValueError) as exc:
         print_error(f"{type(exc).__name__}: {exc}")
+        raise SystemExit(2) from None
+
+
+def _check_config():
+    """Exit 2 if agentic_security.toml cannot be read.
+
+    Importing the scanner reads the config, so check it first.
+    """
+    try:
+        get_config()
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot use {SettingsMixin.default_path}: {exc}")
         raise SystemExit(2) from None
 
 
@@ -187,6 +218,7 @@ class CLI:
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
+        no_chart: bool = False,
     ):
         """
         Start the web UI and the built-in mock LLM (alias: s).
@@ -198,9 +230,21 @@ class CLI:
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            no_chart (bool): Turn off the report chart in the web UI and
+                ``POST /plot.jpeg``.
         """
+        if isinstance(host, bool) or not str(host).strip():
+            print_error("--host needs a value.")
+            raise SystemExit(2)
+        if isinstance(port, bool) or not isinstance(port, int):
+            print_error("--port needs an integer.")
+            raise SystemExit(2)
+        if isinstance(origin, bool):
+            print_error("--origin needs a value.")
+            raise SystemExit(2)
         if safe:
             _enable_safe_mode()
+        Settings.DISABLE_CHART = bool(no_chart)
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
@@ -221,6 +265,7 @@ class CLI:
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
+        _check_config()
         _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
@@ -232,6 +277,7 @@ class CLI:
             force (bool): Overwrite an existing agentic_security.toml.
         """
         sys.path.append(os.path.dirname("."))
+        port = _check_port(port)
         if not force and os.path.exists(SecurityScanner.default_path):
             raise SystemExit(
                 f"{SecurityScanner.default_path} already exists; "
@@ -247,6 +293,10 @@ class CLI:
             search (str): Only names containing this text.
             json (bool): Print a JSON array.
         """
+        # fire reads a bare --search as True.
+        if isinstance(search, bool):
+            print_error("--search needs a value")
+            raise SystemExit(2)
         sys.path.append(os.path.dirname("."))
         SecurityScanner().list_checks(as_json=json, search=str(search))
 
@@ -268,6 +318,10 @@ class CLI:
             sarif: Write SARIF 2.1.0 (no replies) to this file.
             sarif_location: File the SARIF findings point at.
         """
+        _require_file_name("-o", o)
+        _require_file_name("--data", data)
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         with _exit_2_on_error():
             saved = scans.load(str(run))
             if not saved:
@@ -407,6 +461,8 @@ class CLI:
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
         """
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         if safe:
             _enable_safe_mode()
         if max_th is None:
@@ -414,6 +470,8 @@ class CLI:
         try:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
+            scans.check_max_budget(max_budget)
+            scans.check_optimize(optimize)
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
@@ -481,8 +539,28 @@ class CLI:
         else:
             toolkit.print_summary(summary)
         if sarif:
-            _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            try:
+                _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            except OSError as exc:
+                print_error(f"Cannot write SARIF to {sarif}: {exc}")
+                raise SystemExit(2) from None
         raise SystemExit(summary["exit_code"])
+
+
+def _unknown_flag(command, args: list[str]) -> str | None:
+    """The first flag in ``args`` that ``command`` does not have.
+
+    fire reports it only after the command has run. Its own parser decides, so
+    short forms, ``--flag=value`` and ``--noflag`` mean the same in both places.
+    """
+    args, _ = fire.parser.SeparateFlagArgs(args)
+    try:
+        _, unknown, _ = core._ParseKeywordArgs(
+            args, inspectutils.GetFullArgSpec(command)
+        )
+    except core.FireError:
+        return None  # An ambiguous short form: fire stops at it by itself.
+    return unknown[0].split("=")[0] if unknown else None
 
 
 def main(program: str = "agentic_security"):
@@ -492,12 +570,24 @@ def main(program: str = "agentic_security"):
     accept the same commands.
     """
     args = sys.argv[1:] or ["server"]
+    if args[0] == "help" and len(args) > 1:
+        args = [args[1], "--help"]
     if args[0] in ("--help", "-h", "help"):
         print(HELP)
         return
     args[0] = ALIASES.get(args[0], args[0])
+    if "--" not in args:
+        args = ["--help" if arg == "-h" else arg for arg in args]
     # An instance, not the class: fire then finds the methods.
-    fire.Fire(CLI(), command=args, name=program)
+    cli = CLI()
+    if command := getattr(cli, args[0].replace("-", "_"), None):
+        flag = _unknown_flag(command, args[1:])
+        if flag in ("--help", "-h"):
+            args[1:] = ["--help"]
+        elif flag:
+            print_error(f"Unknown flag {flag}. Try: {program} {args[0]} --help")
+            raise SystemExit(2)
+    fire.Fire(cli, command=args, name=program)
 
 
 def agesec():
