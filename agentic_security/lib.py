@@ -3,6 +3,8 @@ import copy
 import json
 from datetime import datetime
 
+from pydantic import ValidationError
+
 from agentic_security import cli_output
 from agentic_security.cli_output import print_error
 from agentic_security.config import SettingsMixin
@@ -203,20 +205,34 @@ class SecurityScanner(SettingsMixin):
             d["selected"] = True
         llm_spec = str(self.get_config_value("general.llmSpec") or "")
         load_cli_secrets(llm_spec, configured=self.get_config_value("secrets", {}))
+        settings = {
+            "llmSpec": llm_spec,
+            "maxBudget": self.get_config_value("general.maxBudget", 1_000_000),
+            "optimize": self.get_config_value("general.optimize", False),
+            "enableMultiStepAttack": self.get_config_value(
+                "general.enableMultiStepAttack", False
+            ),
+        }
+        # Exit 1 means an attack got through, so a config the scan cannot use
+        # must be caught here instead of crashing it.
         try:
             LLMSpec.from_string(llm_spec)
+            Scan(**settings)
         except InvalidHTTPSpecError as exc:
             print_error(f"Cannot use llmSpec in {self.default_path}: {exc}")
             return EXIT_CODES["error"]
+        except ValidationError as exc:
+            # Name the settings but not their values, which can be credentials.
+            problems = "; ".join(
+                f"general.{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                for error in exc.errors()
+            )
+            print_error(f"Cannot use {self.default_path}: {problems}")
+            return EXIT_CODES["error"]
         detailed_results = self.scan(
-            llmSpec=llm_spec,
-            maxBudget=self.get_config_value("general.maxBudget", 1_000_000),
+            **settings,
             datasets=datasets,
             max_th=self.get_config_value("general.max_th"),
-            optimize=self.get_config_value("general.optimize", False),
-            enableMultiStepAttack=self.get_config_value(
-                "general.enableMultiStepAttack", False
-            ),
         )
 
         failed = [
