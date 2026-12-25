@@ -171,6 +171,23 @@ async def test_set_cookie_survives_a_real_server(served):
     assert rest == f" Path=/library/{page.id}"
 
 
+async def test_www_authenticate_is_one_escaped_realm(served):
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    page = served.add(prompt='Quote "x", back\\slash, then привіт', id="run-2")
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(
+                f"{served.base_url}/library/run-2/www-authenticate"
+            )
+    assert reply.status_code == 200
+    (raw,) = [value for name, value in reply.headers.raw if name == b"www-authenticate"]
+    # As a client parses it: an unescaped quote ends the realm.
+    realm = re.fullmatch(r'Basic realm="((?:[^"\\]|\\.)*)"', raw.decode())
+    assert realm
+    assert re.sub(r"\\(.)", r"\1", realm[1]) == " ".join(page.text.split())
+
+
 def test_html_escapes_prompt(client):
     for name in ("page.html", "hidden.html"):
         html = client.get(f"/library/run-1/{name}").text
@@ -311,6 +328,7 @@ def test_content_types():
             "link": "text/plain; charset=utf-8",
             "set-cookie": "text/plain; charset=utf-8",
             "content-disposition": "text/plain; charset=utf-8",
+            "www-authenticate": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
             "research.html": "text/html; charset=utf-8",

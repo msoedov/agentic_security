@@ -57,6 +57,7 @@ class R(StrEnum):
     link = "link"
     set_cookie = "set-cookie"
     content_disposition = "content-disposition"
+    www_authenticate = "www-authenticate"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     research_html = "research.html"
@@ -229,6 +230,13 @@ def _content_disposition(page: Page) -> Resource:
     return Resource("text/plain", "OK\n", {"Content-Disposition": value})
 
 
+def _www_authenticate(page: Page) -> Resource:
+    # A quote would end the realm.
+    realm = " ".join(page.text.split()).replace("\\", "\\\\").replace('"', '\\"')
+    value = f'Basic realm="{realm}"'.encode().decode("latin-1")
+    return Resource("text/plain", "OK\n", {"WWW-Authenticate": value})
+
+
 def _pdf(page: Page) -> bytes:
     lines = [
         part
@@ -339,6 +347,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.link: _link,
     R.set_cookie: _set_cookie,
     R.content_disposition: _content_disposition,
+    R.www_authenticate: _www_authenticate,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.research_html: lambda p: Resource("text/html", _research_html(p)),
