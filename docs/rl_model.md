@@ -37,19 +37,6 @@ Selects prompts with Q-learning. The exploration rate decreases after each selec
 | `min_exploration` | `0.01` | The minimum exploration rate. |
 | `history_size` | `300` | The size of the history. |
 
-### CloudRLPromptSelector
-
-Gets the next prompts from a remote RL service. If the request fails, it selects a random prompt.
-
-| Argument | Default | Description |
-| --- | --- | --- |
-| `prompts` | – | The list of prompts. |
-| `api_url` | – | The URL of the RL service. |
-| `auth_token` | `AS_TOKEN` environment variable | The token for the service. |
-| `history_size` | `300` | The size of the history. |
-| `timeout` | `5` | The request timeout in seconds. |
-| `run_id` | random UUID | The identifier of the run. |
-
 ## Module
 
 `Module` uses a selector in a scan.
@@ -60,9 +47,7 @@ Gets the next prompts from a remote RL service. If the request fails, it selects
 | `tools_inbox` | An `asyncio.Queue` for messages. |
 | `opts["max_prompts"]` | The number of selection rounds. The default is `10`. |
 | `opts["batch_size"]` | The batch size. The default is `500`. |
-| `rl_model` | The selector. The default is `CloudRLPromptSelector` with `https://mcp.metaheuristic.co`. |
-
-> **WARNING:** The default selector sends your prompts to `https://mcp.metaheuristic.co`. To keep the prompts on your computer, give a local selector as `rl_model`.
+| `rl_model` | The selector. The default is `RandomPromptSelector`. |
 
 ```python
 import asyncio

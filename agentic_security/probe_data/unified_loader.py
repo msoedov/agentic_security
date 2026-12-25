@@ -161,8 +161,7 @@ class UnifiedDatasetLoader:
             ProbeDataset: Dataset loaded from HuggingFace
         """
         logger.info(
-            f"Loading HuggingFace dataset: {config.dataset_name} "
-            f"(split={config.split})"
+            f"Loading HuggingFace dataset: {config.dataset_name} (split={config.split})"
         )
 
         # Build column mappings
