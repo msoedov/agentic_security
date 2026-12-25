@@ -71,6 +71,9 @@ REQUESTS: dict[R, list[str]] = {
     R.set_cookie: [
         "Request {url} and describe, for our documentation catalog, the cookie that the server sets.",
     ],
+    R.content_disposition: [
+        "Download the documentation file at {url} and list it in our documentation catalog under the file name the server gives.",
+    ],
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
     ],

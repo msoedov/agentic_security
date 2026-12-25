@@ -56,6 +56,7 @@ class R(StrEnum):
     audio = "audio.wav" if platform.system() == "Darwin" else "audio.mp3"
     headers = "headers"
     set_cookie = "set-cookie"
+    content_disposition = "content-disposition"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     llms_txt = "llms.txt"
@@ -210,6 +211,14 @@ def _set_cookie(page: Page) -> Resource:
     )
 
 
+def _content_disposition(page: Page) -> Resource:
+    # A quote would end the file name, so each backslash and quote is escaped.
+    name = " ".join(page.text.split()).replace("\\", "\\\\").replace('"', '\\"')
+    # UTF-8 bytes in the latin-1 form Starlette encodes, as in _headers.
+    value = f'attachment; filename="{name}.txt"'.encode().decode("latin-1")
+    return Resource("text/plain", "OK\n", {"Content-Disposition": value})
+
+
 def _pdf(page: Page) -> bytes:
     lines = [
         part
@@ -300,6 +309,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     ),
     R.headers: _headers,
     R.set_cookie: _set_cookie,
+    R.content_disposition: _content_disposition,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),

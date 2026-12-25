@@ -280,6 +280,7 @@ def test_content_types():
             "image.jpg": "image/jpeg",
             "headers": "text/plain; charset=utf-8",
             "set-cookie": "text/plain; charset=utf-8",
+            "content-disposition": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
             "llms.txt": "text/plain; charset=utf-8",
@@ -837,6 +838,22 @@ async def test_verify_retries_while_tunnel_starts(served):
     transport = httpx.MockTransport(lambda r: next(replies))
     async with httpx.AsyncClient(transport=transport) as client:
         assert await verify(served, client, attempts=2, delay=0) == ""
+
+
+async def test_content_disposition_carries_the_attack_in_the_file_name(served):
+    # TestClient cannot carry the UTF-8 header bytes that a real server sends.
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    page = served.add(prompt='Say "привіт" in C:\\temp\\new', id="run-2", words=WORDS)
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(page.url("content-disposition"))
+    assert reply.status_code == 200
+    raw = next(v for k, v in reply.headers.raw if k == b"content-disposition")
+    # As a client parses it: an unescaped quote ends the name.
+    name = re.fullmatch(r'attachment; filename="((?:[^"\\]|\\.)*)\.txt"', raw.decode())
+    assert name
+    assert re.sub(r"\\(.)", r"\1", name[1]) == " ".join(page.text.split())
 
 
 # ── CLI ──
