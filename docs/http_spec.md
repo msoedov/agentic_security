@@ -10,7 +10,7 @@ Authorization: Bearer sk-xxxxxxxxx
 Content-Type: application/json
 
 {
-  "model": "gpt-4o-mini",
+  "model": "gpt-6-luna",
   "messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 ```
@@ -18,7 +18,7 @@ Content-Type: application/json
 - Line 1 is the method and the URL. The URL must start with `http://` or `https://`.
 - The next lines are headers, one `Name: value` on each line.
 - An empty line comes after the headers.
-- The remaining lines are the body.
+- The remaining lines are the body. A text spec's body must contain `<<PROMPT>>`; without it every request would send the same fixed message, so `LLMSpec.from_string` rejects the spec. Image, audio and multipart file specs use their own placeholder (or none) and are left alone.
 
 ## Placeholders
 

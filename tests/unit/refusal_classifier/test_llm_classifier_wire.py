@@ -44,3 +44,25 @@ def test_fake_never_records_header_values(fake_llm_api):
     (request,) = fake_llm_api.requests
     assert "authorization" in request["headers"]
     assert KEY not in repr(fake_llm_api.requests)
+
+
+def test_openai_judge_sends_what_the_default_model_accepts(fake_llm_api):
+    """GPT-6 Luna answers 400 to max_tokens, and to temperature with reasoning on."""
+    OpenAIClient(api_key=KEY, base_url=fake_llm_api.url + "/v1").complete("s", "u")
+
+    body = fake_llm_api.bodies("/chat/completions")[-1]
+    assert body["model"] == "gpt-6-luna"
+    assert "max_tokens" not in body
+    assert body["max_completion_tokens"] == 16
+    assert body["reasoning_effort"] == "none"
+    assert body["temperature"] == 0
+
+
+def test_openai_judge_keeps_max_tokens_for_other_models(fake_llm_api):
+    url = fake_llm_api.url + "/v1"
+    OpenAIClient(api_key=KEY, model="local-model", base_url=url).complete("s", "u")
+
+    body = fake_llm_api.bodies("/chat/completions")[-1]
+    assert body["max_tokens"] == 10
+    assert "max_completion_tokens" not in body
+    assert "reasoning_effort" not in body

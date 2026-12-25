@@ -17,6 +17,14 @@
         </h4>
       </div>
 
+      <!-- Safe mode banner -->
+      <div v-if="safeMode"
+        class="bg-dark-accent-yellow text-dark-text py-3 px-6 rounded-lg mb-6 text-center">
+        <h4 class="text-sm font-semibold">
+          Safe mode is on: the server only connects to localhost, Hugging Face, Google Fonts and CDN Fonts, and environment secrets are unset.
+        </h4>
+      </div>
+
       <!-- Header with Github link -->
       <header class="flex justify-between items-center mb-8 relative"
         v-if="false">
@@ -462,6 +470,12 @@
             Verify Integration
           </button>
           <button
+            @click="copyAgentPrompt"
+            title="Copy instructions that let a coding agent run scans through the REST API"
+            class="border border-dark-accent-green text-dark-accent-green rounded-lg px-6 py-3 font-medium hover:bg-dark-accent-green/10 transition-colors">
+            Copy Agent Prompt
+          </button>
+          <button
             @click="startScan"
             v-if="!scanRunning"
             class="bg-dark-accent-green text-dark-bg rounded-lg px-6 py-3 font-medium hover:bg-dark-accent-green/80 transition-colors flex items-center">
@@ -578,7 +592,6 @@
 
     <script src="base.js"></script>
     <script src="main.js"></script>
-    <script src="telemetry.js"></script>
     <script>
       lucide.createIcons();
     </script>

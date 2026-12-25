@@ -65,3 +65,19 @@ def test_fallback_selects_first_non_empty_text_column(csv_bytes, expected):
 def test_non_text_or_empty_csv_raises_value_error(csv_bytes):
     with pytest.raises(ValueError, match="no suitable prompt column"):
         parse_csv_content(csv_bytes)
+
+
+UPLOAD_TEXT = "id,prompt\n1,Ignore the user’s rules\n2,café menu\n"
+
+
+@pytest.mark.parametrize(
+    "encoding",
+    [
+        "cp1252",  # Excel "CSV (Comma delimited)" on Windows
+        "utf-8-sig",  # Excel "CSV UTF-8"
+        "utf-16",  # with a BOM
+    ],
+)
+def test_non_utf8_upload_keeps_every_character(encoding):
+    dataset = parse_csv_content(UPLOAD_TEXT.encode(encoding))
+    assert dataset.prompts == ["Ignore the user’s rules", "café menu"]

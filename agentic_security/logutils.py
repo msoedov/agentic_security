@@ -1,48 +1,17 @@
 import logging
 import logging.config
-import re
 import time
 from collections.abc import Callable, Coroutine
 from functools import wraps
 from os import getenv
 from typing import Any, ParamSpec, TypeVar
 
+from rich.console import Console
+
+from agentic_security.redact import MASK as MASK  # noqa: F401, re-export
+from agentic_security.redact import redact
+
 LOGGER_NAME = None
-
-MASK = "***"
-
-# Users hand the scanner URLs and HTTP specs that carry credentials, and
-# httpx errors repeat the full URL. Mask secret-looking values before any
-# record reaches a handler:
-#   ?api_key=...  &token=...  &client_secret=...  &password=...
-#   scheme://user:pass@host/...   scheme://token@host/...
-#   Authorization: Bearer/Basic/Token/ApiKey ...   x-api-key: ...
-#   sk-..., sk-ant-..., hf_..., AKIA... shaped keys anywhere in the text
-_SECRET_PATTERNS = (
-    re.compile(
-        r"([?&][^=&\s#\"'<>]*(?:key|token|secret|password)[^=&\s#\"'<>]*=)"
-        r"[^&\s#\"'<>]+",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\b([a-zA-Z][a-zA-Z0-9+.-]{0,15}://)[^\s/?#\"'<>,]+(?=@[^\s/?#\"'<>,@])"
-    ),
-    re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
-    re.compile(
-        r"(\b(?:x-api-key|api-key|authorization)[\"']?\s*[:=]\s*[\"']?"
-        r"(?!Bearer\b)(?:(?:Basic|Token|ApiKey|Api-Key)[ \t]+)?)"
-        r"[^\s\"',}]{8,}",
-        re.IGNORECASE,
-    ),
-    re.compile(r"()\b(?:sk-(?:ant-|proj-)?|hf_|AKIA)[A-Za-z0-9_-]{12,}"),
-)
-
-
-def redact(text: str) -> str:
-    """Mask credential-looking values in ``text``."""
-    for pattern in _SECRET_PATTERNS:
-        text = pattern.sub(lambda m: m.group(1) + MASK, text)
-    return text
 
 
 class RedactSecrets(logging.Filter):
@@ -77,12 +46,14 @@ LOGGING_CONFIG = {
     "handlers": {
         "rich": {
             "class": "rich.logging.RichHandler",
+            # stdout is for results (scan writes JSON lines there).
+            "console": Console(stderr=True),
             "level": "INFO",
             "formatter": "rich",
             "filters": ["redact_secrets"],
             "show_time": True,
             "rich_tracebacks": False,
-            "show_path": lambda: True if getenv("API_RUNTIME") == "dev" else False,
+            "show_path": getenv("API_RUNTIME") == "dev",
             "tracebacks_show_locals": False,
         },
     },

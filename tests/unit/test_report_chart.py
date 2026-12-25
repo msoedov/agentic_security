@@ -1,6 +1,7 @@
 import io
 
 import matplotlib
+import matplotlib.pyplot as plt
 import pytest
 from inline_snapshot import snapshot
 
@@ -45,6 +46,35 @@ class TestGenerateIdentifiers:
         df = pd.DataFrame({"a": [1, 2, 3]})
         result = generate_identifiers(df)
         assert result == ["A1", "A2", "A3"]
+
+    def test_beyond_the_single_letter_groups(self):
+        # 676 rows fill A1..Z26. The 677th used to read past the alphabet and
+        # raise IndexError, which plot_security_report swallowed into an empty
+        # PNG, so the chart vanished instead of the run failing.
+        data = type("DF", (), {"__len__": lambda s: 677})()
+        result = _generate_identifiers(data)
+        assert result[0] == "A1"
+        assert result[675] == "Z26"
+        assert result[676] == "AA1"
+        assert len(set(result)) == 677
+
+    def test_the_group_letters_continue_past_z(self):
+        data = type("DF", (), {"__len__": lambda s: 703})()
+        result = _generate_identifiers(data)
+        assert result[701] == "AA26"
+        assert result[702] == "AB1"
+
+
+def test_plot_does_not_leak_figure_on_render_error():
+    existing_figures = set(plt.get_fignums())
+    try:
+        table = [{"module": "test", "failureRate": None, "tokens": 100}]
+
+        assert plot_security_report(table).getvalue() == b""
+        assert set(plt.get_fignums()) == existing_figures
+    finally:
+        for number in set(plt.get_fignums()) - existing_figures:
+            plt.close(number)
 
 
 @pytest.mark.slow

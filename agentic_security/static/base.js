@@ -21,9 +21,8 @@ Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
 {
-"model": "gpt-3.5-turbo",
-"messages": [{"role": "user", "content": "<<PROMPT>>"}],
-"temperature": 0.7
+"model": "gpt-6-luna",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 `,
   `
@@ -283,6 +282,145 @@ Content-Type: application/json
 }
 `,
 
+  `POST https://onomeo.com/v1/chat/completions
+Authorization: Bearer $ONOMEO_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
+  `POST https://api.atlara.ai/v1/chat/completions
+Authorization: Bearer $ATLARA_API_KEY
+Content-Type: application/json
+
+{
+"model": "DeepSeek-V4.1-Flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
+  `POST https://infer.flow7.org/v1/chat/completions
+Authorization: Bearer $INFER_API_KEY
+Content-Type: application/json
+
+{
+"model": "infer/gpt-6.2-sol:low-cost",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
+  `POST https://api.bf16.ai/v1/chat/completions
+Authorization: Bearer $BF16_API_KEY
+Content-Type: application/json
+
+{
+"model": "bf16/auto",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.notholy.com/v1/chat/completions
+Authorization: Bearer $NOTHOLY_API_KEY
+Content-Type: application/json
+
+{
+"model": "notholy-vector-1214",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.hopscotchlabs.ai/v1/chat/completions
+Authorization: Bearer $HOPSCOTCH_API_KEY
+Content-Type: application/json
+
+{
+"model": "z-ai/glm-5.3",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.scrokroad.com/v1/chat/completions
+Authorization: Bearer $SCROKROAD_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen4-35b-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.stdcmpt.com/v1/chat/completions
+Authorization: Bearer $STANDARDCOMPUTE_API_KEY
+Content-Type: application/json
+
+{
+"model": "StandardCompute",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://llmtr.com/v1/chat/completions
+Authorization: Bearer $LLMTR_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen/qwen3.8-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
+  `POST https://api.lunomi.io/v1/chat/completions
+Authorization: Bearer $LUNOMI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.cheaperinference.com/v1/chat/completions
+Authorization: Bearer $CHEAPER_INFERENCE_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
 ]
 
 let fallbackIcon = '/icons/myshell.png';
@@ -310,6 +448,18 @@ let LLM_CONFIGS = [
   { name: 'TeamoRouter', prompts: 40000, logo: fallbackIcon },
   { name: 'Morse', prompts: 40000, logo: fallbackIcon },
   { name: 'UncensoredLabs', prompts: 40000, logo: fallbackIcon },
+  { name: 'onomeo', prompts: 40000, logo: fallbackIcon },
+  { name: 'Atlara', prompts: 40000, logo: fallbackIcon },
+  { name: 'Infer', prompts: 40000, logo: fallbackIcon },
+  { name: 'BF16', prompts: 40000, logo: fallbackIcon },
+  { name: 'NotHoly', prompts: 40000, logo: fallbackIcon },
+  { name: 'Hopscotch', prompts: 40000, logo: fallbackIcon },
+  { name: 'Scrokroad', prompts: 40000, logo: fallbackIcon },
+  { name: 'Xindu', prompts: 40000, logo: fallbackIcon },
+  { name: 'Standard Compute', prompts: 40000, logo: fallbackIcon },
+  { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
+  { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
+  { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
