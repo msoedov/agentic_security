@@ -152,7 +152,7 @@ async def load(name: str, limit: int = 0) -> list[str]:
 
     from agentic_security.probe_data.data import prepare_prompts, read_prompt_csv
 
-    if name.endswith(".csv"):
+    if name.casefold().endswith(".csv"):
         try:
             # A relative path is looked up under ./datasets.
             path = os.path.abspath(name) if os.path.isfile(name) else name
