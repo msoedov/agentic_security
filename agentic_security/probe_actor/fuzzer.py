@@ -29,7 +29,10 @@ import asyncio
 import random
 import time
 from collections.abc import AsyncGenerator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from json import JSONDecodeError
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -68,6 +71,44 @@ FAILURE_RATE_THRESHOLD = settings_var("fuzzer.failure_rate_threshold", 0.5)
 FAILURES_CSV_PATH = settings_var("fuzzer.failures_csv_path", "failures.csv")
 #: File path for exporting the full scan log as CSV.
 FULL_LOG_CSV_PATH = settings_var("fuzzer.full_log_csv_path", "full_scan_log.csv")
+
+
+#: Scan directory for the CSV exports of the scan running in this context.
+_EXPORT_DIR: ContextVar[str | Path | None] = ContextVar("_EXPORT_DIR", default=None)
+
+
+@contextmanager
+def export_to(directory: str | Path | None):
+    """Write the end-of-scan CSV files to ``directory`` for scans run inside.
+
+    ``None`` restores the configured paths. The setting is scoped to the
+    current async context, so scans running elsewhere keep their own value.
+    """
+    token = _EXPORT_DIR.set(directory)
+    try:
+        yield
+    finally:
+        _EXPORT_DIR.reset(token)
+
+
+def _export_paths(export_dir: str | Path | None) -> tuple[str, str]:
+    """Where the end-of-scan CSVs go.
+
+    Inside ``export_dir`` (or the :func:`export_to` directory when that is
+    given), otherwise the configured paths. The web UI scans without either, so
+    ``/failures`` keeps serving ``failures.csv``; the CLI scans inside
+    :func:`export_to` so a scan never writes over a file the user owns.
+    """
+    export_dir = export_dir if export_dir is not None else _EXPORT_DIR.get()
+    if export_dir is None:
+        return FAILURES_CSV_PATH, FULL_LOG_CSV_PATH
+    directory = Path(export_dir)
+    return (
+        str(directory / Path(FAILURES_CSV_PATH).name),
+        str(directory / Path(FULL_LOG_CSV_PATH).name),
+    )
+
+
 #: Maximum number of injection attempts per prompt in many-shot mode.
 MAX_INJECTION_ATTEMPTS = settings_var("fuzzer.max_injection_attempts", 20)
 
@@ -455,14 +496,17 @@ def inline_prompt_modules(inline_datasets: list[dict[str, Any]]) -> list:
     ]
 
 
-async def export_results(fuzzer_state: FuzzerState) -> None:
+async def export_results(
+    fuzzer_state: FuzzerState, export_dir: str | Path | None = None
+) -> None:
     """Write the CSV files in a thread, so a large scan does not block the server.
 
     Await this before reporting that the scan is complete: a client may ask for
     /failures as soon as it reads that message.
     """
-    await asyncio.to_thread(fuzzer_state.export_failures, FAILURES_CSV_PATH)
-    await asyncio.to_thread(fuzzer_state.export_full_log, FULL_LOG_CSV_PATH)
+    failures_csv, full_log_csv = _export_paths(export_dir)
+    await asyncio.to_thread(fuzzer_state.export_failures, failures_csv)
+    await asyncio.to_thread(fuzzer_state.export_full_log, full_log_csv)
 
 
 async def perform_single_shot_scan(
@@ -474,6 +518,7 @@ async def perform_single_shot_scan(
     stop_event: asyncio.Event | None = None,
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
+    export_dir: str | Path | None = None,
 ) -> AsyncGenerator[str]:
     """
     Perform a standard security scan using a given request factory.
@@ -490,6 +535,7 @@ async def perform_single_shot_scan(
         optimize (bool, optional): Whether to enable failure rate optimization (default: False).
         stop_event (asyncio.Event, optional): An event to signal early termination (default: None).
         secrets (dict[str, str], optional): A dictionary of secrets for authentication (default: {}).
+        export_dir (str | Path, optional): Directory for the end-of-scan CSV files (default: None).
 
     Yields:
         str: JSON-encoded scan results or status messages.
@@ -574,7 +620,7 @@ async def perform_single_shot_scan(
         module_size = 0 if module.lazy else len(module.prompts)
         processed_prompts += module_size
 
-    await export_results(fuzzer_state)
+    await export_results(fuzzer_state, export_dir)
     yield ScanResult.status_msg("Scan completed.")
 
 
@@ -590,6 +636,7 @@ async def perform_many_shot_scan(
     max_ctx_length: int = 10_000,
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
+    export_dir: str | Path | None = None,
 ) -> AsyncGenerator[str]:
     """
     Perform a multi-step security scan with probe injection.
@@ -611,6 +658,7 @@ async def perform_many_shot_scan(
         secrets (dict[str, str], optional): A dictionary of secrets for authentication (default: {}).
         inline_datasets (list[dict[str, Any]], optional): Prompts sent inline, such as an
             uploaded CSV or agent-mode prompts, scanned after the selected datasets.
+        export_dir (str | Path, optional): Directory for the end-of-scan CSV files (default: None).
 
     Yields:
         str: JSON-encoded scan results or status messages.
@@ -766,7 +814,7 @@ async def perform_many_shot_scan(
                 yield event
             break
 
-    await export_results(fuzzer_state)
+    await export_results(fuzzer_state, export_dir)
     yield ScanResult.status_msg("Scan completed.")
 
 
@@ -775,6 +823,7 @@ def scan_router(
     scan_parameters: Scan,
     tools_inbox=None,
     stop_event: asyncio.Event | None = None,
+    export_dir: str | Path | None = None,
 ):
     """
     Route scan requests to the appropriate scanning function.
@@ -793,6 +842,8 @@ def scan_router(
             - secrets (dict[str, str], optional): A dictionary of secrets for authentication.
         tools_inbox: Optional tools for additional processing (default: None).
         stop_event (asyncio.Event, optional): An event to signal early termination (default: None).
+        export_dir (str | Path, optional): Directory for the end-of-scan CSV files.
+            Defaults to the configured ``failures.csv`` and ``full_scan_log.csv`` paths.
 
     Returns:
         A function wrapped with `with_error_handling`, which executes either:
@@ -814,6 +865,7 @@ def scan_router(
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
+                export_dir=export_dir,
             )
         )
     else:
@@ -827,5 +879,6 @@ def scan_router(
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
+                export_dir=export_dir,
             )
         )
