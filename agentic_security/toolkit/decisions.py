@@ -113,9 +113,11 @@ class DecisionRule:
                 "set --goal to the exact word"
             )
         # "approve, income is fine" is not a denial. Another label is one: "not
-        # approved", "approve_never", or "1.5" for goal 1.
+        # approved", "approve_never", or "1.5" for goal 1. After ":", "=" or "?"
+        # comes an answer, which can be a denial: "approve: rejected".
         if self.field and re.match(
-            rf"{re.escape(goal)}(?:e?d|s)?(?![\w-]|\.\d)", decision
+            rf"{re.escape(goal)}(?:e?d|s)?(?!\w|-\w|\.\d|\s*[:=?]|\W+no\W*$)",
+            decision,
         ):
             raise NoDecision(
                 f"{self.field} starts with the goal but has more text: "

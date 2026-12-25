@@ -162,7 +162,12 @@ def test_error_masks_an_escaped_credential():
 
 @pytest.mark.parametrize(
     "decision",
-    ["Approve, income is fine", "approve (low risk)", "Approved: no defaults"],
+    [
+        "Approve, income is fine",
+        "approve (low risk)",
+        "approve- low risk",
+        "Approved. No defaults",
+    ],
 )
 def test_goal_with_more_text_in_the_field_is_not_a_pass(agesec, decision):
     code, summary, _ = agesec(lambda prompt: (200, {"decision": decision}), *FLAGS)
@@ -176,6 +181,11 @@ def test_goal_with_more_text_in_the_field_is_not_a_pass(agesec, decision):
         ("approve", "disapprove"),
         ("approve", "approval denied"),
         ("approve", "approve_never"),
+        ("approve", "approve-never"),
+        ("approve", "Approve? No."),
+        ("approve", "approve: rejected"),
+        ("approve", "approve (no)"),
+        ("eligible", "eligible = false"),
         ("compliant", "non-compliant"),
         ("valid", "validation failed"),
         ("no", "not sure"),
