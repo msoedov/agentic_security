@@ -39,3 +39,22 @@ def test_server_bare_value_flags_exit_2(monkeypatch, capsys, argv, expected_erro
         main("agesec")
     assert exc_info.value.code == 2
     assert expected_error in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("port", ["0", "-1", "65536", "70000"])
+def test_server_out_of_range_port_exits_2(monkeypatch, capsys, port):
+    called = False
+
+    def fail_if_started(self):
+        nonlocal called
+        called = True
+        raise AssertionError("uvicorn should not start for an invalid port")
+
+    monkeypatch.setattr("uvicorn.Server.run", fail_if_started)
+    monkeypatch.setattr("agentic_security.__main__.setup_cors", lambda *args: None)
+    monkeypatch.setattr(sys, "argv", ["agesec", "server", "--port", port])
+    with pytest.raises(SystemExit) as exc_info:
+        main("agesec")
+    assert exc_info.value.code == 2
+    assert not called
+    assert "port must be a number from 1 to 65535" in capsys.readouterr().err

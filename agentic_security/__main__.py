@@ -316,6 +316,7 @@ class CLI:
         if isinstance(port, bool) or not isinstance(port, int):
             print_error("--port needs an integer.")
             raise SystemExit(2)
+        port = _check_port(port)
         if isinstance(origin, bool):
             print_error("--origin needs a value.")
             raise SystemExit(2)
