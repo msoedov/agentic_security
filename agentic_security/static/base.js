@@ -420,6 +420,17 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://api.trustedrouter.com/v1/chat/completions
+Authorization: Bearer $TRUSTEDROUTER_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -460,6 +471,7 @@ let LLM_CONFIGS = [
   { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
   { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
   { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
+  { name: 'TrustedRouter', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {

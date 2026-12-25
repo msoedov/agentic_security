@@ -397,6 +397,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.trustedrouter.com/v1/chat/completions
+Authorization: Bearer $TRUSTEDROUTER_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -632,6 +643,7 @@ LLM_CONFIGS = [
     {"name": "LLMTR", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Lunomi", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Cheaper Inference", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "TrustedRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
