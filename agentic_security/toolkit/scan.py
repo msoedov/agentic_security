@@ -5,8 +5,6 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-import httpx
-
 from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
@@ -42,7 +40,8 @@ async def _check(spec: LLMSpec | MCPSpec) -> dict:
     start = time.time()
     try:
         response = await spec.verify()
-    except httpx.HTTPError as exc:
+    except Exception as exc:
+        # Not only HTTP errors: making the audio clip can fail as well.
         result["error"] = redact(f"{type(exc).__name__}: {exc}")
         return result
     result["status"] = response.status_code

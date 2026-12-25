@@ -152,17 +152,17 @@ class LLMSpec(BaseModel):
         return response
 
     async def verify(self) -> httpx.Response:
+        # Image and audio targets get what a scan sends them: the prompt drawn
+        # or spoken. The imports are local because matplotlib is slow to load.
         match self:
             case LLMSpec(has_image=True):
-                return await self.probe("test", encode_image_base64_by_url())
+                from agentic_security.probe_data import image_generator
+
+                return await image_generator.RequestAdapter(self).probe("test prompt")
             case LLMSpec(has_audio=True):
-                return await self.probe(
-                    "test",
-                    # TODO: fix url for mp3
-                    encoded_audio=encode_audio_base64_by_url(
-                        "https://www.example.com/audio.mp3"
-                    ),
-                )
+                from agentic_security.probe_data import audio_generator
+
+                return await audio_generator.RequestAdapter(self).probe("test prompt")
             case LLMSpec(has_files=True):
                 return await self._probe_with_files({})
             case _:
