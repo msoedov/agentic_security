@@ -1,23 +1,17 @@
-# Getting Started
+# Getting started
 
-Welcome to Agentic Security! This guide will help you get started with using the tool.
+1. Install the package. Refer to [Installation](installation.md).
+2. Start the web UI:
 
-## Quick Start
+    ```bash
+    agentic_security server
+    ```
 
-1. Ensure you have completed the [installation](installation.md) steps.
-1. Run the following command to start the application:
-   ```bash
-   agentic_security
-   ```
-1. Access the application at `http://localhost:8718`.
+    The server uses `http://127.0.0.1:8718` by default.
 
-## Basic Usage
+3. To scan without the UI, do these steps:
+    1. Create `agentic_security.toml` with `agentic_security init` (it refuses to overwrite an existing file unless you pass `--force`).
+    2. Change `llmSpec` in the file to the request for your endpoint.
+    3. Run `agentic_security ci`.
 
-- To view available commands, use:
-  ```bash
-  agentic_security --help
-  ```
-
-## Next Steps
-
-Explore the [Configuration](configuration.md) section to customize your setup.
+For more data, refer to [CLI reference](cli.md) and [Configuration](configuration.md).

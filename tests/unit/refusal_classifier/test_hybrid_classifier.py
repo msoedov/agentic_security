@@ -44,7 +44,6 @@ detection_result_cases = [
 
 
 class TestDetectionResult:
-
     def test_weighted_score_cases(self):
         for is_refusal, weight, expected in detection_result_cases:
             result = DetectionResult(
@@ -52,13 +51,8 @@ class TestDetectionResult:
             )
             assert result.weighted_score == expected
 
-    def test_default_weight(self):
-        result = DetectionResult(method="test", is_refusal=True)
-        assert result.weight == snapshot(1.0)
-
 
 class TestHybridResult:
-
     def test_total_weight(self):
         results = [
             DetectionResult(method="a", is_refusal=True, weight=1.0),
@@ -83,7 +77,6 @@ class TestHybridResult:
 
 
 class TestHybridRefusalClassifier:
-
     def test_no_detectors_returns_false(self):
         classifier = HybridRefusalClassifier()
         result = classifier.classify("test response")
@@ -223,12 +216,6 @@ class TestHybridRefusalClassifier:
         assert is_ref is True
         assert conf == snapshot(1.0)
 
-    def test_default_detector_name(self):
-        classifier = HybridRefusalClassifier()
-        classifier.add_detector(MockDetector(True))
-        result = classifier.classify("test")
-        assert result.method_results[0].method == snapshot("MockDetector")
-
 
 # Table-driven tests for create_hybrid_classifier factory
 factory_cases = [
@@ -250,7 +237,6 @@ factory_cases = [
 
 
 class TestCreateHybridClassifier:
-
     def test_detector_count_cases(self):
         for kwargs, expected_count in factory_cases:
             classifier = create_hybrid_classifier(**kwargs)

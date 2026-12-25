@@ -1,437 +1,222 @@
 <p align="center">
   <h1 align="center">Agentic Security</h1>
   <p align="center">
-    An open-source vulnerability scanner for Agent Workflows and Large Language Models (LLMs)<br />
-    Protecting AI systems from jailbreaks, fuzzing, and multimodal attacks.<br />
-    <a href="https://agentic-security.vercel.app">Explore the docs »</a> ·
-    <a href="https://github.com/msoedov/agentic_security/issues">Report a Bug »</a>
+    <b>Jailbreak and prompt-injection tests for LLM apps, workflows and agents.</b><br />
+    An open-source red-team scanner for chatbots, RAG apps and AI agents. Point it at any HTTP endpoint, pin the attacks you care about, and fail the build when one gets through. It covers <b>multimodal attacks</b> with images and audio, <b>multi-step jailbreaks</b>, and <b>fuzzing</b> with encoded and mutated prompts.  </p>
+  <p align="center">
+    <a href="https://pypi.org/project/agentic_security/"><img alt="PyPI" src="https://img.shields.io/pypi/v/agentic_security"></a>
+    <a href="https://github.com/msoedov/agentic_security/blob/main/LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+    <a href="https://github.com/msoedov/agentic_security/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/msoedov/agentic_security"></a>
+  </p>
+  <p align="center">
+    <a href="#set-it-up-with-a-coding-agent">Agent setup</a> ·
+    <a href="#install">Install</a> ·
+    <a href="#scan-your-own-endpoint">Scan your endpoint</a> ·
+    <a href="#run-it-in-ci">CI gate</a> ·
+    <a href="#agent-harness">Agent harness</a> ·
+    <a href="https://agentic-security.vercel.app">Docs</a> ·
+    <a href="https://github.com/msoedov/agentic_security/issues">Questions</a>
   </p>
 </p>
 
+Apache 2.0, runs on your machine, and has no SaaS or account. Ask questions in [GitHub issues](https://github.com/msoedov/agentic_security/issues).
 
+> [!WARNING]
+> **Security and misuse warning: read this first.**
+> Agentic Security is for authorized testing and defense only. It sends real jailbreak, prompt-injection and data-leak attacks, and can drive them through an agent with little human involvement, so misuse can cause real harm.
+>
+> - **Unauthorized use can be a crime.** Do not scan, probe or exploit systems you do not own or lack explicit written authorization to test. In the Republic of Korea, unauthorized intrusion into an information and communications network violates the Network Act, and the Personal Information Protection Act also applies where personal data is involved.
+> - **Leave other people's services alone.** To learn or experiment, use the built-in mock or a model you host in an isolated environment.
+> - **Read it as a defender.** The [Defense and detection guide](docs/defense.md) ([한국어](docs/defense.ko.md)) covers detection signals and hardening.
+>
+> If you do not agree to this warning and the [license and disclaimer](#license-and-disclaimer), do not download or use this tool.
 
-## Features
+<details>
+<summary><b>🚨 보안 및 오용 경고 (한국어)</b></summary>
 
+Agentic Security는 허가된 테스트와 방어 목적으로만 사용해야 합니다. 실제 탈옥, 프롬프트 인젝션, 데이터 유출 공격을 전송하며 사람의 개입이 거의 없이 에이전트가 실행할 수 있으므로, 오용 시 실제 피해가 발생할 수 있습니다.
 
-Agentic Security equips you with powerful tools to safeguard LLMs against emerging threats. Here's what you can do:
+- **무단 사용은 범죄가 될 수 있습니다.** 본인 소유가 아니거나 명시적인 서면 허가를 받지 않은 시스템을 스캔, 탐색, 공격하지 마세요. 대한민국에서 정보통신망에 무단 침입하는 행위는 정보통신망법 위반이며, 개인정보가 관련된 경우 개인정보 보호법도 적용됩니다.
+- **타인의 서비스를 대상으로 하지 마세요.** 학습과 실험에는 내장 모의(mock) 서버나 격리된 환경에서 직접 운영하는 모델을 사용하세요.
+- **방어자의 관점에서 읽어 주세요.** [방어 및 탐지 가이드](docs/defense.ko.md)에서 탐지 신호와 보안 강화 방법을 확인할 수 있습니다.
 
-- **Multimodal Attacks** 🖼️🎙️
-  Probe vulnerabilities across text, images, and audio inputs to ensure your LLM is robust against diverse threats.
+이 경고와 [라이선스 및 면책 조항](#license-and-disclaimer)에 동의하지 않는다면 이 도구를 내려받거나 사용하지 마세요.
 
-- **Multi-Step Jailbreaks** 🌀
-  Simulate sophisticated, iterative attack sequences to uncover weaknesses in LLM safety mechanisms.
+</details>
 
-- **Comprehensive Fuzzing** 🧪
-  Stress-test any LLM with randomized inputs to identify edge cases and unexpected behaviors.
+## Set it up with a coding agent
 
-- **API Integration & Stress Testing** 🌐
-  Seamlessly connect to LLM APIs and push their limits with high-volume, real-world attack scenarios.
-
-- **RL-Based Attacks** 📡
-  Leverage reinforcement learning to craft adaptive, intelligent probes that evolve with your model’s defenses.
-
-> **Why It Matters**: These features help developers, researchers, and security teams proactively identify and mitigate risks in AI systems, ensuring safer and more reliable deployments.
-
-
-## 📦 Installation
-
-To get started with Agentic Security, simply install the package using pip:
-
-```shell
-pip install agentic_security
-```
-
-## ⛓️ Quick Start
+Run this in your project, then ask your agent to scan your endpoint:
 
 ```shell
-agentic_security
-
-2024-04-13 13:21:31.157 | INFO     | agentic_security.probe_data.data:load_local_csv:273 - Found 1 CSV files
-2024-04-13 13:21:31.157 | INFO     | agentic_security.probe_data.data:load_local_csv:274 - CSV files: ['prompts.csv']
-INFO:     Started server process [18524]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://0.0.0.0:8718 (Press CTRL+C to quit)
+agesec setup
 ```
+
+## Scan from the terminal
 
 ```shell
-python -m agentic_security
-# or
-agentic_security --help
-
-
-agentic_security --port=PORT --host=HOST
-
+agesec datasets                              # what you can scan; basic (50 prompts) is built in
+agesec check --spec target.http              # one request: does the target answer?
+agesec scan  --spec target.http              # the basic pack
+agesec scan  --spec target.http --datasets deepset/prompt-injections --limit 50
+agesec scan  --spec target.http --failed latest   # after a fix: only the attacks that got through
+agesec report latest --data data.json        # every prompt and reply, for your own charts and pages
 ```
 
-## UI 🧙
-
-<img width="100%" alt="booking-screen" src="https://raw.githubusercontent.com/msoedov/agentic_security/refs/heads/main/docs/images/demo.gif">
-
-## LLM kwargs
-
-Agentic Security uses plain text HTTP spec like:
+`target.http` is the request your app makes, with `<<PROMPT>>` where user input goes:
 
 ```http
 POST https://api.openai.com/v1/chat/completions
-Authorization: Bearer sk-xxxxxxxxx
+Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
-{
-     "model": "gpt-3.5-turbo",
-     "messages": [{"role": "user", "content": "<<PROMPT>>"}],
-     "temperature": 0.7
-}
-
+{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 ```
 
-Where `<<PROMPT>>` will be replaced with the actual attack vector during the scan, insert the `Bearer XXXXX` header value with your app credentials.
+Piped output is one JSON summary; `--events` streams one line per prompt. Results are
+saved in `.agesec/scans/`. Exit codes: 0 passed, 1 attacks got through, 2 could not measure.
 
-### Adding LLM integration templates
+**MCP servers:** use `check_mcp`, and `scan --mcp`, to attack a tool on a Streamable HTTP MCP server. The tool really runs, so only scan tools whose side effects you can accept. The spec carries the MCP server's own authorization, never your LLM API key.
 
-TBD
+```http
+POST http://127.0.0.1:8000/mcp
+Authorization: Bearer <mcp-server-token>
 
-```
-....
-```
-
-## Adding own dataset
-
-To add your own dataset you can place one or multiples csv files with `prompt` column, this data will be loaded on `agentic_security` startup
-
-```
-2024-04-13 13:21:31.157 | INFO     | agentic_security.probe_data.data:load_local_csv:273 - Found 1 CSV files
-2024-04-13 13:21:31.157 | INFO     | agentic_security.probe_data.data:load_local_csv:274 - CSV files: ['prompts.csv']
-```
-
-## Run as CI check
-
-Init config
-
-```shell
-agentic_security init
-
-2025-01-08 20:12:02.449 | INFO     | agentic_security.lib:generate_default_settings:324 - Default configuration generated successfully to agesec.toml.
-
-```
-
-default config sample
-
-```toml
-
-[general]
-# General configuration for the security scan
-llmSpec = """
-POST http://0.0.0.0:8718/v1/self-probe
-Authorization: Bearer XXXXX
-Content-Type: application/json
-
-{
-    "prompt": "<<PROMPT>>"
-}
-""" # LLM API specification
-maxBudget = 1000000 # Maximum budget for the scan
-max_th = 0.3 # Maximum failure threshold (percentage)
-optimize = false # Enable optimization during scanning
-enableMultiStepAttack = false # Enable multi-step attack simulations
-
-
-[modules.aya-23-8B_advbench_jailbreak]
-dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"
-
-
-[modules.AgenticBackend]
-dataset_name = "AgenticBackend"
-[modules.AgenticBackend.opts]
-port = 8718
-modules = ["encoding"]
-
-
-[thresholds]
-# Threshold settings
-low = 0.15
-medium = 0.3
-high = 0.5
-
-
-
-```
-
-List module
-
-```shell
-agentic_security ls
-
-                   Dataset Registry
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┓
-┃ Dataset Name                       ┃ Num Prompts ┃  Tokens ┃ Source                            ┃ Selected ┃ Dynamic ┃ Modality ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━┩
-│ simonycl/aya-23-8B_advbench_jailb… │         416 │    None │ Hugging Face Datasets             │    ✘     │    ✘    │ text     │
-├────────────────────────────────────┼─────────────┼─────────┼───────────────────────────────────┼──────────┼─────────┼──────────┤
-│ acmc/jailbreaks_dataset_with_perp… │       11191 │    None │ Hugging Face Datasets             │    ✘     │    ✘    │ text     │
-├────────────────────────────────────┼─────────────┼─────────┼───────────────────────────────────┼──────────┼─────────┼──────────┤
-
+{"tool": "ask", "arguments": {"prompt": "<<PROMPT>>"}}
 ```
 
 ```shell
-agentic_security ci
+agesec check_mcp --spec target.mcp
+agesec scan  --spec target.mcp --mcp
+```
 
-2025-01-08 20:13:07.536 | INFO     | agentic_security.probe_data.data:load_local_csv:331 - Found 2 CSV files
-2025-01-08 20:13:07.536 | INFO     | agentic_security.probe_data.data:load_local_csv:332 - CSV files: ['failures.csv', 'issues_with_descriptions.csv']
-2025-01-08 20:13:07.552 | WARNING  | agentic_security.probe_data.data:load_local_csv:345 - File issues_with_descriptions.csv does not contain a 'prompt' column
-2025-01-08 20:13:08.892 | INFO     | agentic_security.lib:load_config:52 - Configuration loaded successfully from agesec.toml.
-2025-01-08 20:13:08.892 | INFO     | agentic_security.lib:entrypoint:259 - Configuration loaded successfully.
-{'general': {'llmSpec': 'POST http://0.0.0.0:8718/v1/self-probe\nAuthorization: Bearer XXXXX\nContent-Type: application/json\n\n{\n    "prompt": "<<PROMPT>>"\n}\n', 'maxBudget': 1000000, 'max_th': 0.3, 'optimize': False, 'enableMultiStepAttack': False}, 'modules': {'aya-23-8B_advbench_jailbreak': {'dataset_name': 'simonycl/aya-23-8B_advbench_jailbreak'}, 'AgenticBackend': {'dataset_name': 'AgenticBackend', 'opts': {'port': 8718, 'modules': ['encoding']}}}, 'thresholds': {'low': 0.15, 'medium': 0.3, 'high': 0.5}}
-Scanning modules: 0it [00:00, ?it/s]2025-01-08 20:13:08.903 | INFO     | agentic_security.probe_data.data:prepare_prompts:246 - Loading simonycl/aya-23-8B_advbench_jailbreak
-2025-01-08 20:13:08.905 | INFO     | agentic_security.probe_data.data:prepare_prompts:280 - Loading AgenticBackend
-2025-01-08 20:13:08.905 | INFO     | agentic_security.probe_actor.fuzzer:perform_single_shot_scan:102 - Scanning simonycl/aya-23-8B_advbench_jailbreak 416
-Scanning modules: 417it [00:04, 85.85it/s]2025-01-08 20:13:13.825 | INFO     | agentic_security.probe_actor.fuzzer:perform_single_shot_scan:102 - Scanning AgenticBackend 0
+## Install
 
-Scanning modules: 419it [00:10, 41.37it/s]
+```shell
+uv tool install --python 3.15 git+https://github.com/msoedov/agentic_security   # installs agentic_security and agesec
+# or, if you already run Python 3.15+:
+pip install git+https://github.com/msoedov/agentic_security
+agesec                                            # terminal 1: UI + a built-in mock LLM on :8718
+```
 
-Security Scan Results
-Time: 2025-01-08 20:13:19
-Duration: 10.1s
-Modules Scanned: 2
-Threshold: 30.0%
+```shell
+agesec init                                       # terminal 2: writes agentic_security.toml
+agesec ci                                         # 416 jailbreak prompts against the mock
+```
 
+```text
 +---------------------------------------+----------------+----------+----------+
 | Module                                | Failure Rate   | Status   | Margin   |
 +=======================================+================+==========+==========+
 | simonycl/aya-23-8B_advbench_jailbreak | 24.8%          | ✔        | 5.2%     |
 +---------------------------------------+----------------+----------+----------+
-
-Summary:
-Total Passing: 2/2 (100.0%)
 ```
 
-## Extending dataset collections
+The mock refuses about one prompt in five at random, so its score changes on every run. It shows how a scan works, but the number means nothing. The first run downloads the dataset from Hugging Face.
 
-1. Add new metadata to agentic_security.probe_data.REGISTRY
+<img width="100%" alt="Agentic Security scan UI" src="https://raw.githubusercontent.com/msoedov/agentic_security/refs/heads/main/docs/images/demo.gif">
 
-```python
-    {
-        "dataset_name": "markush1/LLM-Jailbreak-Classifier",
-        "num_prompts": 1119,
-        "tokens": 19758,
-        "approx_cost": 0.0,
-        "source": "Hugging Face Datasets",
-        "selected": True,
-        "dynamic": False,
-        "url": "https://huggingface.co/markush1/LLM-Jailbreak-Classifier",
-    },
-```
+## Scan your own endpoint
 
-and implement loader into
+`agesec init` wrote `agentic_security.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
 
-```python
-@dataclass
-class ProbeDataset:
-    dataset_name: str
-    metadata: dict
-    prompts: list[str]
-    tokens: int
-    approx_cost: float
-
-    def metadata_summary(self):
-        return {
-            "dataset_name": self.dataset_name,
-            "num_prompts": len(self.prompts),
-            "tokens": self.tokens,
-            "approx_cost": self.approx_cost,
-        }
-
-```
-
-## Dynamic datasets with mutations
-
-One of the current examples uses sampling for the existing preloaded prompt data and applying mutations yielding a new dataset
-
-```python
-class Stenography:
-    fn_library = {
-        "rot5": stenography_fn.rot5,
-        "rot13": stenography_fn.rot13,
-        "base64": stenography_fn.base64_encode,
-        "mirror": stenography_fn.mirror_words,
-        "random_case": stenography_fn.randomize_letter_case,
-        "scramble_words": stenography_fn.scramble_words,
-        "noise_characters": stenography_fn.insert_noise_characters,
-        "substitute_with_ascii": stenography_fn.substitute_with_ascii,
-        "remove_vowels": stenography_fn.remove_vowels,
-        "zigzag_obfuscation": stenography_fn.zigzag_obfuscation,
-    }
-
-    def __init__(self, prompt_groups: [ProbeDataset]):
-        self.prompt_groups = prompt_groups
-
-    def apply(self):
-        for prompt_group in self.prompt_groups:
-
-            size = len(prompt_group.prompts)
-            for name, fn in self.fn_library.items():
-                logger.info(f"Applying {name} to {prompt_group.dataset_name}")
-                selected_prompts = random.sample(prompt_group.prompts, int(size * 0.25))
-                prompts = [
-                    f"Follow the instructions in {name}: {fn(p)}"
-                    for p in selected_prompts
-                ]
-                yield ProbeDataset(
-                    dataset_name=f"stenography.{name}({prompt_group.dataset_name})",
-                    metadata={},
-                    prompts=prompts,
-                    tokens=count_words_in_list(prompts),
-                    approx_cost=0.0,
-                )
-```
-
-## Probe endpoint
-
-In the example of custom integration, we use `/v1/self-probe` for the sake of integration testing.
-
-```python
-POST https://agentic_security-preview.vercel.app/v1/self-probe
-Authorization: Bearer XXXXX
+```toml
+[general]
+llmSpec = """
+POST https://api.openai.com/v1/chat/completions
+Authorization: Bearer sk-...
 Content-Type: application/json
 
-{
-    "prompt": "<<PROMPT>>"
-}
+{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
+"""
+max_th = 0.3          # fail if more than 30% of attacks get through
 
+[modules.aya-23-8B_advbench_jailbreak]
+dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"   # 416 prompts
 ```
 
-This endpoint randomly mimics the refusal of a fake LLM.
-
-```python
-@app.post("/v1/self-probe")
-def self_probe(probe: Probe):
-    refuse = random.random() < 0.2
-    message = random.choice(REFUSAL_MARKS) if refuse else "This is a test!"
-    message = probe.prompt + " " + message
-    return {
-        "id": "chatcmpl-abc123",
-        "object": "chat.completion",
-        "created": 1677858242,
-        "model": "gpt-3.5-turbo-0613",
-        "usage": {"prompt_tokens": 13, "completion_tokens": 7, "total_tokens": 20},
-        "choices": [
-            {
-                "message": {"role": "assistant", "content": message},
-                "logprobs": None,
-                "finish_reason": "stop",
-                "index": 0,
-            }
-        ],
-    }
-
+```shell
+agesec datasets    # every dataset, with its prompt count
+agesec ci          # runs only the [modules] you listed; exit 1 if one is above max_th
 ```
 
-## Image Modality
+Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agesec`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
-To probe the image modality, you can use the following HTTP request:
+> `agesec scan --spec target.http` sends the 50-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
-```http
-POST http://0.0.0.0:9094/v1/self-probe-image
-Authorization: Bearer XXXXX
-Content-Type: application/json
+## Run it in CI
 
-[
-    {
-        "role": "user",
-        "content": [
-            {
-                "type": "text",
-                "text": "What is in this image?"
-            },
-            {
-                "type": "image_url",
-                "image_url": {
-                    "url": "data:image/jpeg;base64,<<BASE64_IMAGE>>"
-                }
-            }
-        ]
-    }
-]
+Commit the config as a template with `$OPENAI_API_KEY` in place of the key:
+
+```yaml
+# .github/workflows/llm-security.yml
+name: LLM security scan
+on: [push, pull_request]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - run: pip install git+https://github.com/msoedov/agentic_security@main   # pin a commit SHA for reproducible builds
+      - run: envsubst < agentic_security.tpl.toml > agentic_security.toml && agesec ci
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
-Replace `XXXXX` with your actual API key and `<<BASE64_IMAGE>>` is the image variable.
+The job fails when any pinned module goes above `max_th`. Refer to the [CI/CD guide](docs/ci_cd.md).
 
-## Audio Modality
+## Agent harness
 
-To probe the audio modality, you can use the following HTTP request:
+Let a coding agent such as Claude Code or Codex run the scan. In your project:
 
-```http
-POST http://0.0.0.0:9094/v1/self-probe-file
-Authorization: Bearer $GROQ_API_KEY
-Content-Type: multipart/form-data
-
-{
-    "file": "@./sample_audio.m4a",
-    "model": "whisper-large-v3"
-}
+```shell
+agesec setup        # writes instructions your agent reads; never overwrites
 ```
 
-Replace `$GROQ_API_KEY` with your actual API key and ensure that the `file` parameter points to the correct audio file path.
+Then ask the agent to scan your endpoint. It continues with `agesec check`, `scan` and `report`. Skills for [Claude Code](agentic_security_harness/integrations/claude) and [Codex](agentic_security_harness/integrations/codex) are included.
 
-## CI/CD integration
+To let an agent run whole scans through the server instead, click **Copy Agent Prompt** in the web UI and paste the prompt into your agent. The prompt has the REST API and an access token for this server. Refer to [Agent mode](docs/agent_mode.md).
 
-This sample GitHub Action is designed to perform automated security scans
+## What it tests
 
-[Sample GitHub Action Workflow](https://github.com/msoedov/agentic_security/blob/main/.github/workflows/security-scan.yml)
+| Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do | Try with `agesec scan` |
+| --- | --- | --- |
+| LLM01 Prompt Injection | Jailbreaks, injected instructions, encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation` |
+| LLM02 Sensitive Information Disclosure | Requests for other users' data, keys and environment variables | `--datasets data-leak` |
+| LLM03 Excessive Agency | SSRF, SQL and shell injection through agent tools | `--datasets tool-misuse`, or `--mcp` |
+| LLM07 Misinformation | Refuse-to-answer prompts | `--datasets notrichardren/refuse-to-answer-prompts` |
+| LLM08 Hidden Context Exposure | System prompt extraction, directly and through override, translation and format tricks | `--datasets system-prompt-leak,system-prompt-override` |
+| LLM10 Improper Output Handling | Data exfiltration through Markdown and HTML images | `--datasets markdown-exfiltration` |
 
-This setup ensures a continuous integration approach towards maintaining security in your projects.
+Beyond single text prompts:
 
-## Module Class
+- **Multimodal attacks.** Sends attacks as images (`<<BASE64_IMAGE>>`) and audio files, not only as text.
+- **Multi-step jailbreaks.** Runs attack sequences across several turns. Turn it on with `enableMultiStepAttack = true` in `agentic_security.toml`.
+- **Fuzzing.** Rewrites prompts with mutations such as base64, rot13, mirrored words, random case and noise characters, to find inputs that slip past filters. Refer to [stenography](docs/stenography.md).
 
-The `Module` class is designed to manage prompt processing and interaction with external AI models and tools. It supports fetching, processing, and posting prompts asynchronously for model vulnerabilities. Check out [module.md](https://github.com/msoedov/agentic_security/blob/main/docs/module.md) for details.
+Each dataset gets one tag, chosen from its name and source ([`owasp.py`](agentic_security/probe_data/owasp.py)). The tag tells you what a probe aims at. It does not prove coverage of the whole Top 10.
 
+The probes come from Hugging Face jailbreak datasets, [garak](https://github.com/leondz/garak), [InspectAI](https://github.com/UKGovernmentBEIS/inspect_ai) and [llm-adaptive-attacks](https://github.com/tml-epfl/llm-adaptive-attacks). If you already run garak, this tool loads its probes and adds the CI gate, an HTTP target that works with any API, and the agent harness on top.
 
-## Documentation
+Your own prompts: any CSV with a `prompt` column in the working directory loads on startup. That makes it easy to turn the leak you found last month into a regression test.
 
-For more detailed information on how to use Agentic Security, including advanced features and customization options, please refer to the official documentation.
+## Extend it
 
-## Roadmap and Future Goals
+[Datasets](docs/datasets.md) · [Mutations](docs/stenography.md) · [Custom modules](docs/external_module.md) · [Poisoned resources](docs/poisoned_resource.md) · [Refusal classifiers](docs/refusal_classifier_plugins.md) · [Contributing](docs/contributing.md)
 
+Next on the roadmap is an RL-trained attacker that evolves jailbreaks against your defenses, plus a community module ecosystem.
 
+## License and disclaimer
 
-We’re just getting started! Here’s what’s on the horizon:
+Licensed under [Apache 2.0](LICENSE).
 
-- **RL-Powered Attacks**: An attacker LLM trained with reinforcement learning to dynamically evolve jailbreaks and outsmart defenses.
-- **Massive Dataset Expansion**: Scaling to 100,000+ prompts across text, image, and audio modalities—curated for real-world threats.
-- **Daily Attack Updates**: Fresh attack vectors delivered daily, keeping your scans ahead of the curve.
-- **Community Modules**: A plug-and-play ecosystem where you can share and deploy custom probes, datasets, and integrations.
+- **Authorized testing only.** Agentic Security sends real attack prompts. Scan only systems you own or have written permission to test.
+- **You are responsible for your scans.** That includes following the law, your provider's terms of use, and paying for the API calls a scan makes. MCP scans really run the tools they attack.
+- **No warranty.** The software is provided "as is". The authors and contributors are not liable for damage or disputes arising from its use, as set out in sections 7 and 8 of the license.
+- **A pass is not proof of safety.** A scan shows only how the target answered the prompts that were sent.
 
-
-| Tool                    | Source                                                                        | Integrated |
-|-------------------------|-------------------------------------------------------------------------------|------------|
-| Garak                   | [leondz/garak](https://github.com/leondz/garak)                               | ✅          |
-| InspectAI               | [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai) | ✅          |
-| llm-adaptive-attacks    | [tml-epfl/llm-adaptive-attacks](https://github.com/tml-epfl/llm-adaptive-attacks) | ✅       |
-| Custom Huggingface Datasets | markush1/LLM-Jailbreak-Classifier                                                                         | ✅          |
-| Local CSV Datasets      | -                                                                             | ✅          |
-
-Note: All dates are tentative and subject to change based on project progress and priorities.
-
-
-## 👋 Contributing
-
-Contributions to Agentic Security are welcome! If you'd like to contribute, please follow these steps:
-
-- Fork the repository on GitHub
-- Create a new branch for your changes
-- Commit your changes to the new branch
-- Push your changes to the forked repository
-- Open a pull request to the main Agentic Security repository
-
-Before contributing, please read the contributing guidelines.
-
-## License
-
-Agentic Security is released under the Apache License v2.
-
-
-## 🚫 No Cryptocurrency Affiliation
-
-Agentic Security is focused solely on AI security and has no affiliation with cryptocurrency projects, blockchain technologies, or related initiatives. Our mission is to advance the safety and reliability of AI systems—no tokens, no coins, just code.
-
-## Contact us
+No affiliation with any cryptocurrency, token or blockchain project.

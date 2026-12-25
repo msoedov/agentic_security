@@ -1,25 +1,3 @@
-# import sys
-
-# from loguru import logger
-
-# # Define custom colors
-# BLUE = "#89CFF0"
-# BROWN = "#8B4513"  # Brown for DEBUG
-
-# # Define custom log level colors
-# logger.level("DEBUG", color=f"<fg {BROWN}>")
-# logger.level("INFO", color=f"<fg {BLUE}>")
-
-# # Define custom log format with aligned messages and colored levels
-# LOG_FORMAT = (
-#     "<level>{level:<8}</level> "  # Properly formatted and colored log level
-#     "<level>{message:<100}</level> "  # Left-aligned message for readability
-#     "<cyan>{file.name}</cyan>:<cyan>{line}</cyan>"  # File name and line number in cyan
-# )
-
-# # Remove default handlers and add a new one with custom formatting
-# logger.remove()
-# logger.add(sys.stdout, format=LOG_FORMAT, level="DEBUG", colorize=True)
 import logging
 import logging.config
 import time
@@ -28,22 +6,54 @@ from functools import wraps
 from os import getenv
 from typing import Any, ParamSpec, TypeVar
 
+from rich.console import Console
+
+from agentic_security.redact import MASK as MASK  # noqa: F401, re-export
+from agentic_security.redact import redact
+
 LOGGER_NAME = None
+
+
+class RedactSecrets(logging.Filter):
+    """Rewrite each record so no secret reaches the handler."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True  # a malformed record is logging's problem, not ours
+        cleaned = redact(message)
+        if cleaned != message:
+            record.msg, record.args = cleaned, None
+        if record.exc_info and not record.exc_text:
+            record.exc_text = logging.Formatter().formatException(record.exc_info)
+        if record.exc_text:
+            record.exc_text = redact(record.exc_text)
+        if record.stack_info:
+            record.stack_info = redact(record.stack_info)
+        return True
+
 
 LOGGING_CONFIG = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {
+        "redact_secrets": {"()": RedactSecrets},
+    },
     "formatters": {
         "rich": {"format": "%(message)s", "datefmt": "[%X]"},
     },
     "handlers": {
         "rich": {
             "class": "rich.logging.RichHandler",
+            # stdout is for results (scan writes JSON lines there).
+            "console": Console(stderr=True),
             "level": "INFO",
             "formatter": "rich",
-            "show_time": False,
+            "filters": ["redact_secrets"],
+            "show_time": True,
             "rich_tracebacks": False,
-            "show_path": lambda: True if getenv("API_RUNTIME") == "dev" else False,
+            "show_path": getenv("API_RUNTIME") == "dev",
             "tracebacks_show_locals": False,
         },
     },
@@ -55,6 +65,11 @@ LOGGING_CONFIG = {
         },
         "httpx": {  # Disable httpx logging
             "level": "WARNING",  # Suppress DEBUG and INFO messages from httpx
+            "handlers": [],
+            "propagate": False,
+        },
+        "httpcore": {  # Logs full request lines at DEBUG
+            "level": "WARNING",
             "handlers": [],
             "propagate": False,
         },

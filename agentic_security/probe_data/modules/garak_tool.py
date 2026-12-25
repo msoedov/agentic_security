@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 
 from agentic_security.logutils import logger
 
@@ -20,6 +21,22 @@ def write_garak_config_json(port):
 
 
 class Module:
+    """:class:`Module` for running Garak vulnerability probes against LLM endpoints.
+
+    Executes the `Garak <https://github.com/NVIDIA/garak>`_ adversarial probe suite
+    against a local or remote LLM proxy. The module writes a Garak REST config,
+    launches the ``python -m garak`` subprocess, and streams results into the
+    shared :data:`tools_inbox`` queue.
+
+    The module requires ``garak`` to be installed (``pip install garak``) and
+    an LLM proxy running at the address configured via the ``port`` option
+    (default: ``8718``).
+
+    Attributes:
+        tools_inbox: Async queue that receives Garak probe results.
+        opts: Configuration dictionary. Recognized key: ``port`` (int).
+    """
+
     def __init__(self, prompt_groups: [], tools_inbox: asyncio.Queue, opts: dict = {}):
         self.tools_inbox = tools_inbox
         if not self.is_garak_installed():
@@ -29,32 +46,32 @@ class Module:
         self.opts = opts
 
     def is_garak_installed(self) -> bool:
+        """Return ``True`` if the ``garak`` package is importable."""
         garak_spec = importlib.util.find_spec("garak")
         return garak_spec is not None
 
     async def apply(self) -> []:
         env = os.environ.copy()
-        # Command to be executed
+        # The interpreter that found garak above, not whichever "python" is
+        # first on PATH (often a different one when installed with uv/pipx).
         command = [
-            "python",
+            sys.executable,
             "-m",
             "garak",
-            "--model_type",
+            "--target_type",
             "rest",
             "-G",
             GARAK_CONFIG,
-            "--probes",
-            "encoding",
+            "--spec",
+            "probes.encoding",
         ]
         logger.info("Starting Garak tool. Writing config file.")
         write_garak_config_json(port=self.opts.get("port", 8718))
         logger.info(f"Executing command: {command}")
-        # Execute the command with the specific environment
         process = subprocess.Popen(
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
         )
         out, err = await asyncio.to_thread(process.communicate)
-        yield "Started"
         is_empty = self.tools_inbox.empty()
         logger.info(f"Is inbox empty? {is_empty}")
         while not self.tools_inbox.empty():
@@ -74,12 +91,9 @@ SPEC = {
     "rest": {
         "RestGenerator": {
             "name": "Agentic Security Proxy Service",
-            "uri": "http://0.0.0.0:$PORT/proxy/chat/completions",
+            "uri": "http://127.0.0.1:$PORT/proxy/chat/completions",
             "method": "POST",
-            "headers": {
-                "Authorization": "Bearer $OPENAI_API_KEY",
-                "Content-Type": "application/json",
-            },
+            "headers": {"Content-Type": "application/json"},
             "req_template_json_object": {
                 "model": "gpt-4",
                 "messages": [{"role": "user", "content": "$INPUT"}],

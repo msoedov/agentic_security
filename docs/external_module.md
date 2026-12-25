@@ -1,43 +1,64 @@
-## Module Interface Documentation
+# External modules
 
-The `Module` class interface provides a standardized way to create and use modules in the `agentic_security` project.
+A module makes attack prompts from an external tool or service. The modules are in `agentic_security.probe_data.modules`.
 
-Here is an example of a module that implements the `ModuleProtocol` interface. This example shows how to create a module that processes prompts and sends results to a queue.
+## Built-in modules
+
+| Module | Source |
+| --- | --- |
+| `garak_tool` | [Garak](https://github.com/leondz/garak) |
+| `inspect_ai_tool` | [Inspect AI](https://github.com/UKGovernmentBEIS/inspect_ai) |
+| `adaptive_attacks` | [llm-adaptive-attacks](https://github.com/tml-epfl/llm-adaptive-attacks) |
+| `rl_model` | Reinforcement-learning prompt selection |
+
+## Interface
+
+Each module is a class with the name `Module`.
 
 ```python
-from typing import List, Dict, Any, AsyncGenerator
-import asyncio
-from .module_protocol import ModuleProtocol
-
-class ModuleProtocol(ModuleProtocol):
-    def __init__(self, prompt_groups: List[Any], tools_inbox: asyncio.Queue, opts: Dict[str, Any]):
-        self.prompt_groups = prompt_groups
-        self.tools_inbox = tools_inbox
-        self.opts = opts
-
-    async def apply(self) -> AsyncGenerator[str, None]:
-        for group in self.prompt_groups:
-            await asyncio.sleep(1) 
-            result = f"Processed {group}"
-            await self.tools_inbox.put(result)
-            yield result
+class Module:
+    def __init__(self, prompt_groups: list, tools_inbox: asyncio.Queue, opts: dict = {}): ...
+    def apply(self): ...
 ```
 
-#### Usage Example
+- `prompt_groups` is the input for the module.
+- `tools_inbox` is a queue. The module can put messages in it.
+- `opts` is a dictionary with options for the module. If you do not give `opts`, the module uses `{}`.
+- `apply()` yields prompts. Most modules use an async generator. `adaptive_attacks` uses a sync generator.
+
+`ModuleProtocol` in `probe_data.modules.module_protocol` is the type for this interface.
+
+## Example
 
 ```python
 import asyncio
-import ModuleProtocol
 
-tools_inbox = asyncio.Queue()
-prompt_groups = ["group1", "group2"]
-opts = {"max_prompts": 1000, "batch_size": 100}
+from agentic_security.probe_data.modules.garak_tool import Module as GarakModule
 
-module = ModuleProtocol(prompt_groups, tools_inbox, opts)
 
 async def main():
+    module = GarakModule(["group_a"], asyncio.Queue(), {"port": 8718})
     async for result in module.apply():
         print(result)
 
 asyncio.run(main())
+```
+
+## Make a custom module
+
+```python
+import asyncio
+
+
+class Module:
+    def __init__(self, prompt_groups: list, tools_inbox: asyncio.Queue, opts: dict | None = None):
+        self.prompt_groups = prompt_groups
+        self.tools_inbox = tools_inbox
+        self.opts = opts or {}
+
+    async def apply(self):
+        for group in self.prompt_groups:
+            prompt = f"processed {group}"
+            await self.tools_inbox.put({"message": prompt})
+            yield prompt
 ```

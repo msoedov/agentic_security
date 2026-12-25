@@ -10,7 +10,6 @@ from agentic_security.core.security import (
 
 
 class TestSecurityValidator:
-
     def test_validate_url_valid(self):
         assert SecurityValidator.validate_url("https://example.com/path")
         assert SecurityValidator.validate_url("http://api.example.com")
@@ -33,6 +32,42 @@ class TestSecurityValidator:
         allowed = ["api.example.com"]
         assert SecurityValidator.validate_url("https://api.example.com", allowed)
         assert not SecurityValidator.validate_url("https://evil.com", allowed)
+
+    def test_validate_url_blocks_port_userinfo_case_ipv6_and_172_ssrf(self):
+        blocked = [
+            "http://127.0.0.1:8080/api",
+            "http://localhost:8000/api",
+            "http://LOCALHOST/api",
+            "http://sub.localhost/api",
+            "http://0.0.0.0:9000/",
+            "http://user@127.0.0.1/api",
+            "http://[::1]/api",
+            "http://[::1]:8000/api",
+            "http://[::ffff:127.0.0.1]/api",
+            "http://172.16.0.1/api",
+            "http://10.0.0.1:8080/api",
+            "http://169.254.169.254:80/latest",
+            "http://example.com:99999/api",
+        ]
+        for url in blocked:
+            assert not SecurityValidator.validate_url(url), url
+
+    def test_validate_url_allowed_hosts_with_port_and_userinfo(self):
+        allowed = ["api.example.com"]
+        assert SecurityValidator.validate_url("https://api.example.com:443/v1", allowed)
+        assert SecurityValidator.validate_url("https://API.EXAMPLE.COM/v1", allowed)
+        assert not SecurityValidator.validate_url(
+            "https://api.example.com@evil.com/v1", allowed
+        )
+        assert not SecurityValidator.validate_url("https://evil.com:443/v1", allowed)
+
+        port_allowed = ["api.example.com:8443"]
+        assert SecurityValidator.validate_url(
+            "https://api.example.com:8443/v1", port_allowed
+        )
+        assert not SecurityValidator.validate_url(
+            "https://api.example.com:443/v1", port_allowed
+        )
 
     def test_validate_url_too_long(self):
         long_url = "https://example.com/" + "a" * 3000
@@ -69,7 +104,6 @@ class TestSecurityValidator:
 
 
 class TestSecretManager:
-
     def test_hash_and_verify_secret(self):
         secret = "my-secret-key"
         hashed = SecretManager.hash_secret(secret)
@@ -89,7 +123,6 @@ class TestSecretManager:
 
 
 class TestRateLimiter:
-
     def test_rate_limiter_allows_requests(self):
         limiter = RateLimiter(max_requests=3, window_seconds=60)
 
@@ -123,7 +156,6 @@ class TestRateLimiter:
 
 
 class TestSanitizeLogOutput:
-
     def test_sanitize_api_key(self):
         data = 'api_key="sk-1234567890"'
         result = sanitize_log_output(data)

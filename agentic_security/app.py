@@ -2,13 +2,15 @@ from .core.app import create_app
 from .core.logging import setup_logging
 from .middleware.cors import setup_cors
 from .middleware.logging import LogNon200ResponsesMiddleware
+from .poisoned_resource.routes import install
+from .poisoned_resource.store import resource_store
 from .routes import (
+    agent_router,
     probe_router,
     proxy_router,
     report_router,
     scan_router,
     static_router,
-    telemetry,
 )
 
 # Create the FastAPI app
@@ -27,4 +29,6 @@ app.include_router(scan_router)
 app.include_router(probe_router)
 app.include_router(proxy_router)
 app.include_router(report_router)
-telemetry.setup(app)
+app.include_router(agent_router)
+# Answers 404 until `server --poison` starts to serve the resources.
+install(app, resource_store)

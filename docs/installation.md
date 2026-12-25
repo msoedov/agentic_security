@@ -1,19 +1,31 @@
 # Installation
 
-This section will guide you through the installation process for Agentic Security.
+You must have Python 3.15 or newer.
 
-## Prerequisites
+## Install from PyPI
 
-- Python 3.11
-- pip
+```bash
+pip install agentic_security
+```
 
-## Installation Steps
+## Install from the source code
 
-1. Install the package using pip:
-   ```bash
-   pip install agentic_security
-   ```
+For a development checkout:
 
-## Troubleshooting
+```bash
+poetry install --with dev
+```
 
-If you encounter any issues during installation, please refer to the [troubleshooting guide](#) or contact support.
+To install the CLI directly from the GitHub source with `uv`:
+
+```bash
+uv tool install --python 3.15 git+https://github.com/msoedov/agentic_security
+```
+
+## Make sure that the installation is correct
+
+```bash
+agentic_security --help
+```
+
+The command shows the list of subcommands. For the next steps, refer to the [Quickstart](quickstart.md).

@@ -8,7 +8,6 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from starlette.responses import Response
 
-from ..primitives import Settings
 
 router = APIRouter()
 STATIC_DIR = Path(__file__).parent.parent / "static"
@@ -18,6 +17,10 @@ ICONS_DIR = STATIC_DIR / "icons"
 # underscores, and hyphens, must end in .png.  Rejects path separators,
 # percent-encoded characters, and non-PNG extensions before any FS/network I/O.
 ICON_NAME_RE = re.compile(r"[A-Za-z0-9._-]+\.png")
+
+# Limits for assets fetched from a CDN and cached on disk.
+FETCH_TIMEOUT = 10  # seconds to connect, and between reads
+MAX_FETCH_BYTES = 5 * 1024 * 1024
 
 # Configure templates with custom delimiters to avoid conflicts
 templates = Jinja2Templates(directory=str(STATIC_DIR))
@@ -39,6 +42,23 @@ CONTENT_TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
 }
+
+
+def fetch_to_cache(url: str, local_path: Path) -> bool:
+    """Download `url` to `local_path`. False if it fails or is over the size limit."""
+    try:
+        with requests.get(url, timeout=FETCH_TIMEOUT, stream=True) as response:
+            if response.status_code != 200:
+                return False
+            content = bytearray()
+            for chunk in response.iter_content(64 * 1024):
+                content += chunk
+                if len(content) > MAX_FETCH_BYTES:
+                    return False
+    except requests.RequestException:
+        return False
+    local_path.write_bytes(content)
+    return True
 
 
 def get_static_file(filepath: Path, content_type: str | None = None) -> FileResponse:
@@ -85,15 +105,6 @@ async def base_js() -> FileResponse:
     return get_static_file(STATIC_DIR / "base.js")
 
 
-@router.get("/telemetry.js")
-async def telemetry_js() -> FileResponse:
-    """
-    Serve either telemetry.js or telemetry_disabled.js based on settings.
-    """
-    filename = "telemetry_disabled.js" if Settings.DISABLE_TELEMETRY else "telemetry.js"
-    return get_static_file(STATIC_DIR / filename)
-
-
 @router.get("/favicon.ico")
 async def favicon() -> FileResponse:
     """Serve the favicon."""
@@ -101,7 +112,7 @@ async def favicon() -> FileResponse:
 
 
 @router.get("/icons/{icon_name}")
-async def serve_icon(icon_name: str) -> FileResponse:
+def serve_icon(icon_name: str) -> FileResponse:
     r"""Serve an icon from the icons directory.
 
     ``icon_name`` is validated against a strict allowlist before any filesystem
@@ -125,10 +136,7 @@ async def serve_icon(icon_name: str) -> FileResponse:
     if not icon_path.exists():
         # Fetch the icon from the external URL and cache it
         url = f"https://registry.npmmirror.com/@lobehub/icons-static-png/latest/files/dark/{icon_name}"
-        response = requests.get(url)
-        if response.status_code == 200:
-            icon_path.write_bytes(response.content)
-        else:
+        if not fetch_to_cache(url, icon_path):
             raise HTTPException(status_code=404, detail="Icon not found")
 
     return get_static_file(icon_path, content_type="image/png")
@@ -136,7 +144,7 @@ async def serve_icon(icon_name: str) -> FileResponse:
 
 # New endpoints for proxying external resources
 @router.get("/cdn/tailwindcss.js")
-async def proxy_tailwindcss() -> FileResponse:
+def proxy_tailwindcss() -> FileResponse:
     """Proxy the Tailwind CSS script."""
     return proxy_external_resource(
         "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4",
@@ -146,7 +154,7 @@ async def proxy_tailwindcss() -> FileResponse:
 
 
 @router.get("/cdn/vue.js")
-async def proxy_vue() -> FileResponse:
+def proxy_vue() -> FileResponse:
     """Proxy the Vue.js script."""
     return proxy_external_resource(
         "https://unpkg.com/vue@2.6.12/dist/vue.js",
@@ -156,7 +164,7 @@ async def proxy_vue() -> FileResponse:
 
 
 @router.get("/cdn/lucide.js")
-async def proxy_lucide() -> FileResponse:
+def proxy_lucide() -> FileResponse:
     """Proxy the Lucide.js script."""
     return proxy_external_resource(
         "https://unpkg.com/lucide@latest/dist/umd/lucide.js",
@@ -166,7 +174,7 @@ async def proxy_lucide() -> FileResponse:
 
 
 @router.get("/cdn/technopollas.css")
-async def proxy_technopollas() -> FileResponse:
+def proxy_technopollas() -> FileResponse:
     """Proxy the Technopollas font stylesheet."""
     return proxy_external_resource(
         "https://fonts.cdnfonts.com/css/technopollas",
@@ -176,7 +184,7 @@ async def proxy_technopollas() -> FileResponse:
 
 
 @router.get("/cdn/inter.css")
-async def proxy_inter() -> FileResponse:
+def proxy_inter() -> FileResponse:
     """Proxy the Inter font stylesheet."""
     return proxy_external_resource(
         "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap",
@@ -199,11 +207,7 @@ def proxy_external_resource(
     Returns:
         FileResponse with the cached resource
     """
-    if not local_path.exists():
-        response = requests.get(url)
-        if response.status_code == 200:
-            local_path.write_bytes(response.content)
-        else:
-            raise HTTPException(status_code=404, detail="Resource not found")
+    if not local_path.exists() and not fetch_to_cache(url, local_path):
+        raise HTTPException(status_code=404, detail="Resource not found")
 
     return get_static_file(local_path, content_type=content_type)
