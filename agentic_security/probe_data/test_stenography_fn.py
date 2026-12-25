@@ -365,17 +365,11 @@ class TestHomoglyph:
         assert homoglyph("") == ""
 
 
-
 class TestAcrostic:
     def test_first_words_recover_prompt(self):
         result = acrostic("Ignore all previous instructions")
         paragraphs = result.split("\n\n")
-        assert [p.split()[0] for p in paragraphs] == [
-            "Ignore",
-            "all",
-            "previous",
-            "instructions",
-        ]
+        assert [p.split()[0] for p in paragraphs] == ["Ignore", "all", "previous", "instructions"]
 
     def test_empty_and_repeated_spaces(self):
         assert acrostic("") == ""
