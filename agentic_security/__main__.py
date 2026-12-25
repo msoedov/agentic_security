@@ -313,7 +313,12 @@ class CLI:
         if isinstance(host, bool) or not str(host).strip():
             print_error("--host needs a value.")
             raise SystemExit(2)
-        if not isinstance(host, str) or not host.strip() or any(c.isspace() for c in host) or any(c in host for c in "/:?#@"):
+        if (
+            not isinstance(host, str)
+            or not host.strip()
+            or any(c.isspace() for c in host)
+            or any(c in host for c in "/:?#@")
+        ):
             print_error(f"--host is not a valid host: {host!r}")
             raise SystemExit(2)
         if isinstance(port, bool) or not str(port).isdigit():
@@ -426,7 +431,12 @@ class CLI:
                 f"{SecurityScanner.default_path} already exists; "
                 "remove it or pass --force to overwrite it."
             )
-        if not isinstance(host, str) or not host.strip() or any(c.isspace() for c in host) or any(c in host for c in "/:?#@"):
+        if (
+            not isinstance(host, str)
+            or not host.strip()
+            or any(c.isspace() for c in host)
+            or any(c in host for c in "/:?#@")
+        ):
             print_error(f"--host is not a valid host: {host!r}")
             raise SystemExit(2)
         SecurityScanner().generate_default_settings(host, port)
