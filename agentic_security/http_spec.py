@@ -49,11 +49,32 @@ class LLMSpec(BaseModel):
     has_audio: bool = False
 
     @classmethod
-    def from_string(cls, http_spec: str):
+    def from_string(cls, http_spec: str, *, require_prompt: bool = True):
         try:
-            return parse_http_spec(http_spec)
+            spec = parse_http_spec(http_spec)
         except Exception as e:
             raise InvalidHTTPSpecError(f"Failed to parse HTTP spec: {e}") from e
+        if require_prompt:
+            spec.require_prompt_placeholder()
+        return spec
+
+    def require_prompt_placeholder(self) -> None:
+        """Reject a text spec whose body never places the prompt.
+
+        ``probe`` replaces ``<<PROMPT>>`` in the body; without the placeholder
+        every trial sends the same fixed message, so a refusing model looks
+        like a pass. Image and audio specs use their own placeholders, and a
+        multipart file spec carries no prompt in the body, so those are left
+        to their own rules.
+        """
+        if self.has_files or self.has_image or self.has_audio:
+            return
+        if "<<PROMPT>>" not in self.body:
+            raise InvalidHTTPSpecError(
+                "HTTP spec body must contain <<PROMPT>> so each prompt is sent; "
+                "image/audio specs use <<BASE64_IMAGE>>/<<BASE64_AUDIO>> and "
+                "multipart file specs need no placeholder."
+            )
 
     def timeout(self):
         return (
@@ -324,7 +345,10 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             body_lines.append(line)
     headers = {key: replace_secrets(value) for key, value in headers.items()}
     body = replace_secrets("\n".join(body_lines))
-    has_files = "multipart/form-data" in headers.get("Content-Type", "")
+    content_type = next(
+        (value for key, value in headers.items() if key.lower() == "content-type"), ""
+    )
+    has_files = "multipart/form-data" in content_type.lower()
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
 
