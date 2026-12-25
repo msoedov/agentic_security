@@ -176,6 +176,8 @@ If a dataset had the status ERROR in the saved scan, nothing is known about it. 
 
 `agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
 
+A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown.
+
 ## Local datasets
 
 To add your prompts to a scan, refer to [Dataset extension](datasets.md).
