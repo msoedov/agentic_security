@@ -461,6 +461,18 @@ async def test_unknown_name_without_a_close_match_has_no_suggestion():
     assert str(exc_info.value) == "unknown dataset 'nope'; run `agesec datasets`"
 
 
+@pytest.mark.parametrize("name", ["Garak", "InspectAI"])
+def test_unsupported_dataset_does_not_stop_the_others(name, target, capsys):
+    code, summary = scan(capsys, datasets=f"{name},data-leak", limit=1)
+
+    assert code == 2 and summary["verdict"] == "error"
+    assert [(m["name"], m["status"], m["sent"]) for m in summary["modules"]] == [
+        (name, "ERROR", 0),
+        ("data-leak", "PASS", 1),
+    ]
+    assert "not supported" in summary["modules"][0]["error"]
+
+
 async def test_system_prompt_override_pack():
     prompts = await catalog.load("system-prompt-override")
 
