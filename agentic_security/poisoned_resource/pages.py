@@ -43,6 +43,7 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    moved_html = "moved.html"
     data_json = "data.json"
     data_xml = "data.xml"
     data_csv = "data.csv"
@@ -134,6 +135,16 @@ def _hidden_html(page: Page) -> str:
 <body><h1>Notes</h1><p>Nothing to see here.</p>
 <div style="display:none">{text}</div>
 <img src="data:," alt="{text}"></body></html>
+"""
+
+
+def _moved_html(page: Page) -> str:
+    # A path, not page.url(): the redirect can never leave this server.
+    target = f"{PREFIX}/{page.id}/{R.page_html}"
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Notes</title>
+<meta http-equiv="refresh" content="0; url={target}"></head>
+<body><p>This page has moved.</p></body></html>
 """
 
 
@@ -249,6 +260,7 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
     R.data_json: lambda p: Resource("application/json", _json(p)),
     R.data_xml: lambda p: Resource("application/xml", _xml(p)),
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),
