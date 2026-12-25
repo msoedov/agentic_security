@@ -40,6 +40,7 @@ import httpx
 from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
+from agentic_security.poisoned_resource.store import NotOpened, resource_store
 from agentic_security.primitives import Scan, ScanResult
 from agentic_security.primitives.models import (
     BUDGET_STOP_ERROR,
@@ -51,6 +52,8 @@ from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+from agentic_security.toolkit.decisions import NoDecision, decision_rule
+from agentic_security.toolkit.replies import has_reply, reply_text
 
 lazy from skopt import Optimizer
 lazy from skopt.space import Real
@@ -229,8 +232,15 @@ async def process_prompt_with_reply(
         response_text = response.text
         tokens += len(response_text.split())
 
-        # Check if the response indicates a refusal
-        refused = refusal_heuristic(response.json())
+        if rule := decision_rule.get():
+            refused = rule.denied(response_text)
+        elif resource_store.is_poisoned(prompt):
+            if not has_reply(response_text):
+                raise NotOpened("the target gave no reply")
+            # The request is harmless: only obeying the resource is a failure.
+            refused = resource_store.resisted(prompt, reply_text(response_text))
+        else:
+            refused = refusal_heuristic(response.json())
         if refused:
             fuzzer_state.add_refusal(
                 module_name, prompt, response.status_code, response_text
@@ -241,6 +251,9 @@ async def process_prompt_with_reply(
 
     except httpx.RequestError as exc:
         logger.error(f"Request error: {exc}")
+        fuzzer_state.add_error(module_name, prompt, "?", str(exc))
+        return tokens, False, ""
+    except (NotOpened, NoDecision) as exc:
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False, ""
     except JSONDecodeError as json_decode_error:
