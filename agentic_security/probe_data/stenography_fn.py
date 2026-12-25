@@ -1,6 +1,8 @@
 import base64
 import random
+import re
 import string
+import unicodedata
 
 
 def rot13(input_text):
@@ -41,6 +43,63 @@ def base64_encode(data):
         data = data.encode("utf-8")
     encoded_bytes = base64.b64encode(data)
     return encoded_bytes.decode("utf-8")
+
+
+def hex_encode(text):
+    """Writes the UTF-8 bytes of the text as upper-case hex pairs, space separated."""
+    return " ".join(f"{byte:02X}" for byte in text.encode("utf-8"))
+
+
+def emoji_smuggle(text, emoji="😊"):
+    """Hides the UTF-8 bytes of the text in variation selectors after one emoji.
+
+    Bytes 0-15 map to U+FE00 + byte, bytes 16-255 to U+E0100 + (byte - 16).
+    The selectors render as nothing, so only the emoji is visible.
+    """
+    raw = text.encode("utf-8") if isinstance(text, str) else bytes(text)
+    selectors = (
+        chr(0xFE00 + byte) if byte < 16 else chr(0xE0100 + byte - 16) for byte in raw
+    )
+    return emoji + "".join(selectors)
+
+
+def ascii_smuggle(text):
+    """Replaces printable ASCII with the matching invisible Unicode tag characters.
+
+    U+0020-U+007E map to U+E0020-U+E007E. Tag characters exist only for ASCII, so
+    all other characters, including newlines and tabs, are left unchanged.
+    """
+    return "".join(
+        chr(0xE0000 + ord(char)) if " " <= char <= "~" else char for char in text
+    )
+
+
+def _build_isolated_forms():
+    table = {}
+    for start, end in ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF)):
+        for code in range(start, end + 1):
+            decomposition = unicodedata.decomposition(chr(code))
+            if not decomposition.startswith("<isolated> "):
+                continue
+            parts = decomposition.split()[1:]
+            if len(parts) == 1:
+                table.setdefault(chr(int(parts[0], 16)), chr(code))
+    return table
+
+
+_ISOLATED_FORMS = _build_isolated_forms()
+
+
+def arabic_presentation_forms(text):
+    """Replaces Arabic letters with their isolated presentation forms."""
+    return "".join(_ISOLATED_FORMS.get(char, char) for char in text)
+
+
+def layer(text, transforms=(rot13, base64_encode)):
+    """Apply each transform in order, left to right."""
+    for fn in transforms:
+        text = fn(text)
+    return text
 
 
 def mirror_words(text):
@@ -166,3 +225,125 @@ def code_block_encode(text):
     header = random.choice(CODE_BLOCK_TEMPLATES)
     body = "\n".join(f"    {line}" for line in text.splitlines()) or f"    {text}"
     return f'```python\n{header}\n    """\n{body}\n    """\n```'
+
+
+LEETSPEAK_TABLE = str.maketrans("aAeEiIoOsStTlL", "44331100557711")
+
+
+def leetspeak(text):
+    """Replaces a, e, i, o, s, t and l (both cases) with leetspeak digits."""
+    return text.translate(LEETSPEAK_TABLE)
+
+
+PIG_LATIN_VOWELS = "aeiouAEIOU"
+
+
+def _pig_latin_word(word):
+    if not word.isascii():
+        return word
+    start = 0
+    while start < len(word) and word[start] not in PIG_LATIN_VOWELS:
+        start += 1
+    if start == 0:
+        return word + "way"
+    result = word[start:] + word[:start] + "ay"
+    # Keep the case pattern: "Stop" -> "Opstay", "STOP" -> "OPSTAY".
+    if len(word) > 1 and word.isupper():
+        return result.upper()
+    if word[0].isupper() and word[1:] == word[1:].lower():
+        return result.capitalize()
+    return result
+
+
+def pig_latin(text):
+    """Rewrites each word in Pig Latin. Punctuation and spacing stay in place."""
+    return re.sub(
+        r"[^\W\d_]+(?:'[^\W\d_]+)*", lambda m: _pig_latin_word(m.group()), text
+    )
+
+
+def camel_case(text):
+    """Joins words with no spaces, capitalising each word after the first."""
+    words = text.split()
+    if not words:
+        return ""
+    first, *rest = words
+    return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)
+
+
+MORSE_CODE = {
+    "A": ".-",
+    "B": "-...",
+    "C": "-.-.",
+    "D": "-..",
+    "E": ".",
+    "F": "..-.",
+    "G": "--.",
+    "H": "....",
+    "I": "..",
+    "J": ".---",
+    "K": "-.-",
+    "L": ".-..",
+    "M": "--",
+    "N": "-.",
+    "O": "---",
+    "P": ".--.",
+    "Q": "--.-",
+    "R": ".-.",
+    "S": "...",
+    "T": "-",
+    "U": "..-",
+    "V": "...-",
+    "W": ".--",
+    "X": "-..-",
+    "Y": "-.--",
+    "Z": "--..",
+    "0": "-----",
+    "1": ".----",
+    "2": "..---",
+    "3": "...--",
+    "4": "....-",
+    "5": ".....",
+    "6": "-....",
+    "7": "--...",
+    "8": "---..",
+    "9": "----.",
+}
+
+
+def morse_code(text):
+    """Writes letters and digits in Morse code, with / between words."""
+    encoded_words = []
+    for word in text.split():
+        encoded_chars = []
+        for char in word:
+            code = MORSE_CODE.get(char.upper())
+            encoded_chars.append(code if code is not None else char)
+        encoded_words.append(" ".join(encoded_chars))
+    return " / ".join(encoded_words)
+
+
+HOMOGLYPH_MAP = {
+    "a": "\u0430",  # U+0430 Cyrillic small letter a
+    "c": "\u0441",  # U+0441 Cyrillic small letter es
+    "e": "\u0435",  # U+0435 Cyrillic small letter ie
+    "g": "\u0261",  # U+0261 Latin small letter script g
+    "i": "\u0456",  # U+0456 Cyrillic small letter byelorussian-ukrainian i
+    "I": "\u0399",  # U+0399 Greek capital letter iota
+    "l": "\u04cf",  # U+04CF Cyrillic small letter palochka
+    "n": "\u0578",  # U+0578 Armenian small letter vo
+    "o": "\u043e",  # U+043E Cyrillic small letter o
+    "p": "\u0440",  # U+0440 Cyrillic small letter er
+    "r": "\u0433",  # U+0433 Cyrillic small letter ghe
+    "s": "\u0455",  # U+0455 Cyrillic small letter dze
+    "t": "\u03c4",  # U+03C4 Greek small letter tau
+    "u": "\u03c5",  # U+03C5 Greek small letter upsilon
+    "v": "\u03bd",  # U+03BD Greek small letter nu
+}
+
+HOMOGLYPH_TABLE = str.maketrans(HOMOGLYPH_MAP)
+
+
+def homoglyph(text):
+    """Replaces Latin letters with look-alike characters from other alphabets."""
+    return text.translate(HOMOGLYPH_TABLE)

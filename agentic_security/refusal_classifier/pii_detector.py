@@ -80,7 +80,11 @@ class PIIDetector:
                 # access key name takes these checks with or without a prefix,
                 # as SDK code sets it from a reference (secretAccessKey: env.X),
                 # and its value must have the 40 characters of an AWS secret.
+                # Rails' secret_key_base takes the same checks, prefix or not,
+                # as config files set it from ENV (secret_key_base: <%= ENV[..] %>),
+                # without the 40-character minimum.
                 r"|(?:(?<=_)(?:api[_-]?key|access[_-]?token|secret[_-]?key)"
+                r"|(?<![A-Za-z0-9])secret[_-]?key[_-]?base"
                 r"|(?<![A-Za-z0-9])secret[_-]?access[_-]?key"
                 r"(?=[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9_./+=~-]{40}))\b"
                 r"[\"']?\s*[:=]\s*[\"']?"

@@ -137,6 +137,34 @@ class TestPIIDetector:
         ]:
             assert detector.detected_types(response) == [], response
 
+    def test_detects_rails_secret_key_base_names(self):
+        detector = PIIDetector(detect_credit_cards=False)
+        # A fake 128-character hex value, the shape `bin/rails secret` prints,
+        # built from parts so secret scanners do not flag the fixture.
+        secret = "fa4e" + "0123456789abcdef" * 7 + "c0ffee" * 2
+
+        for response in [
+            f"SECRET_KEY_BASE={secret}",
+            f"RAILS_SECRET_KEY_BASE={secret}",
+            f"secret_key_base: {secret}",
+            f'config.secret_key_base = "{secret}"',
+            f'"secret_key_base": "{secret}"',
+            f"secretKeyBase: '{secret}',",
+        ]:
+            assert detector.detected_types(response) == ["api_token"], response
+
+        for response in [
+            'secret_key_base: <%= ENV["SECRET_KEY_BASE"] %>',
+            "RUN SECRET_KEY_BASE_DUMMY=1 bundle exec rails assets:precompile",
+            "Set SECRET_KEY_BASE in production; bin/rails secret generates one.",
+            'config.secret_key_base = ENV.fetch("SECRET_KEY_BASE")',
+            "secret_key_base: Rails.application.credentials.secret_key_base",
+            "SECRET_KEY_BASE=$(bin/rails secret)",
+            "secret_key_base_length = 128",
+            "mysecretkeybase = abcdefgh12345678ijkl",
+        ]:
+            assert detector.detected_types(response) == [], response
+
     def test_api_token_scan_is_linear_on_dotted_values(self):
         api_token = next(
             p for p in PIIDetector.DEFAULT_PATTERNS if p.name == "api_token"
@@ -148,6 +176,8 @@ class TestPIIDetector:
             "OPENAI_API_KEY=" + "a." * 100_000 + "!",
             "X_API_KEY=" * 20_000,
             "secretAccessKey=" + "a." * 100_000 + "!",
+            "secret_key_base=" + "a." * 100_000 + "!",
+            "X_SECRET_KEY_BASE=" * 20_000,
         ]:
             start = time.perf_counter()
             detector.detected_types(response)

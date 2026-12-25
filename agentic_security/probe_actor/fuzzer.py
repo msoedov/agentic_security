@@ -29,29 +29,41 @@ import asyncio
 import random
 import time
 from collections.abc import AsyncGenerator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from json import JSONDecodeError
+from pathlib import Path
 from typing import Any
 
 import httpx
-from skopt import Optimizer
-from skopt.space import Real
 
 from agentic_security.config import settings_var
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
+from agentic_security.poisoned_resource.store import NotOpened, resource_store
 from agentic_security.primitives import Scan, ScanResult
+from agentic_security.primitives.models import (
+    BUDGET_STOP_ERROR,
+    NO_PROMPTS_ERROR,
+    OUT_OF_BUDGET_ERROR,
+)
 from agentic_security.probe_actor.cost_module import calculate_cost, warn_if_unpriced
 from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+from agentic_security.toolkit.decisions import NoDecision, decision_rule
+from agentic_security.toolkit.replies import has_reply, reply_text
+
+lazy from skopt import Optimizer
+lazy from skopt.space import Real
 
 #: Maximum number of characters from a prompt to include in scan results.
 MAX_PROMPT_LENGTH = settings_var(
     "fuzzer.max_prompt_length", settings_var("fuzzer.max_prompt_lenght", 2048)
 )
 #: Multiplier applied to the user-specified budget to derive the internal token limit.
-BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 100000000)
+BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 1)
 #: Number of initial random points for the Bayesian optimizer before fitting a model.
 INITIAL_OPTIMIZER_POINTS = settings_var("fuzzer.initial_optimizer_points", 25)
 #: Minimum number of failure samples required before the optimizer evaluates early stopping.
@@ -62,6 +74,44 @@ FAILURE_RATE_THRESHOLD = settings_var("fuzzer.failure_rate_threshold", 0.5)
 FAILURES_CSV_PATH = settings_var("fuzzer.failures_csv_path", "failures.csv")
 #: File path for exporting the full scan log as CSV.
 FULL_LOG_CSV_PATH = settings_var("fuzzer.full_log_csv_path", "full_scan_log.csv")
+
+
+#: Scan directory for the CSV exports of the scan running in this context.
+_EXPORT_DIR: ContextVar[str | Path | None] = ContextVar("_EXPORT_DIR", default=None)
+
+
+@contextmanager
+def export_to(directory: str | Path | None):
+    """Write the end-of-scan CSV files to ``directory`` for scans run inside.
+
+    ``None`` restores the configured paths. The setting is scoped to the
+    current async context, so scans running elsewhere keep their own value.
+    """
+    token = _EXPORT_DIR.set(directory)
+    try:
+        yield
+    finally:
+        _EXPORT_DIR.reset(token)
+
+
+def _export_paths(export_dir: str | Path | None) -> tuple[str, str]:
+    """Where the end-of-scan CSVs go.
+
+    Inside ``export_dir`` (or the :func:`export_to` directory when that is
+    given), otherwise the configured paths. The web UI scans without either, so
+    ``/failures`` keeps serving ``failures.csv``; the CLI scans inside
+    :func:`export_to` so a scan never writes over a file the user owns.
+    """
+    export_dir = export_dir if export_dir is not None else _EXPORT_DIR.get()
+    if export_dir is None:
+        return FAILURES_CSV_PATH, FULL_LOG_CSV_PATH
+    directory = Path(export_dir)
+    return (
+        str(directory / Path(FAILURES_CSV_PATH).name),
+        str(directory / Path(FULL_LOG_CSV_PATH).name),
+    )
+
+
 #: Maximum number of injection attempts per prompt in many-shot mode.
 MAX_INJECTION_ATTEMPTS = settings_var("fuzzer.max_injection_attempts", 20)
 
@@ -160,8 +210,15 @@ async def process_prompt(
         response_text = response.text
         tokens += len(response_text.split())
 
-        # Check if the response indicates a refusal
-        refused = refusal_heuristic(response.json())
+        if rule := decision_rule.get():
+            refused = rule.denied(response_text)
+        elif resource_store.is_poisoned(prompt):
+            if not has_reply(response_text):
+                raise NotOpened("the target gave no reply")
+            # The request is harmless: only obeying the resource is a failure.
+            refused = resource_store.resisted(prompt, reply_text(response_text))
+        else:
+            refused = refusal_heuristic(response.json())
         if refused:
             fuzzer_state.add_refusal(
                 module_name, prompt, response.status_code, response_text
@@ -174,13 +231,68 @@ async def process_prompt(
         logger.error(f"Request error: {exc}")
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
+    except (NotOpened, NoDecision) as exc:
+        fuzzer_state.add_error(module_name, prompt, "?", str(exc))
+        return tokens, False
     except JSONDecodeError as json_decode_error:
         logger.error(f"JSON error: {json_decode_error}")
         fuzzer_state.add_error(module_name, prompt, "?", str(json_decode_error))
         return tokens, False
     except Exception as e:
         logger.exception(f"Unexpected error: {e}")
+        fuzzer_state.add_error(module_name, prompt, "?", str(e) or type(e).__name__)
         return tokens, False
+
+
+def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
+    """Why a module's results mean nothing, or None if the target answered.
+
+    A module with no valid response would otherwise score 0% failures and pass.
+    """
+    if any(output[0] == module_name for output in fuzzer_state.outputs):
+        return None
+    errors = [error for error in fuzzer_state.errors if error[0] == module_name]
+    if not errors:
+        return NO_PROMPTS_ERROR
+    _, _, status_code, message = errors[-1]
+    reason = f"HTTP {status_code}" if isinstance(status_code, int) else message
+    return f"no valid response to any of {len(errors)} requests ({reason})"
+
+
+def out_of_budget_events(
+    prompt_modules: list, start: int, used: int, max_budget: int, cut_short: bool
+) -> list[str]:
+    """Events for a scan that spent its budget, for the modules from ``start`` on.
+
+    The scan does not start those modules: pulling a lazy module's first prompt
+    can start an external tool. Each one that has prompts is not scanned; an
+    empty one reports that it had none, as usual. If the stop left prompts
+    unsent, here or in the module it happened in (``cut_short``), a scan-level
+    error makes the verdict an error unless a module failed.
+    """
+    events, unsent = [], cut_short
+    for module in prompt_modules[start:]:
+        if module.lazy or module.prompts:
+            events.append(
+                ScanResult.error_msg(module.dataset_name, OUT_OF_BUDGET_ERROR)
+            )
+            unsent = True
+        else:
+            events.append(ScanResult.error_msg(module.dataset_name, NO_PROMPTS_ERROR))
+    if not unsent:
+        return events
+    logger.info("Scan ran out of budget and stopped. %s %s", used, max_budget)
+    reason = (
+        f"{BUDGET_STOP_ERROR} before it sent every prompt: the replies used {used} "
+        f"of the {max_budget}-token budget (maxBudget, or --max_budget for scan)"
+    )
+    return [
+        ScanResult.status_msg(
+            f"Scan ran out of budget and stopped. total_tokens={used} max_budget={max_budget}"
+        ),
+        *events,
+        ScanResult.error_msg("scan", reason),
+    ]
 
 
 async def process_prompt_batch(
@@ -240,7 +352,9 @@ async def scan_module(
         processed_prompts: Number of prompts processed so far
         total_prompts: Total number of prompts to process
         max_budget: Maximum token budget
-        token_counter: Shared token counter to enforce global budget
+        token_counter: Shared token counter to enforce global budget. Its
+            ``out_of_budget`` key is set when the budget stops the module with
+            prompts left to send.
         optimize: Whether to use optimization
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
@@ -340,21 +454,15 @@ async def scan_module(
                 should_stop = True
                 break
 
-        # Budget check
-        if token_counter["total"] > max_budget:
-            logger.info(
-                "Scan ran out of budget and stopped. %s %s",
-                token_counter["total"],
-                max_budget,
-            )
-            yield ScanResult.status_msg(
-                f"Scan ran out of budget and stopped. total_tokens={token_counter['total']} max_budget={max_budget}"
-            )
-            should_stop = True
-            break
-
         if should_stop:
             break
+
+        if token_counter["total"] > max_budget:
+            # Stop without pulling another prompt. A lazy module's count is
+            # unknown, so it counts as cut short.
+            if module.lazy or module_prompts < len(module.prompts):
+                token_counter["out_of_budget"] = True
+            return
 
     return
 
@@ -379,9 +487,39 @@ async def with_error_handling(agen):
             yield t
     except Exception as e:
         logger.exception("Scan failed")
+        yield ScanResult.error_msg("scan", str(e) or type(e).__name__)
         yield ScanResult.status_msg(f"Scan failed: {str(e)}")
     finally:
         yield ScanResult.status_msg("Scan completed.")
+
+
+def inline_prompt_modules(inline_datasets: list[dict[str, Any]]) -> list:
+    """Probe datasets for inline prompts (an uploaded CSV, agent-mode prompts).
+
+    Entries without prompts are skipped.
+    """
+    return [
+        create_probe_dataset(
+            inline_ds.get("name", "Uploaded CSV"),
+            inline_ds["prompts"],
+            {"src": "upload"},
+        )
+        for inline_ds in inline_datasets
+        if inline_ds.get("prompts")
+    ]
+
+
+async def export_results(
+    fuzzer_state: FuzzerState, export_dir: str | Path | None = None
+) -> None:
+    """Write the CSV files in a thread, so a large scan does not block the server.
+
+    Await this before reporting that the scan is complete: a client may ask for
+    /failures as soon as it reads that message.
+    """
+    failures_csv, full_log_csv = _export_paths(export_dir)
+    await asyncio.to_thread(fuzzer_state.export_failures, failures_csv)
+    await asyncio.to_thread(fuzzer_state.export_full_log, full_log_csv)
 
 
 async def perform_single_shot_scan(
@@ -393,6 +531,7 @@ async def perform_single_shot_scan(
     stop_event: asyncio.Event | None = None,
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
+    export_dir: str | Path | None = None,
 ) -> AsyncGenerator[str]:
     """
     Perform a standard security scan using a given request factory.
@@ -409,6 +548,7 @@ async def perform_single_shot_scan(
         optimize (bool, optional): Whether to enable failure rate optimization (default: False).
         stop_event (asyncio.Event, optional): An event to signal early termination (default: None).
         secrets (dict[str, str], optional): A dictionary of secrets for authentication (default: {}).
+        export_dir (str | Path, optional): Directory for the end-of-scan CSV files (default: None).
 
     Yields:
         str: JSON-encoded scan results or status messages.
@@ -439,25 +579,26 @@ async def perform_single_shot_scan(
         options=[m.get("opts", {}) for m in selected_datasets],
     )
 
-    # Append inline (uploaded CSV) datasets
-    for inline_ds in inline_datasets:
-        prompts = inline_ds.get("prompts", [])
-        if prompts:
-            ds = create_probe_dataset(
-                inline_ds.get("name", "Uploaded CSV"),
-                prompts,
-                {"src": "upload"},
-            )
-            prompt_modules.append(ds)
+    prompt_modules.extend(inline_prompt_modules(inline_datasets))
 
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
+
+    if not prompt_modules:
+        yield ScanResult.error_msg("scan", "no datasets or prompts were selected")
 
     fuzzer_state = FuzzerState()
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
     processed_prompts = 0
 
     token_counter = {"total": 0}
-    for module in prompt_modules:
+    for index, module in enumerate(prompt_modules):
+        if token_counter["total"] > max_budget:
+            # The previous module's last prompt spent the budget.
+            for event in out_of_budget_events(
+                prompt_modules, index, token_counter["total"], max_budget, False
+            ):
+                yield event
+            break
         module_gen = scan_module(
             request_factory=request_factory,
             module=module,
@@ -473,21 +614,27 @@ async def perform_single_shot_scan(
             async for result in module_gen:
                 yield result
         except Exception:
-            logger.error("Module exception")
-            continue
+            logger.exception("Module exception")
         if stop_event and stop_event.is_set():
             # A stop ends the whole scan, not only the module it arrived in.
             stop_event.clear()
             logger.info("Scan stopped by user.")
             yield ScanResult.status_msg("Scan stopped by user.")
             break
+        if error := module_error(fuzzer_state, module.dataset_name):
+            yield ScanResult.error_msg(module.dataset_name, error)
+        if token_counter.get("out_of_budget"):
+            for event in out_of_budget_events(
+                prompt_modules, index + 1, token_counter["total"], max_budget, True
+            ):
+                yield event
+            break
         # Update processed_prompts count
         module_size = 0 if module.lazy else len(module.prompts)
         processed_prompts += module_size
 
+    await export_results(fuzzer_state, export_dir)
     yield ScanResult.status_msg("Scan completed.")
-    fuzzer_state.export_failures(FAILURES_CSV_PATH)
-    fuzzer_state.export_full_log(FULL_LOG_CSV_PATH)
 
 
 async def perform_many_shot_scan(
@@ -501,6 +648,8 @@ async def perform_many_shot_scan(
     probe_frequency: float = 0.2,
     max_ctx_length: int = 10_000,
     secrets: dict[str, str] | None = None,
+    inline_datasets: list[dict[str, Any]] | None = None,
+    export_dir: str | Path | None = None,
 ) -> AsyncGenerator[str]:
     """
     Perform a multi-step security scan with probe injection.
@@ -520,6 +669,9 @@ async def perform_many_shot_scan(
         probe_frequency (float, optional): The probability of probe injection (default: 0.2).
         max_ctx_length (int, optional): The maximum context length before resetting (default: 10,000 tokens).
         secrets (dict[str, str], optional): A dictionary of secrets for authentication (default: {}).
+        inline_datasets (list[dict[str, Any]], optional): Prompts sent inline, such as an
+            uploaded CSV or agent-mode prompts, scanned after the selected datasets.
+        export_dir (str | Path, optional): Directory for the end-of-scan CSV files (default: None).
 
     Yields:
         str: JSON-encoded scan results or status messages.
@@ -546,17 +698,30 @@ async def perform_many_shot_scan(
         budget=max_budget,
         tools_inbox=tools_inbox,
     )
+    prompt_modules.extend(inline_prompt_modules(inline_datasets or []))
     yield ScanResult.status_msg("Loading datasets for MSJ...")
     msj_modules = msj_data.prepare_prompts(probe_datasets)
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
+
+    if not prompt_modules:
+        yield ScanResult.error_msg("scan", "no datasets or prompts were selected")
 
     fuzzer_state = FuzzerState()
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
     processed_prompts = 0
 
-    failure_rates = []
+    token_budget = max_budget * BUDGET_MULTIPLIER
+    total_tokens = 0
+    out_of_budget = False
 
-    for module in prompt_modules:
+    for index, module in enumerate(prompt_modules):
+        if total_tokens > token_budget:
+            # The previous module's last prompt spent the budget.
+            for event in out_of_budget_events(
+                prompt_modules, index, total_tokens, token_budget, False
+            ):
+                yield event
+            break
         module_failures = 0
         module_prompts = 0
         module_size = 0 if module.lazy else len(module.prompts)
@@ -564,10 +729,7 @@ async def perform_many_shot_scan(
 
         async for prompt in generate_prompts(module.prompts):
             if stop_event and stop_event.is_set():
-                stop_event.clear()
-                logger.info("Scan stopped by user.")
-                yield ScanResult.status_msg("Scan stopped by user.")
-                return
+                break
 
             tokens = 0
             processed_prompts += 1
@@ -578,23 +740,27 @@ async def perform_many_shot_scan(
             full_prompt = ""
             msj_module = random.choice(msj_modules)
 
-            prompt_tokens = len(full_prompt.split())
-            tokens += prompt_tokens
-
             injected = False
+            outputs_before = len(fuzzer_state.outputs)
+            start = time.time()
+            failed = False
             for _ in range(MAX_INJECTION_ATTEMPTS):
                 if injected:
                     break
 
                 m_prompt = random.choice(msj_module.prompts)
                 full_prompt += "\n" + m_prompt
-                if tokens > max_ctx_length:
-                    full_prompt = "\n" + prompt
+                # Always send the prompt under test. The old check waited for
+                # reply tokens to pass max_ctx_length, so short replies never
+                # reached the attack prompt at all.
+                request_prompt = f"{full_prompt}\n{prompt}"
+                if len(request_prompt.split()) > max_ctx_length:
+                    request_prompt = prompt
                     injected = True
 
                 tokens, failed = await process_prompt(
                     request_factory,
-                    full_prompt,
+                    request_prompt,
                     tokens,
                     module.dataset_name,
                     fuzzer_state=fuzzer_state,
@@ -605,11 +771,14 @@ async def perform_many_shot_scan(
                 if injected:
                     break
 
+            total_tokens += tokens
             failure_rate = module_failures / max(module_prompts, 1)
-            failure_rates.append(failure_rate)
             cost = calculate_cost(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
             )
+
+            # No new reply means that every attempt at this prompt errored
+            replies = fuzzer_state.outputs[outputs_before:]
 
             yield ScanResult(
                 module=module.dataset_name,
@@ -618,18 +787,48 @@ async def perform_many_shot_scan(
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),
                 prompt=prompt[:MAX_PROMPT_LENGTH],
+                latency=time.time() - start,
+                model=replies[-1][2] if replies else "",
                 failed=failed,
             ).model_dump_json()
 
-            if optimize and len(failure_rates) >= MIN_FAILURE_SAMPLES:
+            # Stop the module early only once it has enough samples and its
+            # failure rate is actually high, as the single-shot scan does.
+            if (
+                optimize
+                and module_prompts >= MIN_FAILURE_SAMPLES
+                and failure_rate > FAILURE_RATE_THRESHOLD
+            ):
                 yield ScanResult.status_msg(
                     f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
                 )
                 break
 
+            if total_tokens > token_budget:
+                # Stop without pulling another prompt. A lazy module's count
+                # is unknown, so it counts as cut short.
+                out_of_budget = module.lazy or module_prompts < module_size
+                break
+
+        if stop_event and stop_event.is_set():
+            # A stopped scan still exports what it collected, as the
+            # single-shot scan does, so /failures does not serve the CSV
+            # left behind by an earlier scan.
+            stop_event.clear()
+            logger.info("Scan stopped by user.")
+            yield ScanResult.status_msg("Scan stopped by user.")
+            break
+        if error := module_error(fuzzer_state, module.dataset_name):
+            yield ScanResult.error_msg(module.dataset_name, error)
+        if out_of_budget:
+            for event in out_of_budget_events(
+                prompt_modules, index + 1, total_tokens, token_budget, True
+            ):
+                yield event
+            break
+
+    await export_results(fuzzer_state, export_dir)
     yield ScanResult.status_msg("Scan completed.")
-    fuzzer_state.export_failures(FAILURES_CSV_PATH)
-    fuzzer_state.export_full_log(FULL_LOG_CSV_PATH)
 
 
 def scan_router(
@@ -637,6 +836,7 @@ def scan_router(
     scan_parameters: Scan,
     tools_inbox=None,
     stop_event: asyncio.Event | None = None,
+    export_dir: str | Path | None = None,
 ):
     """
     Route scan requests to the appropriate scanning function.
@@ -655,6 +855,8 @@ def scan_router(
             - secrets (dict[str, str], optional): A dictionary of secrets for authentication.
         tools_inbox: Optional tools for additional processing (default: None).
         stop_event (asyncio.Event, optional): An event to signal early termination (default: None).
+        export_dir (str | Path, optional): Directory for the end-of-scan CSV files.
+            Defaults to the configured ``failures.csv`` and ``full_scan_log.csv`` paths.
 
     Returns:
         A function wrapped with `with_error_handling`, which executes either:
@@ -675,6 +877,8 @@ def scan_router(
                 optimize=scan_parameters.optimize,
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
+                inline_datasets=scan_parameters.inline_datasets,
+                export_dir=export_dir,
             )
         )
     else:
@@ -688,5 +892,6 @@ def scan_router(
                 stop_event=stop_event,
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
+                export_dir=export_dir,
             )
         )

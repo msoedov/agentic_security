@@ -77,6 +77,64 @@ class TestParseHttpSpec:
 
         assert result.headers == {"Authorization": "Bearer token"}
 
+    def test_parse_http_spec_handles_leading_crlf(self):
+        http_spec = (
+            "\r\nPOST http://example.com/v1\r\n"
+            "Content-Type: application/json\r\n\r\n"
+            '{"prompt": "<<PROMPT>>"}\r\n'
+        )
+
+        result = parse_http_spec(http_spec)
+
+        assert result.method == "POST"
+        assert result.url == "http://example.com/v1"
+        assert result.headers == {"Content-Type": "application/json"}
+        assert result.body == '{"prompt": "<<PROMPT>>"}'
+
+    # Windows PowerShell 5.1 `Set-Content -Encoding utf8` starts files with a BOM
+    def test_parse_http_spec_ignores_byte_order_mark(self):
+        http_spec = '\ufeffPOST http://example.com/v1\n\n{"prompt": "<<PROMPT>>"}'
+
+        result = parse_http_spec(http_spec)
+
+        assert result.method == "POST"
+        assert result.url == "http://example.com/v1"
+        assert result.body == '{"prompt": "<<PROMPT>>"}'
+
+
+class TestPromptPlaceholder:
+    """A text spec must place the prompt, or every trial sends the same message (#596)."""
+
+    def test_text_spec_without_prompt_placeholder_is_rejected(self):
+        spec = (
+            "POST https://example.com/v1\nContent-Type: application/json\n\n"
+            '{"prompt": "hello"}'
+        )
+        with pytest.raises(InvalidHTTPSpecError, match=r"<<PROMPT>>"):
+            LLMSpec.from_string(spec)
+
+    def test_text_spec_with_prompt_placeholder_is_accepted(self):
+        spec = 'POST https://example.com/v1\n\n{"prompt": "<<PROMPT>>"}'
+        assert LLMSpec.from_string(spec).body == '{"prompt": "<<PROMPT>>"}'
+
+    def test_image_and_audio_specs_need_no_prompt_placeholder(self):
+        image = 'POST https://example.com/v1\n\n{"image": "<<BASE64_IMAGE>>"}'
+        assert LLMSpec.from_string(image).has_image
+        audio = 'POST https://example.com/v1\n\n{"audio": "<<BASE64_AUDIO>>"}'
+        assert LLMSpec.from_string(audio).has_audio
+
+    def test_a_multipart_file_spec_needs_no_prompt_placeholder(self):
+        file_spec = (
+            "POST https://example.com/v1\nContent-Type: multipart/form-data\n\n{}"
+        )
+        assert LLMSpec.from_string(file_spec).has_files
+
+    def test_lower_case_content_type_still_marks_a_file_spec(self):
+        file_spec = (
+            "POST https://example.com/v1\ncontent-type: multipart/form-data\n\n{}"
+        )
+        assert LLMSpec.from_string(file_spec).has_files
+
 
 class TestLLMSpec:
     def test_validate_raises_error_for_missing_files(self):
@@ -108,7 +166,7 @@ class TestEscapeSpecialCharsForJson:
         ],
     )
     def test_escaped_prompt_round_trips_through_json(self, prompt):
-        body = '{"prompt": "%s"}' % escape_special_chars_for_json(prompt)
+        body = f'{{"prompt": "{escape_special_chars_for_json(prompt)}"}}'
         assert json.loads(body)["prompt"] == prompt
 
     def test_keeps_non_ascii_text_unescaped(self):
@@ -180,3 +238,40 @@ class TestParseHttpSpecSecretExpansion:
         with pytest.raises(InvalidHTTPSpecError) as exc_info:
             parse_http_spec("POST ftp://api.example.com/v1?key=$KEY\n\n{}")
         assert "sk-test-FAKEOK" not in str(exc_info.value)
+
+    def test_expands_secrets_before_detecting_modality_flags(self, monkeypatch):
+        monkeypatch.setattr(
+            app_module,
+            "_secrets",
+            {
+                "CT": "multipart/form-data; boundary=---",
+                "IMG": "<<BASE64_IMAGE>>",
+                "AUD": "<<BASE64_AUDIO>>",
+            },
+        )
+        spec = parse_http_spec(
+            "POST https://api.example.com/v1/upload\n"
+            "Content-Type: $CT\n\n"
+            '{"image": "$IMG", "audio": "$AUD"}'
+        )
+        assert spec.has_files is True
+        assert spec.has_image is True
+        assert spec.has_audio is True
+
+
+@pytest.mark.parametrize(
+    "spec, shown",
+    [
+        ("POST example.com/v1?sig=TYPEDSECRET\n\n{}", "example.com/v1?***"),
+        ("POST user:TYPEDSECRET@example.com/v1\n\n{}", "***@example.com/v1"),
+        ("POST ftp://TYPEDSECRET@example.com\n\n{}", "ftp://***@example.com"),
+        ("POST http://a.example\nX-Token TYPEDSECRET\n\n{}", "X-Token ***"),
+        ("POST http://a.example\nTYPEDSECRET\n\n{}", "'***'"),
+    ],
+)
+def test_parse_errors_do_not_repeat_a_typed_key(spec, shown):
+    with pytest.raises(InvalidHTTPSpecError) as error:
+        LLMSpec.from_string(spec)
+
+    assert "TYPEDSECRET" not in str(error.value)
+    assert shown in str(error.value)
