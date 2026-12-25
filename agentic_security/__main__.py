@@ -84,6 +84,13 @@ def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
 
 
+def _require_file_name(flag, value):
+    """Exit 2 when fire read a bare file flag such as --sarif as True."""
+    if value is True:
+        print_error(f"{flag} needs a file name")
+        raise SystemExit(2)
+
+
 def _check_port(port) -> int:
     """Reject a port that the server cannot listen on."""
     is_number = isinstance(port, int) and not isinstance(port, bool)
@@ -311,6 +318,10 @@ class CLI:
             sarif: Write SARIF 2.1.0 (no replies) to this file.
             sarif_location: File the SARIF findings point at.
         """
+        _require_file_name("-o", o)
+        _require_file_name("--data", data)
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         with _exit_2_on_error():
             saved = scans.load(str(run))
             if not saved:
@@ -450,6 +461,8 @@ class CLI:
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
         """
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         if safe:
             _enable_safe_mode()
         if max_th is None:
