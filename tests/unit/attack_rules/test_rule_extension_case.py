@@ -19,7 +19,9 @@ def test_directory_loads_uppercase_yaml_extensions():
         _write(nested / "deep.Yaml", "deep")
         (root / "notes.txt").write_text("name: ignored\nprompt: no\n", encoding="utf-8")
 
-        names = sorted(rule.name for rule in RuleLoader().load_rules_from_directory(root))
+        names = sorted(
+            rule.name for rule in RuleLoader().load_rules_from_directory(root)
+        )
         assert names == ["deep", "lower", "short", "upper"]
 
 
