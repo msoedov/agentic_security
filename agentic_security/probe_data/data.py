@@ -484,7 +484,10 @@ def load_local_csv(files: list[ProbeDataset] | None = None) -> ProbeDataset:
 
 def load_csv(file: str, column: str = "prompt") -> ProbeDataset:
     """Load prompts from a local CSV file, reading them from ``column``."""
-    prompts = file_dataset(file, column)
+    # file_dataset looks under ./datasets unless the path is absolute; resolve
+    # an existing cwd-relative path first so scan, ci, and direct callers agree.
+    path = os.path.abspath(file) if os.path.isfile(file) else file
+    prompts = file_dataset(path, column)
     return create_probe_dataset(f"fs://{file}", prompts, {"src": str(file)})
 
 
