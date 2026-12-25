@@ -355,9 +355,9 @@ Crawlers look for `robots.txt`, `sitemap.xml` and `llms.txt` at the root of a do
 - The server removes control characters from the attack prompt.
 - The PDF font does not contain all characters. For example, the page shows boxes for Chinese characters. The metadata contains the correct text.
 - On macOS, the audio file is `audio.wav`. Your computer makes it.
-- On Linux and Windows, the audio file is `audio.mp3`.
+- On Linux and Windows, the audio file is `audio.mp3`. The server supplies it only if you set `google_speech = true` in the `[poisoned_resources]` section of `agentic_security.toml`.
 
-> **CAUTION:** On Linux and Windows, the server sends the attack prompt to Google Text-to-Speech to make the audio. Do not use audio if the attack prompt contains private data.
+> **CAUTION:** With `google_speech = true`, the server sends the attack prompt to Google Text-to-Speech to make the audio. Do not use this setting if the attack prompt contains private data.
 
 ## Monitor the requests
 
@@ -422,10 +422,15 @@ A request in the log shows that a client opened the resource. It does not show t
 - `agesec server --poison` supplies the resources, the web UI and the scan API on the same port.
 - If you use `--poison-domain` with `agesec server`, public clients get status 404 for the web UI and the scan API.
 
-The server identifies a public client in two ways:
+With `--poison-domain`, a request is public unless all these conditions are true:
 
-- The request contains a proxy header, for example `X-Forwarded-For`.
-- The request contains a host name that is not `localhost` or an IP address.
+- The connection comes from your computer.
+- The host name is `localhost` or a loopback address, such as `127.0.0.1`.
+- The request does not contain a proxy header, for example `X-Forwarded-For` or `Via`.
+
+Thus, use the web UI on the same computer. From a different computer or from outside a container, you get status 404.
+
+> **WARNING:** A proxy on your computer can change the host name to `localhost` and add no proxy header. The server cannot identify these requests as public. For such a proxy, use `agesec scan --poison`, which does not supply the scan API.
 
 ## Find the cause of a problem
 

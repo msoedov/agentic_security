@@ -65,6 +65,20 @@ def find_reply(raw: str) -> str | None:
         return None
 
 
+def has_reply(raw: str) -> bool:
+    """Whether a JSON body can hold a reply; one of an unknown shape can.
+
+    Raises ValueError if the body is not JSON.
+    """
+    data = json.loads(raw)
+    text = _find_text(data)
+    if text is not None:
+        return bool(text.strip())
+    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+        return False
+    return bool(data)
+
+
 def reply_text(raw: str) -> str:
     """The reply in a response body, or the body itself if none is found."""
     text = find_reply(raw)

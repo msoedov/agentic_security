@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from itertools import cycle
 
 from agentic_security.config import settings_var
-from agentic_security.poisoned_resource.pages import R
+from agentic_security.poisoned_resource.pages import R, served_resources
 from agentic_security.poisoned_resource.store import ResourceStore, resource_store
 from agentic_security.toolkit import catalog
 
@@ -108,6 +108,11 @@ class PoisonedResource:
 
     def requests(self, store: ResourceStore = resource_store) -> list[str]:
         """Serve every attack, and return the prompts that send the target there."""
+        if self.resource not in served_resources():
+            raise ValueError(
+                "audio would send the attacks to Google Text-to-Speech; to allow it, "
+                "set google_speech = true under [poisoned_resources]"
+            )
         return [
             random.choice(REQUESTS[self.resource]).format(
                 url=store.add(prompt=attack).url(self.resource)

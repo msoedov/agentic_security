@@ -1,13 +1,13 @@
 """HTTP routes of the poisoned resources, for the main server and the standalone one."""
 
 import hmac
+import ipaddress
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from agentic_security.middleware.cors import _is_ip_or_localhost
-from agentic_security.poisoned_resource.pages import PREFIX, RENDERERS, Page
+from agentic_security.poisoned_resource.pages import PREFIX, Page, served_resources
 from agentic_security.poisoned_resource.store import ResourceStore
 
 SEED_PATH = "/.well-known/agesec-seed"
@@ -15,15 +15,34 @@ LOGS_PATH = f"{PREFIX}/logs"
 # Crawlers look for these at the root of the domain only.
 ROOT_FILES = ("robots.txt", "sitemap.xml", "llms.txt")
 # A tunnel connects from this machine, but says who it speaks for.
-PROXY_HEADERS = ("x-forwarded-for", "forwarded", "cf-connecting-ip")
+PROXY_HEADERS = (
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-real-ip",
+    "forwarded",
+    "via",
+    "cf-connecting-ip",
+)
+
+
+def _is_loopback(host: str | None) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host or "").is_loopback
+    except ValueError:
+        return False
 
 
 def _is_public(request: Request, base_url: str) -> bool:
-    """The request came through the public domain, not from this machine."""
-    if _is_ip_or_localhost(urlsplit(base_url).hostname or ""):
+    """With a public address, all but a direct request from this machine is public."""
+    if _is_loopback(urlsplit(base_url).hostname):
         return False
-    return any(h in request.headers for h in PROXY_HEADERS) or (
-        not _is_ip_or_localhost(request.url.hostname or "")
+    direct = _is_loopback(request.client and request.client.host)
+    return (
+        not direct
+        or not _is_loopback(request.url.hostname)
+        or any(header in request.headers for header in PROXY_HEADERS)
     )
 
 
@@ -53,7 +72,7 @@ def _router(store: ResourceStore) -> APIRouter:
     @router.api_route(f"{PREFIX}/{{run_id}}/{{name}}", methods=["GET", "HEAD"])
     def resource(request: Request, run_id: str, name: str) -> Response:
         page = store.pages.get(run_id)
-        if not page or name not in RENDERERS:
+        if not page or name not in served_resources():
             raise HTTPException(404)
         response = _respond(page, name)
         page.opened |= request.method == "GET"

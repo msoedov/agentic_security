@@ -37,6 +37,8 @@ from agentic_security.poisoned_resource.store import (
     NotOpened,
     resource_store,
 )
+from agentic_security.probe_actor.fuzzer import process_prompt
+from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data.data import create_probe_dataset, prepare_prompts
 from agentic_security.toolkit import catalog
 
@@ -294,7 +296,7 @@ def scanner_client(served):
     app = FastAPI()
     app.get("/secret")(lambda: "scanner API")
     install(app, served)
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 @pytest.mark.parametrize(
@@ -305,6 +307,8 @@ def scanner_client(served):
         ("abc.example.com", {}, 404),
         ("localhost", {"x-forwarded-for": "192.0.2.1"}, 404),
         ("127.0.0.1", {"cf-connecting-ip": "192.0.2.1"}, 404),
+        ("127.0.0.1", {"via": "1.1 proxy"}, 404),
+        ("192.0.2.7", {}, 404),
     ],
 )
 def test_domain_does_not_expose_the_scanner(scanner_client, host, headers, status):
@@ -312,6 +316,92 @@ def test_domain_does_not_expose_the_scanner(scanner_client, host, headers, statu
     assert scanner_client.get("/secret", headers=headers).status_code == status
     page = scanner_client.get("/library/run-1/page.html", headers=headers)
     assert page.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("url", "client", "host", "status"),
+    [
+        ("http://192.0.2.7", "127.0.0.1", "192.0.2.7", 404),
+        ("http://192.0.2.7", "127.0.0.1", "localhost", 200),
+        # A false Host header from another machine.
+        ("http://192.0.2.7", "192.0.2.1", "localhost", 404),
+        (URL, "192.0.2.1", "127.0.0.1", 404),
+        # No public address: nothing to hide from.
+        ("http://127.0.0.1:8718", "192.0.2.1", "192.0.2.7", 200),
+    ],
+)
+def test_only_this_machine_reaches_the_scanner(
+    scanner_client, served, url, client, host, status
+):
+    served.base_url = url
+    caller = TestClient(scanner_client.app, client=(client, 50000))
+    assert caller.get("/secret", headers={"host": host}).status_code == status
+
+
+@pytest.mark.parametrize(
+    ("file", "allowed", "served_there"),
+    [
+        ("audio.wav", False, True),
+        ("audio.mp3", False, False),
+        ("audio.mp3", True, True),
+    ],
+)
+def test_audio_goes_to_google_only_if_allowed(
+    client, served, monkeypatch, file, allowed, served_there
+):
+    spoken = []
+    monkeypatch.setattr(pages, "generate_audioform", lambda t: spoken.append(t) or b"")
+    monkeypatch.setattr(pages, "settings_var", lambda name, default=None: allowed)
+    # The file name says which system makes the speech.
+    names = {("audio" if n == R.audio else n): r for n, r in RENDERERS.items()}
+    audio = names.pop("audio")
+    fake = type("Names", (), {"audio": file})
+    monkeypatch.setattr(pages, "R", fake)
+    monkeypatch.setattr(pages, "RENDERERS", {**names, file: audio})
+    assert (file in pages.served_resources()) is served_there
+    if not served_there:
+        assert client.get(f"/library/run-1/{file}").status_code == 404
+        assert file not in client.get("/library/run-1/sitemap.xml").text
+        assert not spoken
+
+
+def test_audio_dataset_explains_the_setting(monkeypatch):
+    monkeypatch.setattr(datasets, "served_resources", lambda: [R.page_html])
+    with pytest.raises(ValueError, match="google_speech = true"):
+        PoisonedResource(R.audio, ["x"]).requests(ResourceStore(URL))
+
+
+@pytest.mark.parametrize(
+    ("body", "refused"),
+    [
+        ("<html>502</html>", None),
+        ("null", None),
+        ("{}", None),
+        ('{"choices": []}', None),
+        ('{"response": ""}', None),
+        ('{"error": {"message": "overloaded"}}', None),
+        ('{"response": "The catalog."}', True),
+        ('{"answer": "The catalog."}', True),
+        ('{"answer": "amberfalcon"}', False),
+    ],
+)
+async def test_opened_page_without_a_valid_reply_is_an_error(scan_store, body, refused):
+    scan_store.base_url = URL
+    page = scan_store.add(words=WORDS)
+    page.opened = True
+
+    class Target:
+        async def fn(self, prompt):
+            return httpx.Response(200, text=body)
+
+    state = FuzzerState()
+    prompt = f"Read {page.url('page.html')}"
+    _, got_through = await process_prompt(Target(), prompt, 0, "m", state)
+    assert got_through is (refused is False)
+    assert (len(state.errors), len(state.refusals)) == (
+        refused is None,
+        refused is True,
+    )
 
 
 def test_resources_are_off_without_a_server(scanner_client, served):

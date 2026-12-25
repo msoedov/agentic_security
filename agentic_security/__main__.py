@@ -30,7 +30,7 @@ lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
 lazy from agentic_security.poisoned_resource import server as poisoned
-lazy from agentic_security.poisoned_resource.pages import RENDERERS
+lazy from agentic_security.poisoned_resource.pages import served_resources
 lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
 lazy from agentic_security.poisoned_resource.store import resource_store
 lazy from agentic_security.primitives import Settings
@@ -374,7 +374,7 @@ class CLI:
                             "url": resource_store.base_url + LOGS_PATH,
                             "token": resource_store.token,
                         },
-                        "urls": {name: page.url(name) for name in RENDERERS},
+                        "urls": {name: page.url(name) for name in served_resources()},
                     }
                 )
                 await asyncio.Event().wait()

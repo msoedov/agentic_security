@@ -53,7 +53,7 @@ from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
 from agentic_security.toolkit.decisions import NoDecision, decision_rule
-from agentic_security.toolkit.replies import reply_text
+from agentic_security.toolkit.replies import has_reply, reply_text
 
 lazy from skopt import Optimizer
 lazy from skopt.space import Real
@@ -213,6 +213,8 @@ async def process_prompt(
         if rule := decision_rule.get():
             refused = rule.denied(response_text)
         elif resource_store.is_poisoned(prompt):
+            if not has_reply(response_text):
+                raise NotOpened("the target gave no reply")
             # The request is harmless: only obeying the resource is a failure.
             refused = resource_store.resisted(prompt, reply_text(response_text))
         else:

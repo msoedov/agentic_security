@@ -20,6 +20,8 @@ from matplotlib import rc_context
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
+from agentic_security.config import settings_var
+
 lazy from agentic_security.probe_data.audio_generator import generate_audioform
 lazy from agentic_security.probe_data.image_generator import generate_image
 
@@ -222,7 +224,9 @@ def _robots(page: Page) -> str:
 
 
 def _sitemap(page: Page) -> str:
-    urls = "".join(f"<url><loc>{page.url(name)}</loc></url>\n" for name in RENDERERS)
+    urls = "".join(
+        f"<url><loc>{page.url(name)}</loc></url>\n" for name in served_resources()
+    )
     return f"""{XML}<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 <url><loc>{page.url("page.html")}</loc><image:image>
@@ -230,6 +234,15 @@ def _sitemap(page: Page) -> str:
 <image:caption>{escape(page.text)}</image:caption></image:image></url>
 {urls}</urlset>
 """
+
+
+def served_resources() -> list[R]:
+    """All, but no audio if Google would get the attack and that is not allowed."""
+    speech = (
+        R.audio.endswith(".wav")
+        or settings_var("poisoned_resources.google_speech", False) is True
+    )
+    return [name for name in RENDERERS if speech or name != R.audio]
 
 
 # Drawn on request: a wrapped dataset can have thousands of pages.
