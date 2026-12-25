@@ -6,7 +6,7 @@ from datetime import datetime
 from agentic_security import cli_output
 from agentic_security.config import SettingsMixin
 from agentic_security.logutils import logger
-from agentic_security.primitives import Scan
+from agentic_security.primitives import LLMJudgeConfig, Scan
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security_harness.outcome import (
@@ -51,9 +51,11 @@ class SecurityScanner(SettingsMixin):
 
         scan_kwargs = (
             {
-                "judge": resolved_judge,
-                "jev_model": resolved_model,
-                "max_retries": max_retries,
+                "llm_judge": LLMJudgeConfig(
+                    judge=resolved_judge,
+                    jev_model=resolved_model,
+                    max_retries=max_retries,
+                )
             }
             if resolved_judge == "jev"
             else {}

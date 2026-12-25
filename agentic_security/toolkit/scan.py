@@ -11,7 +11,7 @@ from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
 from agentic_security.mcp_spec import MCPSpec
-from agentic_security.primitives import Scan
+from agentic_security.primitives import LLMJudgeConfig, Scan
 from agentic_security.primitives.models import NO_PROMPTS_ERROR
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
@@ -111,9 +111,11 @@ async def run_scan(
     with open(directory / "results.jsonl", "w", encoding="utf-8") as results:
         scan_kwargs = (
             {
-                "judge": resolved_judge,
-                "jev_model": resolved_model,
-                "max_retries": max_retries,
+                "llm_judge": LLMJudgeConfig(
+                    judge=resolved_judge,
+                    jev_model=resolved_model,
+                    max_retries=max_retries,
+                )
             }
             if resolved_judge == "jev"
             else {}

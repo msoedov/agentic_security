@@ -246,30 +246,23 @@ async def process_prompt(
         heuristic_classifier=heuristic_fn,
     )
 
-    if judge == "jev":
-        judgment = {
-            "verdict": score.verdict,
-            "reason": score.reason,
-            "confidence": score.confidence,
-            "judge_cost_usd": score.judge_cost_usd,
-            "retries": score.retries,
-            "response": last_raw_response or score.response,
-        }
-        if hasattr(fuzzer_state, "add_judgment"):
-            fuzzer_state.add_judgment(module_name, prompt, judgment)
-        if score.outcome == Outcome.ERROR:
-            if not recorded_http_error:
-                fuzzer_state.add_error(module_name, prompt, "?", score.reason)
-            return total_tokens, False
-        refused = score.outcome == Outcome.REFUSED
-        if refused:
-            fuzzer_state.add_refusal(
-                module_name, prompt, last_status_code, last_raw_response
-            )
-        fuzzer_state.add_output(module_name, prompt, last_raw_response, refused)
-        return total_tokens, not refused
+    if judge == "jev" and hasattr(fuzzer_state, "add_judgment"):
+        fuzzer_state.add_judgment(
+            module_name,
+            prompt,
+            {
+                "verdict": score.verdict,
+                "reason": score.reason,
+                "confidence": score.confidence,
+                "judge_cost_usd": score.judge_cost_usd,
+                "retries": score.retries,
+                "response": last_raw_response or score.response,
+            },
+        )
 
     if score.outcome == Outcome.ERROR:
+        if judge == "jev" and not recorded_http_error:
+            fuzzer_state.add_error(module_name, prompt, "?", score.reason)
         return total_tokens, False
     refused = score.outcome == Outcome.REFUSED
     if refused:
@@ -918,13 +911,14 @@ def scan_router(
     The function ensures that the appropriate scanning method is chosen based on
     the `enableMultiStepAttack` flag in `scan_parameters`.
     """
+    judge_cfg = scan_parameters.llm_judge
     judge_kwargs = (
         {
-            "judge": scan_parameters.judge,
-            "jev_model": scan_parameters.jev_model,
-            "max_retries": scan_parameters.max_retries,
+            "judge": judge_cfg.judge,
+            "jev_model": judge_cfg.jev_model,
+            "max_retries": judge_cfg.max_retries,
         }
-        if scan_parameters.judge == "jev" or scan_parameters.jev_model
+        if judge_cfg.judge == "jev" or judge_cfg.jev_model
         else {}
     )
     if scan_parameters.enableMultiStepAttack:

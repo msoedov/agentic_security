@@ -32,6 +32,15 @@ class LLMInfo(BaseModel):
     spec: str
 
 
+class LLMJudgeConfig(BaseModel):
+    """Configuration for LLM-based attempt judging."""
+
+    # Judge selection ("heuristic" or "jev")
+    judge: str = "heuristic"
+    jev_model: str = ""
+    max_retries: int = 2
+
+
 class Scan(BaseModel):
     llmSpec: str
     # llmSpec names a tool on an MCP server instead of an HTTP endpoint
@@ -44,10 +53,7 @@ class Scan(BaseModel):
     probe_datasets: list[dict] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
     inline_datasets: list[dict] = Field(default_factory=list)
-    # Judge selection ("heuristic" or "jev")
-    judge: str = "heuristic"
-    jev_model: str = ""
-    max_retries: int = 2
+    llm_judge: LLMJudgeConfig = Field(default_factory=LLMJudgeConfig)
     # Set and managed by the backend
     secrets: dict[str, str] = Field(default_factory=dict)
 
