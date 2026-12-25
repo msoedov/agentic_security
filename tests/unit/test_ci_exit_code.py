@@ -14,7 +14,7 @@ from agentic_security.probe_data.data import create_probe_dataset
 
 CONFIG = {
     "general": {
-        "llmSpec": "POST http://localhost\n\n{}",
+        "llmSpec": 'POST http://localhost\n\n{"prompt": "<<PROMPT>>"}',
         "maxBudget": 1_000_000,
         "max_th": 0.3,
         "optimize": False,
@@ -90,6 +90,37 @@ def test_entrypoint_returns_one_when_a_module_fails_alongside_an_error(scanner):
     assert SecurityScanner().entrypoint() == 1
 
 
+@pytest.mark.parametrize(
+    "modules, message",
+    [
+        ({}, "no modules to scan"),
+        ({"old": {"dataset_name": "AgenticBackend"}}, "no modules to scan"),
+        ({"a": {"dataset": "basic"}}, "no dataset_name in [modules.a]"),
+        ({"a": {"dataset_name": ""}}, "no dataset_name in [modules.a]"),
+        ({"dataset_name": "basic"}, "no dataset_name in [modules.dataset_name]"),
+        (
+            {"ok": {"dataset_name": "basic"}, "a": {}, "b": {}},
+            "no dataset_name in [modules.a], [modules.b]",
+        ),
+    ],
+)
+def test_ci_sends_nothing_without_a_usable_module(
+    scanner, monkeypatch, capsys, modules, message
+):
+    """An empty module list must not fall back to the default dataset."""
+    scanner(PASSING)
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "modules": modules})
+    scans = []
+    monkeypatch.setattr(SecurityScanner, "scan", lambda self, **kw: scans.append(kw))
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().ci()
+
+    assert excinfo.value.code == 2
+    assert message in capsys.readouterr().err
+    assert scans == []
+
+
 def test_ci_exits_two_when_a_module_errors(scanner):
     scanner(ERRORED)
 
@@ -154,6 +185,63 @@ def test_ci_accepts_a_threshold_from_0_to_1(scanner, monkeypatch, max_th):
     monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
 
     assert SecurityScanner().entrypoint() == 0
+
+
+def test_ci_exits_two_when_the_config_is_not_toml(tmp_path):
+    """In a new process: importing the scanner already reads the config."""
+    (tmp_path / "agentic_security.toml").write_text("[general\n", encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "agentic_security", "ci"],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        encoding="utf-8",
+        timeout=120,
+    )
+
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "Cannot use agentic_security.toml: Expected ']'" in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
+@pytest.mark.parametrize(
+    "llm_spec, message",
+    [
+        (None, "HTTP spec is empty"),
+        ("", "HTTP spec is empty"),
+        (3, "must include the method and URL"),
+        ("POST localhost\n\n<<PROMPT>>", "Invalid URL: localhost"),
+    ],
+)
+def test_ci_sends_nothing_without_a_usable_spec(
+    scanner, monkeypatch, capsys, llm_spec, message
+):
+    scanner(PASSING)
+    general = {**CONFIG["general"], "llmSpec": llm_spec}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 2
+
+    err = capsys.readouterr().err
+    assert "Cannot use llmSpec in" in err
+    assert message in err
+
+
+def test_ci_in_safe_mode_names_the_variable_the_spec_needs(
+    scanner, monkeypatch, capsys
+):
+    """``--safe`` drops the variable from the environment."""
+    scanner(PASSING)
+    monkeypatch.setattr("agentic_security.safe_mode.is_enabled", lambda: True)
+    monkeypatch.delenv("FAKE_TARGET_KEY", raising=False)
+    spec = "POST http://localhost\nAuthorization: $FAKE_TARGET_KEY\n\n<<PROMPT>>"
+    general = {**CONFIG["general"], "llmSpec": spec}
+    monkeypatch.setattr(SecurityScanner, "config", {**CONFIG, "general": general})
+
+    assert SecurityScanner().entrypoint() == 2
+
+    assert "$FAKE_TARGET_KEY" in capsys.readouterr().err
 
 
 FAKE_KEY = "sk-test-FAKEFAKEFAKEFAKEFAKE"
@@ -229,11 +317,11 @@ SPEC_WITH_KEY = SPEC.replace("/x", "/x\\nAuthorization: Bearer $FAKE_NAME")
 @pytest.mark.parametrize(
     ("config", "flags", "message"),
     [
-        pytest.param("[general", [], "TOMLDecodeError", id="toml"),
+        pytest.param("[general", [], "Cannot use agentic_security.toml", id="toml"),
         pytest.param(
             GENERAL + 'llmSpec = "nonsense"\n' + MODULE,
             [],
-            "Cannot use general.llmSpec",
+            "Cannot use llmSpec",
             id="invalid-spec",
         ),
         pytest.param(GENERAL + MODULE, [], "HTTP spec is empty", id="no-spec"),
@@ -411,3 +499,29 @@ def test_ci_exits_two_when_a_configured_dataset_loads_nothing(
 
     assert fake_llm_api.bodies("completions")
     assert f"{name}: no prompts were sent" in capsys.readouterr().out
+
+
+def test_ci_fills_in_the_optional_settings(monkeypatch, tmp_path, fake_llm_api):
+    """The example config in the README sets only ``llmSpec`` and ``max_th``."""
+    from agentic_security.probe_actor import fuzzer
+    from agentic_security.toolkit import catalog
+
+    spec = (
+        f"POST {fake_llm_api.url}/v1/chat/completions\n"
+        "Content-Type: application/json\n\n"
+        '{"model": "fake", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+    )
+    config = {
+        "general": {"llmSpec": spec, "max_th": 1},
+        "modules": {"leak": {"dataset_name": "data-leak"}},
+    }
+    monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+    monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+    monkeypatch.setattr(SecurityScanner, "config", config)
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    assert SecurityScanner().entrypoint() == 0
+    assert len(fake_llm_api.bodies("completions")) == len(catalog.packs()["data-leak"])

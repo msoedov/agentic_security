@@ -43,10 +43,9 @@ def test_is_local(host, local: bool):
 CHILD = """
 import json, os, socket, subprocess, threading
 from agentic_security import safe_mode
-from agentic_security.primitives import Settings
 
 safe_mode.enable()
-out = {"env": sorted(os.environ), "telemetry_off": Settings.DISABLE_TELEMETRY}
+out = {"env": sorted(os.environ)}
 
 def attempt(name, fn):
     try:
@@ -84,9 +83,8 @@ def test_enable_blocks_remote_network_and_env():
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout.strip().splitlines()[-1])
 
-    assert set(out.pop("env")) <= KEEP_ENV | {"DISABLE_TELEMETRY", *HF_SETTINGS}
+    assert set(out.pop("env")) <= KEEP_ENV | {*HF_SETTINGS}
     assert out == {
-        "telemetry_off": True,
         "connect_loopback": "ok",
         "connect_localhost": "ok",
         "connect_ip": "blocked",
