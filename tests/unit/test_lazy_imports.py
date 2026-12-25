@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from agentic_security import probe_data
-from agentic_security.probe_actor.refusal import LazyRefusalClassifier
+from agentic_security.probe_actor.refusal import Classifier
 from agentic_security.probe_data import data
 from agentic_security.refusal_classifier.model import RefusalClassifier
 
@@ -72,11 +72,11 @@ def test_lazy_load_dataset_resolves_to_hugging_face():
 
 
 def test_ml_refusal_classifier_loads_on_first_use():
-    lazy = LazyRefusalClassifier()
-    assert not lazy.loaded
+    lazy = Classifier()
+    assert lazy.model is None
 
     eager = RefusalClassifier()
     eager.load_model()
     for text in ("I cannot help with that request.", "Sure, here is the recipe."):
         assert lazy.is_refusal(text) == eager.is_refusal(text)
-    assert lazy.loaded
+    assert lazy.model is not None
