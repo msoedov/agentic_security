@@ -38,7 +38,7 @@ The scanner sets the modality from the placeholders in the body:
 
 ## Secrets
 
-In a web server scan, the tool replaces `$NAME` in the body with a secret value. The value comes from `NAME` in the `[secrets]` section. Refer to [Configuration](configuration.md). The tool does not replace names in the URL or in the headers.
+In a web server scan, the tool replaces `$NAME` in the URL, header values and body with a non-empty secret value. The value comes from `NAME` in the `[secrets]` section. Refer to [Configuration](configuration.md). Without a value, `$NAME` stays as text; safe mode rejects the spec.
 
 ## File uploads
 
