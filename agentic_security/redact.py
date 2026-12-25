@@ -69,6 +69,22 @@ def _may_hold_credential(text: str) -> bool:
     return any(part in lowered for part in _MAYBE_HEADER)
 
 
+def _mask_encoded(match: re.Match) -> str:
+    """Mask a match in text that may be JSON, without breaking its escapes."""
+    prefix = match.group(1)
+    value = match.group()[len(prefix) :]
+    # Masked already, when its string was decoded. What follows the mask is an
+    # escaped quote or line break, not more of the credential. A string that is
+    # the value of a header is all credential, so it is still masked whole.
+    if value.startswith(MASK + "\\") and not prefix.endswith('"'):
+        return match.group()
+    # The patterns stop at a quote. An odd number of backslashes before it means
+    # the quote is escaped, and dropping the last one would end the string early.
+    slashes = len(value) - len(value.rstrip("\\"))
+    escaped_quote = slashes % 2 and match.string.startswith('"', match.end())
+    return prefix + MASK + ("\\" if escaped_quote else "")
+
+
 def redact_body(text: str) -> str:
     """Mask credential-looking values in a raw response body.
 
@@ -87,4 +103,8 @@ def redact_body(text: str) -> str:
         masked = redact_body(value)
         return match.group() if masked == value else json.dumps(masked)
 
-    return redact(_JSON_STRING.sub(mask, text))
+    text = _JSON_STRING.sub(mask, text)
+    # Mask what no single string shows: a header and its value, or plain text.
+    for pattern in _SECRET_PATTERNS:
+        text = pattern.sub(_mask_encoded, text)
+    return text
