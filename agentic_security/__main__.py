@@ -584,7 +584,8 @@ class CLI:
             datasets: Comma-separated names from `datasets`, or CSV files;
                 basic if not given.
             limit: Most prompts per dataset; 0 for no limit.
-            max_th: Failure-rate threshold (0-1); a dataset above it fails.
+            max_th: Attack success threshold (0-1) among answered prompts.
+                A dataset above it fails. No answers means an error.
                 0.3 if not given, or 0 with --failed.
             all (bool): Scan every dataset.
             json (bool): Print the JSON summary. Default when piped.

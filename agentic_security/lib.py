@@ -101,8 +101,7 @@ class SecurityScanner(SettingsMixin):
                 "margin": None,
             }
             return
-        # Count outcomes as ``scan`` does: the fuzzer's own failureRate also
-        # counts errored requests, as if the target had refused them.
+        # Use the same counts as scan, excluding errors from the denominator.
         counts["sent"] += 1
         counts[prompt_outcome(event)] += 1
         [row] = summarize_modules({event["module"]: counts}, max_th)
