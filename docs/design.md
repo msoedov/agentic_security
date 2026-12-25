@@ -13,7 +13,7 @@ This page shows the main parts of Agentic Security and the flow of a scan.
 | Probe data | `agentic_security.probe_data` | Loads datasets, transforms prompts, makes images and audio. |
 | Probe actor | `agentic_security.probe_actor` | Sends the prompts and scores the responses. |
 | Detectors | `agentic_security.refusal_classifier` | Find refusals and leaks in the responses. |
-| Agent harness | `agentic_security_harness` | Runs a scan step by step for an agent or for CI. |
+| Toolkit | `agentic_security.toolkit` | Check, scan, saved scans, reports, SARIF and agent setup. |
 
 ## Scan flow
 
@@ -24,8 +24,8 @@ This page shows the main parts of Agentic Security and the flow of a scan.
 5. For each prompt, the fuzzer puts the prompt in the spec and sends the request.
 6. The detectors examine the response. The fuzzer counts the prompt as a failure if a detector finds a refusal. A request error or a response that is not JSON is also a failure.
 7. The fuzzer sends the failure rate of each module as a JSON line. The failure rate is the failures divided by the prompts sent.
-8. At the end, the fuzzer writes `failures.csv` and `full_scan_log.csv`.
-9. The CLI shows a table. A module with a failure rate above `max_th` has the status FAIL.
+8. At the end, the fuzzer writes `failures.csv` and `full_scan_log.csv`. A CLI scan writes them into its `.agesec/scans/<id>/` folder; the web UI keeps them in the working directory, where `/failures` serves `failures.csv`.
+9. The CLI shows a table. Its failure rate is not the fuzzer's: it counts only the prompts that the target answered, so it leaves out request errors. A module with a failure rate above `max_th` has the status FAIL, and a module with no answer has the status ERROR.
 
 ## Extension points
 
@@ -35,4 +35,3 @@ This page shows the main parts of Agentic Security and the flow of a scan.
 | A dataset in the registry | [Dataset extension](datasets.md) |
 | A prompt generator | [External modules](external_module.md) |
 | A detector | [Refusal classifier plugins](refusal_classifier_plugins.md) |
-| A harness source or converter | [Agent harness](harness.md) |

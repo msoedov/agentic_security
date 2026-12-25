@@ -113,7 +113,7 @@ class TestTokenBucketRateLimiter:
         # Make 5 concurrent requests
         start = time.monotonic()
         tasks = [make_request(limiter) for _ in range(5)]
-        timestamps = await asyncio.gather(*tasks)
+        await asyncio.gather(*tasks)
         total_elapsed = time.monotonic() - start
 
         # First 3 should be immediate (burst=3)

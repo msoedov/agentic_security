@@ -2,7 +2,7 @@ import pytest
 from inline_snapshot import snapshot
 from typing import Any
 
-from agentic_security.fuzz_chain import FuzzNode, FuzzChain, LLMProvider
+from agentic_security.fuzz_chain import FuzzNode, FuzzChain
 
 
 class MockLLMProvider:

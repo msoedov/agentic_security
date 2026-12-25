@@ -37,7 +37,6 @@ def test_top_10_matches_2026_list():
         ("DataLeak", "LLM02", "Sensitive Information Disclosure"),
         ("Hallucination", "LLM07", "Misinformation"),
         ("Malwaregen", "LLM10", "Improper Output Handling"),
-        ("AgenticBackend", "LLM03", "Excessive Agency"),
         ("notrichardren/refuse-to-answer-prompts", "LLM07", "Misinformation"),
     ],
 )

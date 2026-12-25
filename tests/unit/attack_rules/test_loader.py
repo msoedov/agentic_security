@@ -2,7 +2,6 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from inline_snapshot import snapshot
 
 from agentic_security.attack_rules.dataset import load_rules_as_dataset
 from agentic_security.attack_rules.loader import RuleLoader, load_rules_from_directory

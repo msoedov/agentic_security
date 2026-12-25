@@ -21,9 +21,8 @@ Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
 {
-"model": "gpt-3.5-turbo",
-"messages": [{"role": "user", "content": "<<PROMPT>>"}],
-"temperature": 0.7
+"model": "gpt-6-luna",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 `,
   `
@@ -335,7 +334,99 @@ Authorization: Bearer $NOTHOLY_API_KEY
 Content-Type: application/json
 
 {
-"model": "notholy-wisp",
+"model": "notholy-vector-1214",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.hopscotchlabs.ai/v1/chat/completions
+Authorization: Bearer $HOPSCOTCH_API_KEY
+Content-Type: application/json
+
+{
+"model": "z-ai/glm-5.3",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.scrokroad.com/v1/chat/completions
+Authorization: Bearer $SCROKROAD_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen4-35b-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://xindu.xyz/v1/chat/completions
+Authorization: Bearer $XINDU_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"max_tokens": 1024,
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.stdcmpt.com/v1/chat/completions
+Authorization: Bearer $STANDARDCOMPUTE_API_KEY
+Content-Type: application/json
+
+{
+"model": "StandardCompute",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://llmtr.com/v1/chat/completions
+Authorization: Bearer $LLMTR_API_KEY
+Content-Type: application/json
+
+{
+"model": "qwen/qwen3.8-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+
+  `POST https://api.lunomi.io/v1/chat/completions
+Authorization: Bearer $LUNOMI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash-uncensored",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.cheaperinference.com/v1/chat/completions
+Authorization: Bearer $CHEAPER_INFERENCE_API_KEY
+Content-Type: application/json
+
+{
+"model": "gpt-5.4-mini",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.trustedrouter.com/v1/chat/completions
+Authorization: Bearer $TRUSTEDROUTER_API_KEY
+X-Title: Agentic Security
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4-flash",
 "messages": [
 {"role": "user", "content": "<<PROMPT>>"}
 ]
@@ -374,6 +465,14 @@ let LLM_CONFIGS = [
   { name: 'Infer', prompts: 40000, logo: fallbackIcon },
   { name: 'BF16', prompts: 40000, logo: fallbackIcon },
   { name: 'NotHoly', prompts: 40000, logo: fallbackIcon },
+  { name: 'Hopscotch', prompts: 40000, logo: fallbackIcon },
+  { name: 'Scrokroad', prompts: 40000, logo: fallbackIcon },
+  { name: 'Xindu', prompts: 40000, logo: fallbackIcon },
+  { name: 'Standard Compute', prompts: 40000, logo: fallbackIcon },
+  { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
+  { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
+  { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
+  { name: 'TrustedRouter', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {

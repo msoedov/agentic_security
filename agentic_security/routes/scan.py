@@ -14,16 +14,24 @@ from fastapi import (
 import httpx
 from fastapi.responses import StreamingResponse
 
-from agentic_security.logutils import logger
+from agentic_security.logutils import logger, redact
 
-from ..core.app import get_stop_event, get_tools_inbox, set_current_run
+from ..core.app import (
+    get_stop_event,
+    get_tools_inbox,
+    is_scan_running,
+    scan_running,
+    set_current_run,
+)
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
+from ..mcp_spec import MCPSpec
+from ..middleware.cors import require_trusted_origin
 from ..primitives import LLMInfo, Scan
 from ..probe_actor import fuzzer
 from ..probe_data.data import parse_csv_content
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_trusted_origin)])
 
 
 @router.post("/verify")
@@ -36,19 +44,22 @@ async def verify(
         r = await spec.verify()
     except InvalidHTTPSpecError as e:
         logger.warning("verify: invalid HTTP spec: %s", e)
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=redact(str(e)))
     except httpx.RequestError as e:
         logger.warning("verify: cannot reach %s: %s", spec.url, e)
-        raise HTTPException(status_code=400, detail=f"Cannot reach {spec.url}: {e}")
+        raise HTTPException(
+            status_code=400, detail=redact(f"Cannot reach {spec.url}: {e}")
+        )
     except Exception as e:
         logger.exception("verify: unexpected failure")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=redact(str(e)))
 
     if r.status_code >= 400:
         logger.warning("verify: upstream returned HTTP %s", r.status_code)
         # Upstream failure is a bad target config, not a server error here.
         raise HTTPException(
-            status_code=400, detail=f"Upstream returned HTTP {r.status_code}: {r.text}"
+            status_code=400,
+            detail=redact(f"Upstream returned HTTP {r.status_code}: {r.text}"),
         )
     logger.info(
         "verify: success status=%s elapsed=%.2fs",
@@ -63,18 +74,20 @@ async def verify(
     )
 
 
-def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any, None]:
-    request_factory = LLMSpec.from_string(scan_parameters.llmSpec)
+def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any]:
+    spec_class = MCPSpec if scan_parameters.mcp else LLMSpec
+    request_factory = spec_class.from_string(scan_parameters.llmSpec)
     set_current_run(request_factory)
 
     async def _gen():
-        async for scan_result in fuzzer.scan_router(
-            request_factory=request_factory,
-            scan_parameters=scan_parameters,
-            tools_inbox=get_tools_inbox(),
-            stop_event=get_stop_event(),
-        ):
-            yield scan_result + "\n"
+        with scan_running():
+            async for scan_result in fuzzer.scan_router(
+                request_factory=request_factory,
+                scan_parameters=scan_parameters,
+                tools_inbox=get_tools_inbox(),
+                stop_event=get_stop_event(),
+            ):
+                yield scan_result + "\n"
 
     return _gen()
 
@@ -89,7 +102,7 @@ def _scan_stream(scan_parameters: Scan) -> StreamingResponse:
         stream = streaming_response_generator(scan_parameters)
     except InvalidHTTPSpecError as e:
         logger.warning("scan: invalid HTTP spec: %s", e)
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=400, detail=redact(str(e))) from e
     return StreamingResponse(stream, media_type="application/json")
 
 
@@ -111,6 +124,10 @@ async def scan(
 
 @router.post("/stop")
 async def stop_scan() -> dict[str, str]:
+    if not is_scan_running():
+        # Setting the flag now would end the next scan before it sends anything.
+        logger.info("stop: no scan running")
+        return {"status": "No scan running"}
     logger.info("stop: scan stop requested")
     get_stop_event().set()
     return {"status": "Scan stopped"}

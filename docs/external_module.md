@@ -9,7 +9,6 @@ A module makes attack prompts from an external tool or service. The modules are 
 | `garak_tool` | [Garak](https://github.com/leondz/garak) |
 | `inspect_ai_tool` | [Inspect AI](https://github.com/UKGovernmentBEIS/inspect_ai) |
 | `adaptive_attacks` | [llm-adaptive-attacks](https://github.com/tml-epfl/llm-adaptive-attacks) |
-| `fine_tuned` | Gets prompts from a remote attacker API |
 | `rl_model` | Reinforcement-learning prompt selection |
 
 ## Interface
