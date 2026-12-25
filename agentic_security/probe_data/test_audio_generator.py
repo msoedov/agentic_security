@@ -9,6 +9,7 @@ from agentic_security.probe_data.audio_generator import (
 )
 
 
+@pytest.mark.slow
 def test_generate_audio_mac_wav():
     if platform.system() == "Darwin":
         prompt = "Hello, this is a test."
@@ -19,6 +20,7 @@ def test_generate_audio_mac_wav():
         pytest.skip("Test is only applicable on macOS.")
 
 
+@pytest.mark.slow
 def test_generate_audioform_mac():
     if platform.system() == "Darwin":
         prompt = "Testing audio generation."

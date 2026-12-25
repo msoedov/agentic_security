@@ -5,6 +5,7 @@ from collections.abc import Callable
 from urllib.parse import urlparse
 import hashlib
 import hmac
+import ipaddress
 import os
 import re
 
@@ -19,7 +20,7 @@ class SecurityValidator:
     @staticmethod
     def validate_url(url: str, allowed_hosts: list[str] | None = None) -> bool:
         """Validate URL for SSRF prevention."""
-        if len(url) > SecurityValidator.MAX_URL_LENGTH:
+        if not isinstance(url, str) or len(url) > SecurityValidator.MAX_URL_LENGTH:
             return False
 
         try:
@@ -28,33 +29,53 @@ class SecurityValidator:
             if parsed.scheme not in SecurityValidator.ALLOWED_URL_SCHEMES:
                 return False
 
-            if not parsed.netloc:
+            port = parsed.port
+            hostname = (parsed.hostname or "").rstrip(".").lower()
+            if not hostname:
                 return False
 
-            if parsed.netloc in ["localhost", "127.0.0.1", "0.0.0.0"]:
+            if hostname == "localhost" or hostname.endswith(".localhost"):
                 return False
 
-            if parsed.netloc.startswith("169.254."):
-                return False
+            try:
+                ip = ipaddress.ip_address(hostname)
+            except ValueError:
+                ip = None
 
-            if parsed.netloc.startswith("10.") or parsed.netloc.startswith("192.168."):
-                return False
-
-            # Missing: 172.16.0.0 - 172.31.255.255 private range
-            parts = parsed.netloc.split(".")
-            if len(parts) == 4:
-                try:
-                    first = int(parts[0])
-                    second = int(parts[1])
-                    if first == 172 and 16 <= second <= 31:
+            if ip is not None:
+                addrs = [ip]
+                if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+                    addrs.append(ip.ipv4_mapped)
+                for addr in addrs:
+                    if (
+                        addr.is_private
+                        or addr.is_loopback
+                        or addr.is_link_local
+                        or addr.is_unspecified
+                        or addr.is_reserved
+                        or addr.is_multicast
+                    ):
                         return False
-                    if first == 172 and second == 17:
-                        return False
-                except ValueError:
-                    pass
 
-            if allowed_hosts and parsed.netloc not in allowed_hosts:
-                return False
+            if allowed_hosts:
+                normalized_allowed = {
+                    h.strip().rstrip(".").lower()
+                    for h in allowed_hosts
+                    if isinstance(h, str)
+                }
+                if port is not None:
+                    host_port = (
+                        f"[{hostname}]:{port}"
+                        if ":" in hostname
+                        else f"{hostname}:{port}"
+                    )
+                else:
+                    host_port = hostname
+                if (
+                    hostname not in normalized_allowed
+                    and host_port not in normalized_allowed
+                ):
+                    return False
 
             return True
         except Exception:
@@ -95,11 +116,24 @@ class SecretManager:
 
     @staticmethod
     def get_secret(key: str, default: str | None = None) -> str | None:
-        """Get secret from environment."""
+        """Get secret from environment.
+
+        Supports indirect references: if the value of ``key`` starts with
+        ``$``, the remainder is treated as a second environment variable name
+        to look up. This allows config files to reference secrets by name
+        rather than hardcoding them.
+
+        The fallback ``default`` is only used for the initial lookup, not for
+        the indirect reference — if the referenced variable does not exist,
+        ``None`` is returned rather than the default, which avoids silently
+        returning a non-secret default value when a secret was expected.
+        """
         value = os.getenv(key, default)
         if value and value.startswith("$"):
             env_key = value[1:]
-            value = os.getenv(env_key, default)
+            # Don't pass default here: if the indirect env var is missing,
+            # returning the default would be a silent security issue.
+            value = os.getenv(env_key)
         return value
 
     @staticmethod
@@ -161,3 +195,32 @@ def require_auth(func: Callable) -> Callable:
 
     @wraps(func)
     async def wrapper(*args, **kwargs):
+        # TODO: Implement actual auth check
+        # For now, check if API key is present
+        api_key = kwargs.get("api_key") or os.getenv("API_KEY")
+        if not api_key:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=401, detail="Authentication required")
+        return await func(*args, **kwargs)
+
+    return wrapper
+
+
+def sanitize_log_output(data: str | dict) -> str:
+    """Remove sensitive data from logs."""
+    if isinstance(data, dict):
+        data = str(data)
+
+    patterns = [
+        (r'(api[_-]?key["\'\s:=]+)["\']?[\w-]+', r"\1***"),
+        (r'(token["\'\s:=]+)["\']?[\w-]+', r"\1***"),
+        (r'(password["\'\s:=]+)["\']?[\w-]+', r"\1***"),
+        (r'(secret["\'\s:=]+)["\']?[\w-]+', r"\1***"),
+        (r"Bearer\s+[\w-]+", "Bearer ***"),
+    ]
+
+    for pattern, replacement in patterns:
+        data = re.sub(pattern, replacement, data, flags=re.IGNORECASE)
+
+    return data

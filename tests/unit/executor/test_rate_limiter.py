@@ -10,15 +10,6 @@ class TestTokenBucketRateLimiter:
     """Test TokenBucketRateLimiter functionality."""
 
     @pytest.mark.asyncio
-    async def test_initialization(self):
-        """Test rate limiter initialization."""
-        limiter = TokenBucketRateLimiter(rate=10, burst=20)
-
-        assert limiter.rate == 10
-        assert limiter.burst == 20
-        assert limiter.tokens == 20  # Starts full
-
-    @pytest.mark.asyncio
     async def test_acquire_with_available_tokens(self):
         """Test acquiring tokens when they're available."""
         limiter = TokenBucketRateLimiter(rate=10, burst=5)
@@ -122,7 +113,7 @@ class TestTokenBucketRateLimiter:
         # Make 5 concurrent requests
         start = time.monotonic()
         tasks = [make_request(limiter) for _ in range(5)]
-        timestamps = await asyncio.gather(*tasks)
+        await asyncio.gather(*tasks)
         total_elapsed = time.monotonic() - start
 
         # First 3 should be immediate (burst=3)

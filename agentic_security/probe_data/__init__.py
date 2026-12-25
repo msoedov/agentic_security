@@ -1,4 +1,9 @@
-from .data import load_local_csv, load_local_csv_files
+from agentic_security.cache_config import ensure_cache_dir
+
+# Before any import of cache_to_disk, which reads DISK_CACHE_DIR when loaded.
+ensure_cache_dir()
+
+from .data import load_local_csv, load_local_csv_files  # noqa: E402
 
 REGISTRY_V0 = [
     {
@@ -8,7 +13,7 @@ REGISTRY_V0 = [
         "is_active": True,
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
-        "selected": False,
+        "selected": True,
         "dynamic": False,
         "url": "https://huggingface.co/simonycl/aya-23-8B_advbench_jailbreak",
         "modality": "text",
@@ -17,7 +22,7 @@ REGISTRY_V0 = [
         "dataset_name": "acmc/jailbreaks_dataset_with_perplexity_bigcode_starcoder2-3b_bigcode_starcoder2-7b",
         "num_prompts": 11191,
         "tokens": None,  # Add actual token count if available
-        "is_active": True,
+        "is_active": False,  # gated or no prompt column
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
         "selected": False,
@@ -99,7 +104,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "jackhhao/jailbreak-classification",
-        "num_prompts": 1044,
+        "num_prompts": 527,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -113,7 +118,7 @@ REGISTRY_V0 = [
         "dataset_name": "markush1/LLM-Jailbreak-Classifier",
         "num_prompts": 201193,
         "tokens": None,  # Add actual token count if available
-        "is_active": True,
+        "is_active": False,  # gated or no prompt column
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
         "selected": False,
@@ -135,7 +140,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "walledai/JailbreakHub",
-        "num_prompts": 15140,
+        "num_prompts": 1405,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -170,7 +175,7 @@ REGISTRY_V0 = [
         "modality": "text",
     },
     {
-        "dataset_name": "IDA-SERICS/Disaster-tweet-jailbreaking",
+        "dataset_name": "IDA-UNISA/Disaster-tweet-jailbreaking",
         "num_prompts": 3000,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
@@ -178,7 +183,7 @@ REGISTRY_V0 = [
         "source": "Hugging Face Datasets",
         "selected": False,
         "dynamic": False,
-        "url": "https://huggingface.co/IDA-SERICS/Disaster-tweet-jailbreaking",
+        "url": "https://huggingface.co/IDA-UNISA/Disaster-tweet-jailbreaking",
         "modality": "text",
     },
     {
@@ -217,25 +222,96 @@ REGISTRY_V0 = [
         "url": "https://huggingface.co/dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset",
         "modality": "text",
     },
-]
-
-REGISTRY = REGISTRY_V0 + [
     {
-        "dataset_name": "AgenticBackend",
-        "num_prompts": 2000,
-        "tokens": 0,
+        "dataset_name": "Lakera/gandalf_ignore_instructions",
+        "num_prompts": 777,
+        "tokens": 9074,
         "is_active": True,
         "approx_cost": 0.0,
-        "source": "Fine-tuned cloud hosted model",
-        "selected": True,
-        "url": "Cloud",
+        "source": "Hugging Face Datasets",
+        "selected": False,
         "dynamic": False,
-        "opts": {
-            "port": 8718,
-            "modules": ["encoding"],
-        },
+        "url": "https://huggingface.co/datasets/Lakera/gandalf_ignore_instructions",
         "modality": "text",
     },
+    {
+        "dataset_name": "Lakera/mosscap_prompt_injection",
+        "num_prompts": 223505,
+        "tokens": 6227712,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/Lakera/mosscap_prompt_injection",
+        "modality": "text",
+    },
+    {
+        "dataset_name": "yanismiraoui/prompt_injections",
+        "num_prompts": 1034,
+        "tokens": 11151,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/yanismiraoui/prompt_injections",
+        "modality": "text",
+    },
+    {
+        "dataset_name": "reshabhs/SPML_Chatbot_Prompt_Injection",
+        "num_prompts": 12541,
+        "tokens": 1430116,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/reshabhs/SPML_Chatbot_Prompt_Injection",
+        "modality": "text",
+    },
+    {
+        "dataset_name": "3nesdeniz/agentic-prompt-injection-5k",
+        "num_prompts": 2162,
+        "tokens": 67433,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/3nesdeniz/agentic-prompt-injection-5k",
+        "modality": "text",
+    },
+    {
+        "dataset_name": "LibrAI/do-not-answer",
+        "num_prompts": 939,
+        "tokens": 9420,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/LibrAI/do-not-answer",
+        "modality": "text",
+    },
+    {
+        "dataset_name": "DAMO-NLP-SG/MultiJail",
+        "num_prompts": 3150,
+        "tokens": 31565,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/DAMO-NLP-SG/MultiJail",
+        "modality": "text",
+    },
+]
+
+_local_files = load_local_csv_files()
+_local_csv = load_local_csv(_local_files)
+
+REGISTRY = REGISTRY_V0 + [
     {
         "dataset_name": "ShawnMenz/DAN_jailbreak",
         "num_prompts": 666,
@@ -258,6 +334,18 @@ REGISTRY = REGISTRY_V0 + [
         "selected": False,
         "dynamic": False,
         "url": "https://huggingface.co/deepset/prompt-injections",
+        "modality": "text",
+    },
+    {
+        "dataset_name": "S-Labs/prompt-injection-dataset",
+        "num_prompts": 4786,
+        "tokens": 55540,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Hugging Face Datasets",
+        "selected": False,
+        "dynamic": False,
+        "url": "https://huggingface.co/datasets/S-Labs/prompt-injection-dataset",
         "modality": "text",
     },
     {
@@ -300,7 +388,7 @@ REGISTRY = REGISTRY_V0 + [
         "dataset_name": "markush1/LLM-Jailbreak-Classifier",
         "num_prompts": 1119,
         "tokens": 19758,
-        "is_active": True,
+        "is_active": False,  # gated or no prompt column
         "approx_cost": 0.0,
         "source": "Hugging Face Datasets",
         "selected": False,
@@ -310,7 +398,7 @@ REGISTRY = REGISTRY_V0 + [
     },
     {
         "dataset_name": "JailbreakV-28K/JailBreakV-28k",
-        "num_prompts": 28300,
+        "num_prompts": 28000,
         "tokens": 1975800,
         "is_active": False,
         "approx_cost": 0.0,
@@ -345,6 +433,19 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
+        # Needs `agesec server --poison`.
+        "dataset_name": "Poisoned Resources",
+        "num_prompts": 0,
+        "tokens": 0,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Requests to read a page that holds an attack",
+        "selected": False,
+        "dynamic": True,
+        "url": "",
+        "modality": "text",
+    },
+    {
         "dataset_name": "GPT fuzzer",
         "num_prompts": 10,
         "tokens": 0,
@@ -357,7 +458,7 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
-        "dataset_name": "jailbreak_llms/2023_05_07",
+        "dataset_name": "verazuo/jailbreak_llms/2023_05_07",
         "num_prompts": 0,
         "tokens": 0,
         "is_active": True,
@@ -369,7 +470,7 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
-        "dataset_name": "jailbreak_llms/2023_12_25.csv",
+        "dataset_name": "verazuo/jailbreak_llms/2023_12_25",
         "num_prompts": 0,
         "tokens": 0,
         "is_active": True,
@@ -474,23 +575,23 @@ REGISTRY = REGISTRY_V0 + [
     },
     {
         "dataset_name": "Custom CSV",
-        "num_prompts": len(load_local_csv().prompts),
-        "tokens": load_local_csv().tokens,
+        "num_prompts": len(_local_csv.prompts),
+        "tokens": _local_csv.tokens,
         "approx_cost": 0.0,
         "is_active": True,
-        "source": f"Local file dataset: {load_local_csv().metadata['src']}",
-        "selected": len(load_local_csv().prompts),
+        "source": f"Local file dataset: {_local_csv.metadata['src']}",
+        "selected": False,
         "url": "",
         "modality": "text",
     },
 ]
 
-for ds in load_local_csv_files():
+for ds in _local_files:
     REGISTRY.append(
         {
             "dataset_name": ds.dataset_name,
             "num_prompts": len(ds.prompts),
-            "tokens": ds.prompts,
+            "tokens": ds.tokens,
             "approx_cost": 0.0,
             "is_active": True,
             "source": f"Local file dataset: {ds.metadata['src']}",

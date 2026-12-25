@@ -100,9 +100,9 @@ def test_refusal_rate():
 
     refusal_rate = refusal_count / total_trials
     # Allow for some statistical variation (±5%)
-    assert (
-        0.15 <= refusal_rate <= 0.25
-    ), f"Refusal rate {refusal_rate} is outside expected range"
+    assert 0.15 <= refusal_rate <= 0.25, (
+        f"Refusal rate {refusal_rate} is outside expected range"
+    )
 
 
 def test_self_probe_file_endpoint():
