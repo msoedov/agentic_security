@@ -570,6 +570,8 @@ def main(program: str = "agentic_security"):
     accept the same commands.
     """
     args = sys.argv[1:] or ["server"]
+    if args[0] == "help" and len(args) > 1:
+        args = [args[1], "--help"]
     if args[0] in ("--help", "-h", "help"):
         print(HELP)
         return

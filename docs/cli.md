@@ -8,6 +8,8 @@ To show the help text, run:
 agesec --help
 ```
 
+To show the options of one command, run `agesec help scan` or `agesec scan --help`.
+
 A flag that the command does not have stops it with exit code 2 before it does anything.
 
 If the command is not on your `PATH`, use `python -m agentic_security` instead.

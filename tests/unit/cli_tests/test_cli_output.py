@@ -128,6 +128,30 @@ def test_both_names_run_the_same_commands(entry, program, argv, expected, monkey
     assert calls == [(expected, program)]
 
 
+def _run(monkeypatch, capsys, *args):
+    """Exit code, stdout and stderr of `agesec ARGS`."""
+    monkeypatch.setattr(sys, "argv", ["agesec", *args])
+    code = 0
+    try:
+        cli_module.agesec()
+    except SystemExit as exc:
+        code = exc.code
+    return code, *capsys.readouterr()
+
+
+@pytest.mark.parametrize("command", ["scan", "server", "datasets", "i", "nope"])
+def test_help_command_matches_the_help_flag(command, monkeypatch, capsys):
+    shown = _run(monkeypatch, capsys, "help", command)
+
+    assert shown == _run(monkeypatch, capsys, command, "--help")
+    assert cli_module.HELP not in shown[1]
+
+
+@pytest.mark.parametrize("args", [["help"], ["help", "help"], ["help", "--help"]])
+def test_help_without_a_command_shows_the_general_help(args, monkeypatch, capsys):
+    assert _run(monkeypatch, capsys, *args) == (0, cli_module.HELP + "\n", "")
+
+
 @pytest.mark.parametrize("command", ["guide", "runs", "setup", "--help"])
 def test_offline_commands_do_not_load_the_scanner(command, tmp_path):
     code = (
