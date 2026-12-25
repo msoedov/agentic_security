@@ -3,7 +3,6 @@ import os
 import socket
 import sys
 
-from agentic_security.primitives import Settings
 
 # Non-secret variables the runtime itself needs (locale, temp dir, cache dirs).
 KEEP_ENV = {
@@ -136,8 +135,6 @@ def enable():
     for key in list(os.environ):
         if key not in KEEP_ENV:
             del os.environ[key]
-    os.environ["DISABLE_TELEMETRY"] = "1"
-    Settings.DISABLE_TELEMETRY = True
     _configure_hugging_face()
     _track_allowed_addresses()
     sys.addaudithook(_audit)
