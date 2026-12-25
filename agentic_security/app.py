@@ -3,6 +3,7 @@ from .core.logging import setup_logging
 from .middleware.cors import setup_cors
 from .middleware.logging import LogNon200ResponsesMiddleware
 from .routes import (
+    agent_router,
     probe_router,
     proxy_router,
     report_router,
@@ -26,3 +27,4 @@ app.include_router(scan_router)
 app.include_router(probe_router)
 app.include_router(proxy_router)
 app.include_router(report_router)
+app.include_router(agent_router)

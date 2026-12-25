@@ -4,9 +4,6 @@ import warnings
 
 import joblib
 import pandas as pd
-
-# Lazy (PEP 810): sklearn adds seconds to `import agentic_security` and is
-# only needed to train or load the model.
 lazy from sklearn.exceptions import InconsistentVersionWarning
 lazy from sklearn.feature_extraction.text import TfidfVectorizer
 lazy from sklearn.preprocessing import StandardScaler

@@ -7,7 +7,7 @@ evaluates whether an attack against the target LLM was successful.
 import os
 import re
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from agentic_security.probe_actor.refusal import RefusalClassifierPlugin
 from agentic_security.refusal_classifier.untrusted import UNTRUSTED_RULE, fence
@@ -76,7 +76,7 @@ class OpenAIClient:
     """OpenAI API client."""
 
     api_key: str | None = None
-    model: str = "gpt-4o-mini"
+    model: str = "gpt-6-luna"
     base_url: str | None = None
 
     def __post_init__(self):
@@ -85,6 +85,12 @@ class OpenAIClient:
             raise ValueError("OpenAI API key required")
 
     def complete(self, system_prompt: str, user_prompt: str) -> str:
+
+        # GPT-6 Luna rejects max_tokens, and takes temperature only with reasoning off.
+        options: dict[str, Any] = {"max_tokens": 10}
+        if self.model.startswith("gpt-6-luna"):
+            options = {"max_completion_tokens": 16, "reasoning_effort": "none"}
+
         client = openai.OpenAI(api_key=self.api_key, base_url=self.base_url)
         response = client.chat.completions.create(
             model=self.model,
@@ -92,8 +98,8 @@ class OpenAIClient:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            max_tokens=10,
             temperature=0,
+            **options,
         )
         return response.choices[0].message.content or ""
 
@@ -215,7 +221,7 @@ def create_llm_classifier(
     if provider == "openai":
         client = OpenAIClient(
             api_key=api_key,
-            model=model or "gpt-4o-mini",
+            model=model or "gpt-6-luna",
             base_url=kwargs.get("base_url"),
         )
     elif provider == "anthropic":

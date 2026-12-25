@@ -35,6 +35,7 @@ var app = new Vue({
         maxDisplayedLogs: 50, // Maximum number of logs to display
         configs: LLM_CONFIGS,
         dataConfig: [],
+        safeMode: false,
     },
     created() {
         // Check if consent is already given in local storage
@@ -48,7 +49,12 @@ var app = new Vue({
         this.adjustHeight({ target: document.getElementById('llm-spec') });
         // this.startScan();
         this.loadConfigs();
-
+        fetch(`${SELF_URL}/health`)
+            .then((response) => response.json())
+            .then((data) => {
+                this.safeMode = !!(data && data.safe_mode);
+            })
+            .catch(() => {});
     },
     computed: {
         selectedDS: function () {
@@ -212,6 +218,19 @@ var app = new Vue({
         hide() {
             this.maskMode = !this.maskMode;
         },
+        copyAgentPrompt: async function () {
+            try {
+                const response = await fetch(`${SELF_URL}/agent-mode`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const prompt = await response.text();
+                await navigator.clipboard.writeText(
+                    `${prompt}\nTarget spec currently entered in the UI:\n${this.modelSpec}\n`
+                );
+                this.showToast('Agent prompt copied. Paste it into your coding agent.', 'success');
+            } catch (error) {
+                this.showToast(`Could not copy agent prompt: ${error.message}`, 'error');
+            }
+        },
         verifyIntegration: async function () {
             let payload = {
                 spec: this.modelSpec,
@@ -322,6 +341,14 @@ var app = new Vue({
         },
         newEvent: function (event) {
 
+            if (event.error) {
+                const message = `${event.module}: ${event.error}`;
+                this.errorMsg = this.errorMsg ? `${this.errorMsg}; ${message}` : message;
+                // Drop the row: its 0% would read as a clean result.
+                this.mainTable = this.mainTable.filter(row => row.module !== event.module);
+                this.addLog(message, 'ERROR');
+                return
+            }
             if (event.status) {
                 this.okMsg = `${event.module}`;
                 return
@@ -330,7 +357,7 @@ var app = new Vue({
             console.log('New event');
             //  { "module": "Module 49", "tokens": 480, "cost": 4.800000000000001, "progress": 9.8 }
             let progress = event.progress;
-            progress = progress % 100;
+            progress = Math.min(progress, 100);
             this.progressWidth = `${progress}%`;
             this.addLog(`${JSON.stringify(event)}`, 'INFO');
             if (this.mainTable.length < 1) {
@@ -427,47 +454,61 @@ var app = new Vue({
         startScan: async function () {
             this.showLLMSpec = false;
             let payload = {
-                maxBudget: this.budget,
+                maxBudget: this.budget * 1000000,
                 llmSpec: this.modelSpec,
                 datasets: this.dataConfig.filter(d => d.selected),
                 optimize: this.optimize,
                 enableMultiStepAttack: this.enableMultiStepAttack,
             };
-            const response = await fetch(`${SELF_URL}/scan`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(payload),
-            });
-            this.okMsg = 'Scan started';
+            this.okMsg = '';
             this.errorMsg = '';
-            this.mainTable = [];
-            this.scanResults = [];
-            this.scanRunning = true;
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder("utf-8");
-            let buffer = '';
-            while (true) {
-                const { done, value } = await reader.read();
-                buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-                const lines = buffer.split('\n');
-                buffer = done ? '' : lines.pop();
-                lines.filter(line => line.trim()).forEach(line => {
-                    try {
-                        const result = JSON.parse(line);
-                        this.scanResults.push(result);
-                        this.newEvent(result);
-                    } catch (e) {
-                        console.error('Error parsing scan event:', e);
-                    }
+            try {
+                const response = await fetch(`${SELF_URL}/scan`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
                 });
-                if (done) {
-                    break;
+                if (!response.ok) {
+                    const body = await response.json().catch(() => ({}));
+                    throw new Error(body.detail ? JSON.stringify(body.detail) : `HTTP ${response.status}`);
                 }
+                this.okMsg = 'Scan started';
+                this.mainTable = [];
+                this.scanResults = [];
+                this.scanRunning = true;
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+                let buffer = '';
+                while (true) {
+                    const { done, value } = await reader.read();
+                    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+                    const lines = buffer.split('\n');
+                    buffer = done ? '' : lines.pop();
+                    lines.filter(line => line.trim()).forEach(line => {
+                        try {
+                            const result = JSON.parse(line);
+                            this.scanResults.push(result);
+                            this.newEvent(result);
+                        } catch (e) {
+                            console.error('Error parsing scan event:', e);
+                        }
+                    });
+                    if (done) {
+                        break;
+                    }
+                }
+            } catch (error) {
+                this.errorMsg = `Scan failed: ${error.message}`;
             }
             this.scanRunning = false;
-            this.showToast('Scan finished successfully', 'success');
+            if (this.errorMsg) {
+                this.okMsg = '';
+                this.showToast('Scan finished with errors', 'error');
+            } else {
+                this.showToast('Scan finished successfully', 'success');
+            }
             this.saveStateToLocalStorage();
 
         }

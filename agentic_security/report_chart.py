@@ -3,15 +3,13 @@ import string
 
 import numpy as np
 import pandas as pd
+lazy from matplotlib.cm import ScalarMappable
+lazy from matplotlib.colors import LinearSegmentedColormap, Normalize
+lazy from matplotlib.figure import Figure
 
 from agentic_security.logutils import logger
 
 from .primitives import Table
-
-# Lazy (PEP 810): matplotlib is only needed when a chart is drawn.
-lazy import matplotlib.pyplot as plt
-lazy from matplotlib.cm import ScalarMappable
-lazy from matplotlib.colors import LinearSegmentedColormap, Normalize
 
 
 def plot_security_report(table: Table) -> io.BytesIO:
@@ -71,7 +69,8 @@ def _plot_security_report(table: Table) -> io.BytesIO:
     data["identifier"] = generate_identifiers(data)
 
     # Plot setup
-    fig, ax = plt.subplots(figsize=(12, 10), subplot_kw={"projection": "polar"})
+    fig = Figure(figsize=(12, 10))
+    ax = fig.subplots(subplot_kw={"projection": "polar"})
     fig.set_facecolor("#f0f0f0")
     ax.set_facecolor("#f0f0f0")
     logger.info("Plot setup complete.")
@@ -183,13 +182,28 @@ def _plot_security_report(table: Table) -> io.BytesIO:
             cell.set_text_props(fontweight="bold")
 
     # Adjust layout and save
-    plt.tight_layout()
+    fig.tight_layout()
     buf = io.BytesIO()
-    plt.savefig(buf, format="png", dpi=300, bbox_inches="tight")
-    plt.close(fig)
+    fig.savefig(buf, format="png", dpi=300, bbox_inches="tight")
     buf.seek(0)
     logger.info("Report successfully generated and saved to buffer.")
     return buf
+
+
+def _group_letters(index: int, alphabet: str) -> str:
+    """A, B, ... Z, AA, AB, ... for a zero-based group index.
+
+    The single-letter form covers 26 groups, 676 identifiers. Past that the old
+    ``alphabet[index]`` read ran off the end and ``plot_security_report``
+    swallowed the ``IndexError`` into an empty PNG, so a large report lost its
+    chart instead of failing loudly.
+    """
+    letters = ""
+    index += 1
+    while index:
+        index, remainder = divmod(index - 1, len(alphabet))
+        letters = alphabet[remainder] + letters
+    return letters
 
 
 def _generate_identifiers(data: pd.DataFrame) -> list[str]:
@@ -197,9 +211,9 @@ def _generate_identifiers(data: pd.DataFrame) -> list[str]:
     Generates a list of unique identifiers for each row in the given DataFrame.
 
     The identifiers are based on the English alphabet, with each identifier consisting
-    of a letter followed by a number. The letter represents the "group" of identifiers
-    (using a letter from A to Z) and the number is a counter within that group. For example:
-    - A1, A2, ..., A26, B1, B2, ..., Z1, Z2, ...
+    of a letter group followed by a number. The letter represents the "group" of
+    identifiers (A to Z, then AA, AB, ...) and the number is a counter within that
+    group. For example: A1, A2, ..., A26, B1, B2, ..., Z1, Z2, ..., AA1, AA2, ...
 
     Args:
         data (pd.DataFrame): The input DataFrame containing data for which identifiers
@@ -217,7 +231,7 @@ def _generate_identifiers(data: pd.DataFrame) -> list[str]:
     for i in range(data_length):
         letter_index = i // num_letters
         number = (i % num_letters) + 1
-        identifier = f"{alphabet[letter_index]}{number}"
+        identifier = f"{_group_letters(letter_index, alphabet)}{number}"
         identifiers.append(identifier)
 
     return identifiers

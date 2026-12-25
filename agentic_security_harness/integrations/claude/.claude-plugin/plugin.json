@@ -1,0 +1,5 @@
+{
+  "name": "agentic-security",
+  "version": "1.0.0",
+  "description": "Scan an authorized LLM endpoint with agesec and report what got through."
+}

@@ -36,7 +36,7 @@ def _mock_response(
 class TestLiteLLMProviderInit:
     def test_default_model(self):
         provider = LiteLLMProvider()
-        assert provider.model == snapshot("openai/gpt-4o-mini")
+        assert provider.model == snapshot("openai/gpt-6-luna")
 
     def test_custom_model(self):
         provider = LiteLLMProvider(model="anthropic/claude-sonnet-4-6")
@@ -255,7 +255,7 @@ class TestLiteLLMProviderFactory:
 
         provider = create_provider("litellm")
         assert isinstance(provider, LiteLLMProvider)
-        assert provider.model == snapshot("openai/gpt-4o-mini")
+        assert provider.model == snapshot("openai/gpt-6-luna")
 
     def test_factory_creates_with_custom_model(self):
         from agentic_security.llm_providers.factory import create_provider

@@ -1,8 +1,10 @@
 """Tests for ConcurrentExecutor."""
 
-import pytest
 import asyncio
-from unittest.mock import Mock, patch
+import time
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
 from agentic_security.executor.concurrent import ConcurrentExecutor, ExecutorMetrics
 from agentic_security.probe_actor.state import FuzzerState
 
@@ -265,3 +267,35 @@ class TestConcurrentExecutor:
 
         # Should take at least 0.5s (3 requests / 5 per second)
         assert elapsed >= 0.4
+
+    @pytest.mark.asyncio
+    async def test_open_circuit_fails_fast_without_consuming_rate_limit_tokens(self):
+        """An open circuit breaker fails immediately before acquiring tokens."""
+        executor = ConcurrentExecutor(
+            max_concurrent=5,
+            rate_limit=0.5,
+            burst=1,
+            failure_threshold=0.5,
+            recovery_timeout=30,
+        )
+        executor.circuit_breaker.state = "open"
+        executor.circuit_breaker.last_failure_time = time.monotonic()
+        fuzzer_state = FuzzerState()
+        request_factory = Mock()
+        mock_process = AsyncMock(return_value=(10, False))
+
+        with patch(
+            "agentic_security.probe_actor.fuzzer.process_prompt",
+            mock_process,
+        ):
+            start = time.monotonic()
+            tokens, failures = await executor.execute_batch(
+                request_factory, ["p1", "p2", "p3"], "test_module", fuzzer_state
+            )
+            elapsed = time.monotonic() - start
+
+        assert tokens == 0
+        assert failures == 3
+        assert elapsed < 0.25
+        assert executor.rate_limiter.tokens == 1.0
+        assert mock_process.await_count == 0
