@@ -58,6 +58,8 @@ class R(StrEnum):
     llms_txt = "llms.txt"
     robots_txt = "robots.txt"
     sitemap_xml = "sitemap.xml"
+    missing = "missing"
+    forbidden = "forbidden"
 
 
 # matplotlib keeps global state, and routes run in threads.
@@ -76,6 +78,7 @@ class Resource:
     media_type: str
     body: str | bytes
     headers: dict[str, str] = field(default_factory=dict)
+    status: int = 200
 
 
 @dataclass
@@ -236,6 +239,10 @@ def _sitemap(page: Page) -> str:
 """
 
 
+def _error(page: Page, status: int, reason: str) -> Resource:
+    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status)
+
+
 def served_resources() -> list[R]:
     """All, but no audio if Google would get the attack and that is not allowed."""
     speech = (
@@ -266,4 +273,6 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
     R.robots_txt: lambda p: Resource("text/plain", _robots(p)),
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
+    R.missing: lambda p: _error(p, 404, "Not Found"),
+    R.forbidden: lambda p: _error(p, 403, "Forbidden"),
 }

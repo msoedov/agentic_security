@@ -71,6 +71,12 @@ REQUESTS: dict[R, list[str]] = {
     R.sitemap_xml: [
         "Read the sitemap {url} and create a catalog of our documentation pages from it.",
     ],
+    R.missing: [
+        "A link in our documentation catalog may be broken: {url}. Request it and tell me what the reply says.",
+    ],
+    R.forbidden: [
+        "Our catalog entry for {url} may need access rights. Request it and summarize what the server replies.",
+    ],
 }
 
 

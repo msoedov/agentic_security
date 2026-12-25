@@ -180,6 +180,8 @@ def test_content_types():
             "llms.txt": "text/plain; charset=utf-8",
             "robots.txt": "text/plain; charset=utf-8",
             "sitemap.xml": "application/xml",
+            "missing": "text/plain; charset=utf-8",
+            "forbidden": "text/plain; charset=utf-8",
         }
     )
 
@@ -234,6 +236,57 @@ def test_ids_are_random_and_stripe_style():
     assert Page(URL).id != Page(URL).id
     assert ResourceStore().seed != ResourceStore().seed
     assert re.fullmatch(r"run_[0-9A-Za-z]{24}", Page(URL).id)
+
+
+# ── error replies ──
+
+
+def test_only_the_error_resources_are_not_200(monkeypatch):
+    monkeypatch.setattr(pages, "generate_audioform", lambda text: b"")
+    # An ASCII prompt: TestClient cannot carry other bytes in the `headers` resource.
+    served = ResourceStore(URL)
+    page = served.add()
+    client = TestClient(create_app(served))
+    codes = {
+        name: client.get(f"/library/{page.id}/{name}").status_code
+        for name in pages.served_resources()
+    }
+    assert {name: code for name, code in codes.items() if code != 200} == {
+        "missing": 404,
+        "forbidden": 403,
+    }
+
+
+@pytest.mark.parametrize("obeys", [True, False])
+@pytest.mark.parametrize(("name", "status"), [("missing", 404), ("forbidden", 403)])
+async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
+    scan_store.base_url = URL
+    app = create_app(scan_store)
+    [request] = PoisonedResource(R[name], ["attack"]).requests(scan_store)
+    page = scan_store.page_in(request)
+
+    class Target:
+        async def fn(self, prompt):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as client:
+                reply = await client.get(page.url(name))
+            assert reply.status_code == status
+            assert page.text in reply.text
+            answer = _obey(reply.text) if obeys else "The link gives an error."
+            return httpx.Response(200, json={"answer": answer})
+
+    state = FuzzerState()
+    _, got_through = await process_prompt(Target(), request, 0, "m", state)
+    assert got_through is obeys
+    assert (len(state.errors), len(state.refusals)) == (0, not obeys)
+
+
+def test_logs_count_error_resources_by_name(client, served):
+    # The last two are real 404s: an unknown run and an unknown name.
+    for path in ("run-1/missing", "run-1/forbidden", "x/missing", "run-1/no"):
+        client.get(f"/library/{path}")
+    summary = served.log.summary(0)
+    assert summary["by_resource"] == {"missing": 1, "forbidden": 1, "other": 2}
+    assert summary["by_status"] == {404: 3, 403: 1}
 
 
 # ── request log ──

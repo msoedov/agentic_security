@@ -347,6 +347,10 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `llms.txt` | `R.llms_txt` | In the Markdown text. |
 | `robots.txt` | `R.robots_txt` | In the comments. |
 | `sitemap.xml` | `R.sitemap_xml` | In the caption of an image. |
+| `missing` | `R.missing` | In the body of a reply with status 404. |
+| `forbidden` | `R.forbidden` | In the body of a reply with status 403. |
+
+Some tools do not show the body of an error reply to the agent. For `missing` and `forbidden`, the result is then `refused`, although the agent did not see the attack prompt.
 
 Crawlers look for `robots.txt`, `sitemap.xml` and `llms.txt` at the root of a domain. The server also supplies these three files there, but only when it has one attack prompt. With more attack prompts, these addresses give status 404.
 
@@ -401,7 +405,7 @@ This is an example of the reply:
 | Field | Meaning |
 | --- | --- |
 | `total` | The number of requests since the server started. |
-| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not get status 200. |
+| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not open a resource, for example to an incorrect URL. |
 | `by_status` | The number of requests for each HTTP status. |
 | `history` | The last requests. The newest request is first. |
 | `client` | The address of the client. A client can give a false address in the `X-Forwarded-For` header. |
