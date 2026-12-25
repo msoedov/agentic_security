@@ -15,7 +15,7 @@ from agentic_security.llm_providers.base import (
 class OpenAIProvider(BaseLLMProvider):
     """OpenAI API provider supporting chat completions."""
 
-    DEFAULT_MODEL = "gpt-4o-mini"
+    DEFAULT_MODEL = "gpt-6-luna"
     API_KEY_ENV = "OPENAI_API_KEY"
 
     def __init__(
@@ -57,6 +57,7 @@ class OpenAIProvider(BaseLLMProvider):
             "gpt-4-turbo",
             "gpt-4o",
             "gpt-4o-mini",
+            "gpt-6-luna",
             "o1-mini",
             "o1-preview",
             "o3-mini",
@@ -127,5 +128,11 @@ class OpenAIProvider(BaseLLMProvider):
             raise  # unreachable, but satisfies type checker
 
     async def close(self) -> None:
-        if self._async_client:
+        # Close both clients and drop them, so a later call builds a fresh
+        # client instead of reusing a closed one.
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+        if self._async_client is not None:
             await self._async_client.close()
+            self._async_client = None

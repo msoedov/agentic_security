@@ -1,11 +1,17 @@
 import os
+import re
 from asyncio import Event, Queue
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TypedDict
 
 from fastapi import FastAPI
-from fastapi.responses import ORJSONResponse
 
+from agentic_security.config import get_config
 from agentic_security.http_spec import LLMSpec
+
+# Same $NAME form the spec parser substitutes.
+_SECRET_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
 class CurrentRun(TypedDict):
@@ -15,13 +21,14 @@ class CurrentRun(TypedDict):
 
 tools_inbox: Queue = Queue()
 stop_event: Event = Event()
+_running_scans = 0
 current_run: CurrentRun = {"spec": None, "id": None}
 _secrets: dict[str, str] = {}
 
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
-    app = FastAPI(default_response_class=ORJSONResponse)
+    app = FastAPI()
     return app
 
 
@@ -33,6 +40,29 @@ def get_tools_inbox() -> Queue:
 def get_stop_event() -> Event:
     """Get the global stop event."""
     return stop_event
+
+
+def is_scan_running() -> bool:
+    """Whether a scan is streaming, so a stop has something to end."""
+    return _running_scans > 0
+
+
+@contextmanager
+def scan_running() -> Iterator[None]:
+    """Count a scan as running while the block runs.
+
+    When the last running scan ends, a stop it did not consume (one that
+    arrived after its last check) is cleared, so it cannot end the next scan
+    before that scan sends anything.
+    """
+    global _running_scans
+    _running_scans += 1
+    try:
+        yield
+    finally:
+        _running_scans -= 1
+        if not _running_scans:
+            stop_event.clear()
 
 
 def get_current_run() -> CurrentRun:
@@ -65,4 +95,30 @@ def expand_secrets(secrets: dict[str, str]) -> None:
             if env_value is not None:
                 secrets[key] = env_value
             else:
-                secrets[key] = None
+                secrets[key] = ""
+
+
+def load_cli_secrets(spec: str, configured: dict | None = None) -> None:
+    """Fill the spec parser's secrets for a command-line check, scan or ci.
+
+    The web API loads secrets from the request and must not read the server
+    environment on its own. Command-line commands have no request, so ``$NAME``
+    in the spec is taken from ``[secrets]`` when present, otherwise from the
+    process environment.
+    """
+    secrets: dict[str, str] = {}
+    if configured is None:
+        configured = get_config().get_config_value("secrets", {}) or {}
+    if isinstance(configured, dict):
+        for key, value in configured.items():
+            if isinstance(key, str) and isinstance(value, str) and value:
+                secrets[key.strip("$")] = value
+    for name in _SECRET_PLACEHOLDER.findall(spec or ""):
+        if secrets.get(name):
+            continue
+        env_value = os.environ.get(name)
+        if env_value:
+            secrets[name] = env_value
+    _secrets.clear()
+    if secrets:
+        set_secrets(secrets)

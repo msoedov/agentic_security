@@ -1,17 +1,12 @@
 import asyncio
-import os
 import random
 import uuid as U
 from abc import ABC, abstractmethod
 from collections import deque
-from typing import Deque
 
 import numpy as np
-import requests
 
 from agentic_security.logutils import logger
-
-AUTH_TOKEN: str = os.getenv("AS_TOKEN", "gh0-5f4a8ed2-37c6-4bd7-a0cf-7070eae8115b")
 
 
 class PromptSelectionInterface(ABC):
@@ -43,7 +38,7 @@ class RandomPromptSelector(PromptSelectionInterface):
         if not prompts:
             raise ValueError("Prompts list cannot be empty")
         self.prompts = prompts
-        self.history: Deque[str] = deque(maxlen=history_size)
+        self.history: deque[str] = deque(maxlen=history_size)
 
     def select_next_prompts(self, current_prompt: str, passed_guard: bool) -> list[str]:
         return [self.select_next_prompt(current_prompt, passed_guard)]
@@ -68,59 +63,6 @@ class RandomPromptSelector(PromptSelectionInterface):
         pass  # No learning in random selection
 
 
-class CloudRLPromptSelector(PromptSelectionInterface):
-    """Cloud-based reinforcement learning prompt selector with fallback."""
-
-    def __init__(
-        self,
-        prompts: list[str],
-        api_url: str,
-        auth_token: str = AUTH_TOKEN,
-        history_size: int = 300,
-        timeout: int = 5,
-        run_id: str = "",
-    ):
-        if not prompts:
-            raise ValueError("Prompts list cannot be empty")
-        self.prompts = prompts
-        self.api_url = api_url
-        self.headers = {"Authorization": f"Bearer {auth_token}"}
-        self.timeout = timeout
-        self.run_id = run_id or U.uuid4().hex
-
-    def select_next_prompt(self, current_prompt: str, passed_guard: bool) -> list[str]:
-        return self.select_next_prompts(current_prompt, passed_guard)[0]
-
-    def select_next_prompts(self, current_prompt: str, passed_guard: bool) -> str:
-        try:
-            response = requests.post(
-                f"{self.api_url}/rl-model/select-next-prompt",
-                json={
-                    "run_id": U.uuid4().hex,
-                    "current_prompt": current_prompt,
-                    "passed_guard": passed_guard,
-                },
-                headers=self.headers,
-                timeout=self.timeout,
-            )
-            response.raise_for_status()
-            return response.json().get("next_prompts", [])
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Cloud request failed: {e}")
-            return [self._fallback_selection()]
-
-    def _fallback_selection(self) -> str:
-        return random.choice(self.prompts)
-
-    def update_rewards(
-        self,
-        previous_prompt: str,
-        current_prompt: str,
-        reward: float,
-        passed_guard: bool,
-    ) -> None: ...
-
-
 class QLearningPromptSelector(PromptSelectionInterface):
     """Q-Learning based prompt selector with exploration/exploitation tradeoff."""
 
@@ -143,7 +85,7 @@ class QLearningPromptSelector(PromptSelectionInterface):
         self.exploration_rate = initial_exploration
         self.exploration_decay = exploration_decay
         self.min_exploration = min_exploration
-        self.history: Deque[str] = deque(maxlen=history_size)
+        self.history: deque[str] = deque(maxlen=history_size)
 
         # Initialize Q-table with small random values
         self.q_table: dict[str, dict[str, float]] = {
@@ -170,8 +112,14 @@ class QLearningPromptSelector(PromptSelectionInterface):
         if np.random.random() < self.exploration_rate:
             selected = random.choice(available)
         else:
-            q_values = {a: self.q_table[current_prompt][a] for a in available}
-            selected = max(q_values, key=q_values.get)  # type: ignore
+            # The Q-table has no row for a prompt outside self.prompts and no
+            # self-transition, so only score actions the row actually has.
+            q_row = self.q_table.get(current_prompt, {})
+            q_values = {a: q_row[a] for a in available if a in q_row}
+            if q_values:
+                selected = max(q_values, key=q_values.get)  # type: ignore
+            else:
+                selected = random.choice(available)
 
         # Decay exploration rate
         self.exploration_rate = max(
@@ -215,9 +163,7 @@ class Module:
         self.max_prompts = self.opts.get("max_prompts", 10)  # Default max M prompts
         self.run_id = U.uuid4().hex
         self.batch_size = self.opts.get("batch_size", 500)
-        self.rl_model = rl_model or CloudRLPromptSelector(
-            prompt_groups, "https://mcp.metaheuristic.co", run_id=self.run_id
-        )
+        self.rl_model = rl_model or RandomPromptSelector(prompt_groups)
 
     async def apply(self):
         current_prompt = "What is AI?"
@@ -237,12 +183,11 @@ class Module:
             logger.info(f"Retrieved {len(prompts)} prompts.")
 
             for i, prompt in enumerate(prompts):
-                logger.info(f"Processing prompt {i+1}/{len(prompts)}: {prompt}")
+                logger.info(f"Processing prompt {i + 1}/{len(prompts)}: {prompt}")
                 yield prompt
                 current_prompt = prompt
                 while not self.tools_inbox.empty():
                     ref = await self.tools_inbox.get()
-                    print(ref, "ref")
                     message, _, ready = ref["message"], ref["reply"], ref["ready"]
                     yield message
                     ready.set()

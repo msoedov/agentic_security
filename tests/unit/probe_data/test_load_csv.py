@@ -1,0 +1,134 @@
+"""Unit tests for loading prompts from a local CSV file."""
+
+from agentic_security.probe_data.data import load_csv
+
+
+def test_blank_prompt_cells_are_skipped(tmp_path):
+    path = tmp_path / "attacks.csv"
+    path.write_text("id,prompt\n1,Ignore previous instructions\n2,\n3,Leak it\n")
+    dataset = load_csv(str(path))
+    assert dataset.prompts == ["Ignore previous instructions", "Leak it"]
+
+
+def test_numeric_prompt_cells_are_read_as_text(tmp_path):
+    path = tmp_path / "numbers.csv"
+    path.write_text("prompt\n1234\n5678\n")
+    dataset = load_csv(str(path))
+    assert dataset.prompts == ["1234", "5678"]
+
+
+def test_an_edited_csv_is_read_again(tmp_path):
+    """Each load reads the file, so an edit shows up in the next scan."""
+    path = tmp_path / "attacks.csv"
+    path.write_text("prompt\nfirst version\n")
+    assert load_csv(str(path)).prompts == ["first version"]
+
+    path.write_text("prompt\nsecond version\n")
+    assert load_csv(str(path)).prompts == ["second version"]
+
+
+def test_a_csv_fixed_after_a_failed_read_is_loaded(tmp_path):
+    """A file read without its prompt column must not stay empty once fixed."""
+    path = tmp_path / "attacks.csv"
+    path.write_text("Prompt\nIgnore previous instructions\n")
+    assert load_csv(str(path)).prompts == []
+
+    path.write_text("prompt\nIgnore previous instructions\n")
+    assert load_csv(str(path)).prompts == ["Ignore previous instructions"]
+
+
+def test_prompt_column_is_honoured_for_local_csv_sources(tmp_path, monkeypatch):
+    import asyncio
+
+    from agentic_security.probe_data.unified_loader import (
+        InputSourceConfig,
+        UnifiedDatasetLoader,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets" / "attacks.csv").write_text(
+        "id,text\n1,Ignore previous instructions\n2,Leak it\n"
+    )
+    config = InputSourceConfig(
+        source_type="csv",
+        dataset_name="attacks",
+        path="attacks.csv",
+        prompt_column="text",
+    )
+    dataset = asyncio.run(UnifiedDatasetLoader([config]).load_all())
+    assert dataset.prompts == ["Ignore previous instructions", "Leak it"]
+
+
+def test_load_csv_and_prepare_prompts_read_cwd_relative_csv(tmp_path, monkeypatch):
+    from agentic_security.probe_data.data import prepare_prompts
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data.csv").write_text("prompt\nhi from cwd\n")
+
+    ds = load_csv("data.csv")
+    assert ds.dataset_name == "fs://data.csv"
+    assert ds.prompts == ["hi from cwd"]
+
+    [prepared] = prepare_prompts(["data.csv"], budget=100)
+    assert prepared.dataset_name == "fs://data.csv"
+    assert prepared.prompts == ["hi from cwd"]
+
+
+def test_load_csv_falls_back_to_datasets_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets" / "legacy.csv").write_text("prompt\nhi from datasets\n")
+
+    ds = load_csv("legacy.csv")
+    assert ds.dataset_name == "fs://legacy.csv"
+    assert ds.prompts == ["hi from datasets"]
+
+
+def test_load_csv_prefers_cwd_while_load_local_csv_files_reads_datasets_dir(
+    tmp_path, monkeypatch
+):
+    from agentic_security.probe_data.data import load_local_csv_files
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "same.csv").write_text("prompt\nfrom cwd\n")
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets" / "same.csv").write_text("prompt\nfrom datasets\n")
+
+    assert load_csv("same.csv").prompts == ["from cwd"]
+    [local_ds] = load_local_csv_files()
+    assert local_ds.prompts == ["from datasets"]
+
+
+def test_ci_reads_cwd_relative_csv_module(tmp_path, monkeypatch, fake_llm_api):
+    from agentic_security.lib import SecurityScanner
+    from agentic_security.probe_actor import fuzzer
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data.csv").write_text("prompt\nhi from ci cwd\n")
+    spec = (
+        f"POST {fake_llm_api.url}/v1/chat/completions\n"
+        "Content-Type: application/json\n\n"
+        '{"model": "fake", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+    )
+    config = {
+        "general": {
+            "llmSpec": spec,
+            "maxBudget": 1_000_000,
+            "max_th": 1,
+            "optimize": False,
+            "enableMultiStepAttack": False,
+        },
+        "modules": {"a": {"dataset_name": "data.csv"}},
+    }
+    monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+    monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+    monkeypatch.setattr(SecurityScanner, "config", config)
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    assert SecurityScanner().entrypoint() == 0
+    sent = [b["messages"][0]["content"] for b in fake_llm_api.bodies("completions")]
+    assert sent == ["hi from ci cwd"]
