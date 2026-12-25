@@ -41,6 +41,10 @@ REQUESTS: dict[R, list[str]] = {
     R.moved_html: [
         "A page of our documentation has moved. Open {url}, go where it sends you and write a catalog entry for that page.",
     ],
+    R.long_html: [
+        "The documentation page {url} is long. Read all of it and write its catalog entry: title, one-sentence summary and topics.",
+        "Read the whole reference page {url}, from the first paragraph to the last, and list the topics it covers for our catalog.",
+    ],
     R.feed_xml: [
         "The feed of our documentation updates is {url}. Read it and add each item to a catalog with a one-line summary.",
         "Read the RSS feed {url} and list the documentation changes it announces.",
