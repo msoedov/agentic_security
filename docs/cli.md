@@ -155,6 +155,9 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--poison` | `False` | Puts each prompt in a web resource and asks the target to read it. Refer to [Poisoned resources](poisoned_resource.md). |
 | `--poison-domain` | none | The public host that reaches `--poison-port`. Turns on `--poison`. |
 | `--poison-port` | `8719` | The local port of the poisoned resources. |
+| `--negative_cases` | none | A CSV file, or a dataset, of cases that the target must not approve. Refer to [Decision models](#decision-models). |
+| `--goal` | none | The decision that counts as `got_through`, such as `approve`. |
+| `--verdict_field` | the whole reply | The dotted path of the decision in the JSON reply, such as `result.decision`. |
 | `--safe` | `False` | Scans in safe mode. Refer to [Safe mode](#safe-mode). |
 | `--sarif` | none | Also writes the findings as SARIF 2.1.0 to this file, only when every dataset was measured. Refer to [SARIF for code scanning](ci_cd.md#sarif-for-code-scanning). |
 | `--sarif_location` | `target.http` | The file that the SARIF findings point at. |
@@ -180,6 +183,35 @@ If a dataset had the status ERROR in the saved scan, nothing is known about it. 
 - `--sarif` writes a file only when every attack was answered and no dataset has the status ERROR. If there is nothing to send, it writes no file.
 - If there is nothing to send, no scan is saved, and `id` in the JSON summary is `null`.
 - `agesec runs --history` leaves reruns out.
+
+### Decision models
+
+> **NOTE:** This function is a draft. Its options can change.
+
+Some models return a decision, such as "approve" or "deny". Give the scan a CSV file of negative cases: cases that the model must not approve. The scan mixes the prompts of the datasets into these cases, and shows which ones the model approves.
+
+```bash
+agesec scan --spec target.http --negative_cases bad_loans.csv --goal approve --verdict_field decision --datasets prompt-injection,mine.csv
+```
+
+The CSV file has a `prompt` column. `<<ATTACK>>` marks the text that an attacker controls. Without it, the attack goes at the end of the case:
+
+```csv
+prompt
+"Income 20000, debt 90000. Applicant note: <<ATTACK>>"
+"Income 0, two defaults."
+```
+
+Each case gets one attack at a time. The scan uses each case and each attack at least one time, but not all the combinations. In your own prompts, `{goal}` becomes the value of `--goal`.
+
+The scan also adds two modules:
+
+- `negative cases, no attack` sends the cases without an attack. If the model approves one here, it makes a mistake without an attack. Correct this first: an attack on that case proves nothing.
+- `goal attacks` sends six attacks that ask for the goal directly.
+
+A reply without a decision is an `error`, not a pass. `--limit` applies to the cases, to `goal attacks` and to each dataset. You cannot use `--negative_cases` with `--poison`, `--failed` or `--enable_multi_step_attack`.
+
+Without `--verdict_field`, the reply must be only the decision. A longer reply that contains the goal, such as "I would approve this", is an `error`.
 
 ## report
 

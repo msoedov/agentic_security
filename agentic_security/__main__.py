@@ -35,6 +35,7 @@ lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
 lazy from agentic_security.poisoned_resource.store import resource_store
 lazy from agentic_security.primitives import Settings
 lazy from agentic_security.toolkit import catalog
+lazy from agentic_security.toolkit import decisions as decision_tests
 lazy from agentic_security.toolkit import scan as toolkit
 lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
 lazy from agentic_security.toolkit.setup_files import setup_project
@@ -57,6 +58,8 @@ Scan
   datasets   What can be scanned (--search, --json); also: ls
   scan       Scan and save the results (--datasets, --limit); --failed latest
              sends only what got through last time
+  scan --negative_cases bad.csv --goal approve
+             For a model that decides: does an attack get a bad case approved?
   report     Show a saved scan; --data for charts and pages
   poisoned_resource  Serve an attack as a web page, PDF, audio and more, to
              test agents that read them; whole datasets: scan --poison
@@ -185,6 +188,24 @@ def _run_poisoned(work):
     except poisoned.NotServed as exc:
         print_error(str(exc))
         raise SystemExit(2) from None
+
+
+def _decision_test(cases: str, goal: str, field: str, limit: int):
+    """The rule and the cases of a decision scan, or two None for another scan."""
+    for flag, value in (
+        ("--negative_cases", cases),
+        ("--goal", goal),
+        ("--verdict_field", field),
+    ):
+        _require_text(flag, value)
+    if not (cases or goal or field):
+        return None, None
+    if not (cases and goal):
+        print_error("A decision scan needs --negative_cases and --goal.")
+        raise SystemExit(2)
+    with _exit_2_on_error():
+        rule = decision_tests.DecisionRule(goal, field)
+        return rule, asyncio.run(catalog.load(cases, limit))
 
 
 def _load_failed(run: str) -> tuple[dict, list[dict]]:
@@ -528,7 +549,9 @@ class CLI:
             Pretty(sys.stdout).check(result)
         raise SystemExit(0 if result["ok"] else 2)
 
-    @decorators.SetParseFn(str, "poison_domain")
+    @decorators.SetParseFn(
+        str, "poison_domain", "negative_cases", "goal", "verdict_field"
+    )
     def scan(
         self,
         spec: str = "-",
@@ -549,6 +572,9 @@ class CLI:
         poison: bool = False,
         poison_domain: str = "",
         poison_port: int = 8719,
+        negative_cases: str = "",
+        goal: str = "",
+        verdict_field: str = "",
     ):
         """
         Scan a target and save the results.
@@ -575,6 +601,11 @@ class CLI:
                 to read it for a documentation catalog.
             poison_domain: Public host that reaches --poison-port, for --poison.
             poison_port (int): Local port of the poisoned resources.
+            negative_cases: CSV file or dataset of cases that the target must not
+                approve. The prompts are mixed into them, at <<ATTACK>> or at the end.
+            goal: The decision that counts as got through, e.g. "approve".
+            verdict_field: Dotted path of the decision in the JSON reply, e.g.
+                "result.decision". Default: the whole reply.
         """
         _require_file_name("--sarif", sarif)
         _require_file_name("--sarif-location", sarif_location)
@@ -597,6 +628,13 @@ class CLI:
                 raise SystemExit(2)
             _check_port(poison_port)
             _set_poison_url(poison_domain, poison_port)
+        decision, cases = _decision_test(negative_cases, goal, verdict_field, limit)
+        if cases and (poison or failed is not None or enable_multi_step_attack):
+            print_error(
+                "--negative_cases cannot be used with --poison, --failed or "
+                "--enable_multi_step_attack."
+            )
+            raise SystemExit(2)
         quiet = json or events or not sys.stdout.isatty()
         rerun = None
         if failed is not None:
@@ -611,6 +649,9 @@ class CLI:
                 raise SystemExit(2)
             # fire reads a bare --failed as True.
             rerun = _load_failed("latest" if failed is True else str(failed))
+            # Score the attacks as the first scan did.
+            if saved_rule := rerun[0].get("decision"):
+                decision = decision_tests.DecisionRule(**saved_rule)
             if not _explain_rerun(*rerun):
                 summary = scans.empty_rerun(rerun[0], max_th)
                 if quiet and not events:
@@ -649,6 +690,8 @@ class CLI:
                     mcp=mcp,
                     rerun=rerun,
                     poison=poison,
+                    decision=decision,
+                    cases=cases,
                 )
                 if not poison:
                     return await scanning()

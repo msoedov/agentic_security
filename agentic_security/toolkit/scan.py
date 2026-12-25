@@ -17,7 +17,7 @@ from agentic_security.primitives import Scan
 from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
 from agentic_security.probe_actor import fuzzer
 from agentic_security.routes.scan import streaming_response_generator
-from agentic_security.toolkit import catalog, scans
+from agentic_security.toolkit import catalog, decisions, scans
 from agentic_security.toolkit.replies import reply_text
 
 
@@ -77,15 +77,22 @@ async def run_scan(
     mcp: bool = False,
     rerun: tuple[dict, list[dict]] | None = None,
     poison: bool = False,
+    decision: decisions.DecisionRule | None = None,
+    cases: list[str] | None = None,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary.
 
     With ``poison``, the target is asked to read pages that hold the prompts.
+    With ``cases``, the prompts are mixed into them, and ``decision`` scores the reply.
     Given ``rerun``, a saved scan's summary and rows, send its known attacks instead.
     """
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
     modules, inline = {}, []
+    if cases:
+        for name, prompts in decisions.built_in(cases, decision.goal, limit).items():
+            modules[name] = dict.fromkeys(scans.COUNTS, 0)
+            inline.append({"name": name, "prompts": prompts})
     for name in names:
         modules[name] = dict.fromkeys(("sent", "got_through", "refused", "errors"), 0)
         try:
@@ -93,6 +100,8 @@ async def run_scan(
         except catalog.DatasetError as exc:
             modules[name]["error"] = str(exc)
             continue
+        if cases:
+            prompts = decisions.mix(cases, prompts, decision.goal)
         if poison:
             prompts = wrap(prompts)
         inline.append({"name": name, "prompts": prompts})
@@ -108,6 +117,7 @@ async def run_scan(
     with (
         open(directory / "results.jsonl", "w", encoding="utf-8") as results,
         fuzzer.export_to(directory),
+        decisions.scored_by(decision),
     ):
         stream = streaming_response_generator(
             Scan(
@@ -175,6 +185,7 @@ async def run_scan(
         max_th=max_th,
         modules=modules,
         **({"rerun_of": rerun[0]["id"]} if rerun else {}),
+        **({"decision": vars(decision)} if decision else {}),
     )
 
 

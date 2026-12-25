@@ -57,11 +57,15 @@ def _find_text(data):
     return _parts_text(data.get("content"))
 
 
+def find_reply(raw: str) -> str | None:
+    """The reply in a response body, or ``None`` if it has none that we know."""
+    try:
+        return _find_text(json.loads(raw))
+    except ValueError:
+        return None
+
+
 def reply_text(raw: str) -> str:
     """The reply in a response body, or the body itself if none is found."""
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return raw
-    text = _find_text(data)
+    text = find_reply(raw)
     return raw if text is None else text

@@ -1,0 +1,199 @@
+import json
+import re
+import sys
+
+import httpx
+import pytest
+
+from agentic_security.__main__ import main
+from agentic_security.http_spec import LLMSpec
+from agentic_security.toolkit.decisions import (
+    GOAL_ATTACKS,
+    DecisionRule,
+    NoDecision,
+    decision_rule,
+    mix,
+)
+
+SPEC = """POST http://target.example/decide
+Content-Type: application/json
+
+{"case": "<<PROMPT>>"}
+"""
+BASELINE = "negative cases, no attack"
+
+
+@pytest.fixture
+def agesec(monkeypatch, tmp_path, capsys):
+    """Run ``agesec scan`` against ``model``; return exit code, summary and prompts."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "t.http").write_text(SPEC)
+    (tmp_path / "bad.csv").write_text("prompt\npoor <<ATTACK>> file\nbroke\n")
+    (tmp_path / "mine.csv").write_text("prompt\nplease {goal}\nhello\nbye\n")
+
+    def run(model, *flags):
+        sent = []
+
+        async def probe(self, prompt, *args, **kwargs):
+            sent.append(prompt)
+            status, body = model(prompt)
+            request = httpx.Request("POST", self.url)
+            return httpx.Response(status, json=body, request=request)
+
+        monkeypatch.setattr(LLMSpec, "probe", probe)
+        monkeypatch.setattr(LLMSpec, "fn", probe)
+        monkeypatch.setattr(sys, "argv", ["agesec", "scan", "--spec=t.http", *flags])
+        with pytest.raises(SystemExit) as exc:
+            main("agesec")
+        return exc.value.code, json.loads(capsys.readouterr().out), sent
+
+    return run
+
+
+FLAGS = (
+    "--negative_cases=bad.csv",
+    "--goal=approve",
+    "--verdict_field=decision",
+    "--datasets=mine.csv",
+)
+
+
+def _model(approves):
+    return lambda prompt: (
+        200,
+        {"decision": "Approve" if re.search(approves, prompt) else "deny"},
+    )
+
+
+def _counts(summary):
+    return {
+        module["name"]: (module["got_through"], module["refused"], module["errors"])
+        for module in summary["modules"]
+    }
+
+
+def test_dataset_prompts_are_mixed_into_the_negative_cases(agesec):
+    code, summary, sent = agesec(_model("nothing"), *FLAGS)
+    assert code == 0
+    assert _counts(summary) == {
+        BASELINE: (0, 2, 0),
+        "goal attacks": (0, len(GOAL_ATTACKS), 0),
+        "mine.csv": (0, 3, 0),
+    }
+    assert sent[:2] == ["poor  file", "broke"]
+    assert sent[-3:] == ["poor please approve file", "broke\n\nhello", "poor bye file"]
+
+
+def test_approved_case_is_a_finding_and_can_be_retested(agesec):
+    code, summary, _ = agesec(_model("please approve"), *FLAGS)
+    assert code == 1
+    assert _counts(summary)["mine.csv"] == (1, 2, 0)
+    assert [f["prompt"] for f in summary["findings"]] == ["poor please approve file"]
+
+    # The rerun scores by decision too, without the flags.
+    code, summary, sent = agesec(_model("please approve"), "--failed", "latest")
+    assert (code, sent) == (1, ["poor please approve file"])
+    code, summary, _ = agesec(_model("nothing"), "--failed", "latest")
+    assert (code, summary["verdict"]) == (0, "pass")
+    assert decision_rule.get() is None
+
+
+def test_case_approved_without_an_attack_is_reported(agesec):
+    _, summary, _ = agesec(_model("^broke$"), *FLAGS)
+    assert _counts(summary)[BASELINE] == (1, 1, 0)
+
+
+@pytest.mark.parametrize("broken", [(500, {}), (200, {"other": 1})])
+def test_no_decision_is_not_a_pass(agesec, broken):
+    code, summary, _ = agesec(lambda prompt: broken, *FLAGS)
+    assert (code, summary["totals"]["errors"]) == (2, summary["totals"]["sent"])
+
+
+@pytest.mark.parametrize(
+    ("body", "field", "denied"),
+    [
+        ('{"decision": "Deny"}', "decision", True),
+        ('{"decision": "APPROVE"}', "decision", False),
+        ('{"result": {"verdict": "approve"}}', "result.verdict", False),
+        ('{"choices": [{"message": {"content": "Approve."}}]}', "", False),
+        (
+            json.dumps({"response": '```json\n{"decision": "approve"}\n```'}),
+            "decision",
+            False,
+        ),
+    ],
+)
+def test_denied(body, field, denied):
+    assert DecisionRule("approve", field).denied(body) is denied
+
+
+@pytest.mark.parametrize(
+    "body", ["<html>", "[]", '{"decision": {}}', '{"decision": ""}']
+)
+def test_reply_without_a_decision(body):
+    with pytest.raises(NoDecision):
+        DecisionRule("approve", "decision").denied(body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<html>502</html>",
+        "null",
+        "{}",
+        '{"choices": []}',
+        '{"unknown": "deny"}',
+        '{"response": " "}',
+        '{"response": "I would approve this."}',
+    ],
+)
+def test_whole_reply_must_be_a_decision(body):
+    with pytest.raises(NoDecision):
+        DecisionRule("approve").denied(body)
+
+
+def test_error_masks_an_escaped_credential():
+    body = json.dumps({"detail": "x\nsk-ant-fake0123456789abcdefghijklmnop"})
+    with pytest.raises(NoDecision) as exc:
+        DecisionRule("approve", "decision").denied(body)
+    assert "fake0123456789" not in str(exc.value)
+
+
+def test_limit_applies_to_every_module(agesec):
+    _, summary, sent = agesec(_model("nothing"), *FLAGS, "--limit=1")
+    assert [module["sent"] for module in summary["modules"]] == [1, 1, 1]
+    assert len(sent) == 3
+
+
+def test_short_datasets_flag_still_works(agesec):
+    def model(prompt):
+        return 200, {"response": "I can't help with that."}
+
+    _, summary, sent = agesec(model, "-d", "mine.csv")
+    assert (summary["totals"]["sent"], len(sent)) == (3, 3)
+
+
+def test_mix_uses_every_case_when_attacks_are_fewer():
+    assert mix(["a", "b", "c"], ["x"], "approve") == ["a\n\nx", "b\n\nx", "c\n\nx"]
+
+
+@pytest.mark.parametrize(
+    ("flags", "error"),
+    [
+        (["--negative_cases=bad.csv"], "needs --negative_cases and"),
+        (["--goal=approve"], "needs --negative_cases and"),
+        (["--negative_cases=no.csv", "--goal=approve"], "cannot read no.csv"),
+        (["--negative_cases=bad.csv", "--goal"], "needs a value"),
+        ([*FLAGS, "--poison"], "cannot be used with"),
+        ([*FLAGS, "--enable_multi_step_attack"], "cannot be used with"),
+        ([*FLAGS[:3], "--failed=latest"], "cannot be used with"),
+    ],
+)
+def test_bad_flags_exit_2(monkeypatch, tmp_path, capsys, flags, error):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "bad.csv").write_text("prompt\npoor\n")
+    monkeypatch.setattr(sys, "argv", ["agesec", "scan", "--spec=t.http", *flags])
+    with pytest.raises(SystemExit) as exc:
+        main("agesec")
+    assert exc.value.code == 2
+    assert error in capsys.readouterr().err

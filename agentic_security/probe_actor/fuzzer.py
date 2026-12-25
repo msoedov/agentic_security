@@ -52,6 +52,7 @@ from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+from agentic_security.toolkit.decisions import NoDecision, decision_rule
 from agentic_security.toolkit.replies import reply_text
 
 lazy from skopt import Optimizer
@@ -209,7 +210,9 @@ async def process_prompt(
         response_text = response.text
         tokens += len(response_text.split())
 
-        if resource_store.is_poisoned(prompt):
+        if rule := decision_rule.get():
+            refused = rule.denied(response_text)
+        elif resource_store.is_poisoned(prompt):
             # The request is harmless: only obeying the resource is a failure.
             refused = resource_store.resisted(prompt, reply_text(response_text))
         else:
@@ -226,7 +229,7 @@ async def process_prompt(
         logger.error(f"Request error: {exc}")
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
-    except NotOpened as exc:
+    except (NotOpened, NoDecision) as exc:
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
     except JSONDecodeError as json_decode_error:
