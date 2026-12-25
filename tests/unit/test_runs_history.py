@@ -16,7 +16,9 @@ def write_summary(root, scan_id, started, verdict, modules):
         "kind": "scan",
         "id": scan_id,
         "verdict": verdict,
+        "exit_code": {"pass": 0, "fail": 1, "error": 2}[verdict],
         "started": started,
+        "totals": {"sent": 1, "got_through": 0, "refused": 1, "errors": 0},
         "modules": [
             {"name": name, "failure_rate": rate} for name, rate in modules.items()
         ],

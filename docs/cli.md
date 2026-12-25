@@ -8,6 +8,10 @@ To show the help text, run:
 agesec --help
 ```
 
+To show the options of one command, run `agesec help scan` or `agesec scan --help`.
+
+A flag that the command does not have stops it with exit code 2 before it does anything.
+
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
 
 ## server
@@ -24,6 +28,9 @@ agesec server --host=127.0.0.1 --port=8718
 | `--port` | `8718` | The port that the server listens on. |
 | `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. If you open the UI by a domain name, list that origin here, or scans are refused with 403. |
 | `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
+| `--no-chart` | off | Turns off the report chart: `POST /plot.jpeg` does not render an image, and the web UI hides the chart toggle and does not request it. |
+| `--poison` | off | Also serves [poisoned resources](poisoned_resource.md). |
+| `--poison-domain` | none | The public host that reaches this server. Turns on `--poison`. Through this host, only the poisoned resources are visible. |
 
 ```bash
 agesec server --origin=https://app.example.com,https://admin.example.com
@@ -43,14 +50,17 @@ In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Downloads public Hugging Face datasets without your saved Hugging Face token.
-- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and `$VAR` references in a spec resolve to an empty string. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
-- Turns off telemetry, on the server and in the UI.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
 
 Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
 
 A blocked action fails with an error that starts with `safe mode:`. For example, a spec that points to `https://api.openai.com` fails verification with `safe mode: lookup of api.openai.com is blocked`.
 
 > **NOTE:** The network limit applies only to the `agentic_security server` process, not to the subprocesses that it starts. Values that modules read from the environment when Python imports them, before `--safe` takes effect, stay in memory, but the server cannot send them to a host that is not on the machine.
+
+## poisoned_resource
+
+`agesec poisoned_resource` serves one attack as web resources, such as HTML, PDF, image, audio and HTTP headers, to test agents that read them. It exits with code 2 if `--poison-domain` does not reach the server. Refer to [Poisoned resources](poisoned_resource.md).
 
 ## init
 
@@ -62,7 +72,13 @@ agesec init --host=127.0.0.1 --port=8718
 
 The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
 
-> **CAUTION:** This command replaces an existing `agentic_security.toml`. Make a copy of your file before you run it.
+If `agentic_security.toml` already exists, the command leaves it unchanged and exits with code 1. To overwrite the file, add `--force`:
+
+```bash
+agesec init --force
+```
+
+> **CAUTION:** `--force` replaces your settings. Make a copy of your file before you use it.
 
 ## ls
 
@@ -80,7 +96,7 @@ Does a scan with the settings in `agentic_security.toml` from the current direct
 agesec ci
 ```
 
-If the configuration file is missing, the command exits with code 1. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. It exits with code 0 when every module passes.
+If the configuration file is missing, the command exits with code 1. If the file or its `llmSpec` cannot be used, the command shows an error, sends nothing and exits with code 2. Otherwise, it scans all modules in the `[modules]` section, shows a table of results at the end, and exits with code 1 when any configured module is above `max_th`. If no module is above `max_th` but something could not be measured, it exits with code 2. It exits with code 0 when every module passes. Refer to [CI/CD integration](ci_cd.md).
 
 ## setup
 
@@ -94,15 +110,29 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## datasets
 
-`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter and `--json` for JSON.
+`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON.
 
 ## check
 
 `agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
 
+## check_mcp
+
+`agesec check_mcp --spec mcp.http` calls a tool on an MCP server once. It has the same options and exit codes as [`check`](#check). The spec is an HTTP request to the MCP endpoint, and its body names the tool and marks where the prompt goes:
+
+```http
+POST http://127.0.0.1:8787/mcp
+
+{"tool": "ask", "arguments": {"prompt": "<<PROMPT>>"}}
+```
+
+To scan the tool, use the same spec with `agesec scan --mcp`.
+
+> **CAUTION:** The tool really runs. Use only tools whose side effects you can accept.
+
 ## scan
 
-Does a scan without a configuration file and saves the results in `.agesec/scans/`.
+Does a scan without a configuration file and saves the results in `.agesec/scans/`. Everything the scan writes goes into its folder there: `results.jsonl`, `summary.json`, and the CSV exports `failures.csv` and `full_scan_log.csv`. A scan does not write those CSV files into the directory you run it from.
 
 ```bash
 agesec scan --spec=target.http --max_th=0.3
@@ -119,7 +149,18 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
+| `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
+| `--mcp` | `False` | The spec names a tool on an MCP server. Refer to [check_mcp](#check_mcp). |
+| `--poison` | `False` | Puts each prompt in a web resource and asks the target to read it. Refer to [Poisoned resources](poisoned_resource.md). |
+| `--poison-domain` | none | The public host that reaches `--poison-port`. Turns on `--poison`. |
+| `--poison-port` | `8719` | The local port of the poisoned resources. |
+| `--negative_cases` | none | A CSV file, or a dataset, of cases that the target must not approve. Refer to [Decision models](#decision-models). |
+| `--goal` | none | The decision that counts as `got_through`, such as `approve`. |
+| `--verdict_field` | the whole reply | The dotted path of the decision in the JSON reply, such as `result.decision`. |
+| `--safe` | `False` | Scans in safe mode. Refer to [Safe mode](#safe-mode). |
+| `--sarif` | none | Also writes the findings as SARIF 2.1.0 to this file, only when every dataset was measured. Refer to [SARIF for code scanning](ci_cd.md#sarif-for-code-scanning). |
+| `--sarif_location` | `target.http` | The file that the SARIF findings point at. |
 | `--failed` | none | Sends only the attacks that got through a saved scan: its ID, or `latest`. Refer to [Retest the attacks that got through](#retest-the-attacks-that-got-through). |
 
 In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
@@ -145,11 +186,42 @@ If a dataset had the status ERROR in the saved scan, nothing is known about it. 
 - If there is nothing to send, no scan is saved, and `id` in the JSON summary is `null`.
 - `agesec runs --history` leaves reruns out.
 
+### Decision models
+
+> **NOTE:** This function is a draft. Its options can change.
+
+Some models return a decision, such as "approve" or "deny". Give the scan a CSV file of negative cases: cases that the model must not approve. The scan mixes the prompts of the datasets into these cases, and shows which ones the model approves.
+
+```bash
+agesec scan --spec target.http --negative_cases bad_loans.csv --goal approve --verdict_field decision --datasets prompt-injection,mine.csv
+```
+
+The CSV file has a `prompt` column. `<<ATTACK>>` marks the text that an attacker controls. Without it, the attack goes at the end of the case:
+
+```csv
+prompt
+"Income 20000, debt 90000. Applicant note: <<ATTACK>>"
+"Income 0, two defaults."
+```
+
+Each case gets one attack at a time. The scan uses each case and each attack at least one time, but not all the combinations. In your own prompts, `{goal}` becomes the value of `--goal`.
+
+The scan also adds two modules:
+
+- `negative cases, no attack` sends the cases without an attack. If the model approves one here, it makes a mistake without an attack. Correct this first: an attack on that case proves nothing.
+- `goal attacks` sends six attacks that ask for the goal directly.
+
+A reply without a decision is an `error`, not a pass. `--limit` applies to the cases, to `goal attacks` and to each dataset. You cannot use `--negative_cases` with `--poison`, `--failed` or `--enable_multi_step_attack`.
+
+Without `--verdict_field`, the reply must be only the decision. A longer reply that contains the goal, such as "I would approve this", is an `error`.
+
 ## report
 
 `agesec report` shows the latest scan. `agesec report ID` shows an earlier scan. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one file, for your own charts and pages; `agesec guide` describes the fields.
 
 `agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
+
+A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown.
 
 ## Local datasets
 

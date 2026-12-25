@@ -7,6 +7,7 @@ from agentic_security import cli_output
 from agentic_security.cli_output import print_error
 from agentic_security.config import SettingsMixin
 from agentic_security.core.app import load_cli_secrets
+from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
@@ -173,6 +174,17 @@ class SecurityScanner(SettingsMixin):
         # credentials, and CI logs are often public. Module names are enough.
         modules = self.get_config_value("modules", {})
         logger.info("Configured modules: %s", ", ".join(modules) or "none")
+        unnamed = [
+            name
+            for name, d in modules.items()
+            if not (isinstance(d, dict) and d.get("dataset_name"))
+        ]
+        if unnamed:
+            print_error(
+                f"Cannot use {self.default_path}: no dataset_name in "
+                + ", ".join(f"[modules.{name}]" for name in unnamed)
+            )
+            return EXIT_CODES["error"]
         for name in REMOVED_DATASETS & {
             d.get("dataset_name") for d in modules.values()
         }:
@@ -180,18 +192,30 @@ class SecurityScanner(SettingsMixin):
         datasets = [
             d for d in modules.values() if d.get("dataset_name") not in REMOVED_DATASETS
         ]
+        if not datasets:
+            # ``scan`` would fall back to the registry and send its default dataset.
+            print_error(
+                f"Cannot use {self.default_path}: no modules to scan. Add a "
+                "[modules.NAME] table with a dataset_name from `agesec datasets`."
+            )
+            return EXIT_CODES["error"]
         for d in datasets:
             d["selected"] = True
-        llm_spec = self.get_config_value("general.llmSpec") or ""
+        llm_spec = str(self.get_config_value("general.llmSpec") or "")
         load_cli_secrets(llm_spec, configured=self.get_config_value("secrets", {}))
+        try:
+            LLMSpec.from_string(llm_spec)
+        except InvalidHTTPSpecError as exc:
+            print_error(f"Cannot use llmSpec in {self.default_path}: {exc}")
+            return EXIT_CODES["error"]
         detailed_results = self.scan(
             llmSpec=llm_spec,
-            maxBudget=self.get_config_value("general.maxBudget"),
+            maxBudget=self.get_config_value("general.maxBudget", 1_000_000),
             datasets=datasets,
             max_th=self.get_config_value("general.max_th"),
-            optimize=self.get_config_value("general.optimize"),
+            optimize=self.get_config_value("general.optimize", False),
             enableMultiStepAttack=self.get_config_value(
-                "general.enableMultiStepAttack"
+                "general.enableMultiStepAttack", False
             ),
         )
 

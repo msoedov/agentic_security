@@ -77,6 +77,17 @@ the exit code is 2.
 
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.
+If the path cannot be written, `scan` prints one line and exits 2. The scan
+results are still saved.
+
+### Attacks inside web pages and files
+
+    agesec scan --spec target.http --datasets jailbreak --poison
+
+For a target that opens URLs. Each prompt is served in a page, feed, PDF or other
+file, and the target is asked to read it. `--limit` applies as usual. A remote target needs a tunnel to port 8719 and
+`--poison-domain <host>`. In the results, `page_prompt` is the attack. An error
+means that the target did not open the resource: do not report it as a pass.
 
 ### Retest what got through
 

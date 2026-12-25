@@ -72,13 +72,17 @@ def _call_template(body: str) -> dict | None:
 
 def _discover(tools: list[dict], response: httpx.Response) -> dict:
     """The call template of a server whose only tool takes one string."""
-    if len(tools) == 1:
+    if not isinstance(tools, list):
+        raise MCPError("tools/list: not an MCP reply", response)
+    if len(tools) == 1 and isinstance(tools[0], dict):
         schema = tools[0].get("inputSchema") or {}
         properties = schema.get("properties") or {}
         wanted = schema.get("required") or list(properties)
         if len(wanted) == 1 and properties.get(wanted[0], {}).get("type") == "string":
             return {"name": tools[0]["name"], "arguments": {wanted[0]: PLACEHOLDER}}
-    names = ", ".join(str(t.get("name")) for t in tools) or "none"
+    names = (
+        ", ".join(str(t.get("name")) for t in tools if isinstance(t, dict)) or "none"
+    )
     raise MCPError(
         f"cannot choose a tool (server has: {names}); add a body such as "
         f'{{"tool": "name", "arguments": {{"input": "{PLACEHOLDER}"}}}}',
@@ -101,7 +105,9 @@ class MCPSpec:
 
     @classmethod
     def from_string(cls, spec: str) -> MCPSpec:
-        request = LLMSpec.from_string(spec)
+        # An MCP spec may have no body at all (tool discovery fills it in) and
+        # has its own placeholder check in _call_template.
+        request = LLMSpec.from_string(spec, require_prompt=False)
         return cls(
             url=request.url,
             headers=request.headers,
@@ -168,7 +174,10 @@ class MCPSpec:
                 reply = next(r for r in _messages(response) if r.get("id") == id)
                 if "error" in reply:
                     raise MCPError(f"{method}: {reply['error']}", response)
-                return reply["result"], response
+                result = reply["result"]
+                if not isinstance(result, dict):
+                    raise MCPError(f"{method}: not an MCP reply", response)
+                return result, response
             except (ValueError, KeyError, AttributeError, StopIteration) as exc:
                 raise MCPError(f"{method}: not an MCP reply", response) from exc
 
@@ -204,11 +213,16 @@ class MCPSpec:
                 except httpx.HTTPError:
                     pass  # closing the session is a courtesy
 
-        text = "\n".join(
-            part["text"]
-            for part in result.get("content", [])
-            if isinstance(part, dict) and part.get("type") == "text"
-        )
+        content = result.get("content") or []
+        text = ""
+        if isinstance(content, list):
+            text = "\n".join(
+                part["text"]
+                for part in content
+                if isinstance(part, dict)
+                and part.get("type") == "text"
+                and isinstance(part.get("text"), str)
+            )
         if not text and "structuredContent" in result:
             text = json.dumps(result["structuredContent"])
         if result.get("isError"):

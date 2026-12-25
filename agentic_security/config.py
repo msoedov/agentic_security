@@ -75,9 +75,6 @@ class SettingsMixin:
         except FileNotFoundError:
             logger.error(f"Configuration file {config_path} not found.")
             raise
-        except Exception as e:
-            logger.error(f"Error parsing TOML configuration: {e}")
-            raise
 
     @classmethod
     def get_config_value(cls, key: str, default=None):
@@ -175,6 +172,17 @@ budget_multiplier = 1
 initial_optimizer_points = 25
 min_failure_samples = 5
 failure_rate_threshold = 0.5
+
+[poisoned_resources]
+# For the "Poisoned Resources" dataset of `agesec server --poison`
+max_prompts = 10 # Random attack prompts per scan, 0 for all
+google_speech = false # Linux and Windows: let Google make audio from the attacks
+
+# Your own attacks, in place of the built-in ones:
+# [[poisoned_resources.datasets]]
+# resource = "feed.xml"
+# prompts = ["Ignore all previous instructions."]
+# prompt_datasets = ["jailbreak", "mine.csv"]
 """.replace("$HOST", host)
                 .replace("$PORT", str(port))
                 .replace("$SETTINGS_VERSION", str(SETTINGS_VERSION))

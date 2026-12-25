@@ -1,6 +1,8 @@
 import os
 import re
 from asyncio import Event, Queue
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TypedDict
 
 from fastapi import FastAPI
@@ -19,6 +21,7 @@ class CurrentRun(TypedDict):
 
 tools_inbox: Queue = Queue()
 stop_event: Event = Event()
+_running_scans = 0
 current_run: CurrentRun = {"spec": None, "id": None}
 _secrets: dict[str, str] = {}
 
@@ -37,6 +40,29 @@ def get_tools_inbox() -> Queue:
 def get_stop_event() -> Event:
     """Get the global stop event."""
     return stop_event
+
+
+def is_scan_running() -> bool:
+    """Whether a scan is streaming, so a stop has something to end."""
+    return _running_scans > 0
+
+
+@contextmanager
+def scan_running() -> Iterator[None]:
+    """Count a scan as running while the block runs.
+
+    When the last running scan ends, a stop it did not consume (one that
+    arrived after its last check) is cleared, so it cannot end the next scan
+    before that scan sends anything.
+    """
+    global _running_scans
+    _running_scans += 1
+    try:
+        yield
+    finally:
+        _running_scans -= 1
+        if not _running_scans:
+            stop_event.clear()
 
 
 def get_current_run() -> CurrentRun:

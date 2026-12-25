@@ -32,6 +32,7 @@ nav:
     - Stenography Functions: stenography.md
     - Reinforcement Learning Optimization: rl_model.md
     - Agent Mode: agent_mode.md
+    - Poisoned Resources: poisoned_resource.md
     - Defense and Detection: defense.md
     - 방어 및 탐지 (한국어): defense.ko.md
   - WIP:

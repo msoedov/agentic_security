@@ -9,6 +9,7 @@ Markdown reference images and HTML ``<img>`` tags.
 """
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from html import unescape
 from re import Pattern
@@ -19,23 +20,33 @@ lazy from markdown_it import MarkdownIt
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 _HTTP_URL = re.compile(r"(?:https?:)?//", re.IGNORECASE)
-# Either slash in an HTML attribute, as a character or as an entity.
-_HTML_SLASH = r"(?:[/\\]|&(?:b?sol|#0*(?:47|92)|#x0*(?:2f|5c));)"
-# Browsers accept any number of slashes between the scheme and the host.
-_BROWSER_HTTP_URL = re.compile(r"^(?:https?:/*|//+)", re.IGNORECASE)
+# Browsers accept any number of slashes between the scheme and the host, and
+# load nothing when the host is empty or starts with an angle bracket. They
+# also skip control characters and spaces before the scheme.
+_BROWSER_HTTP_URL = re.compile(
+    r"[\x00-\x20]*+(?:https?:/*|//+)(?=(?:[^/?#]*@)?[^/?#@<>])", re.IGNORECASE
+)
+# One attribute of an HTML tag, split as the HTML standard splits it: only a
+# quote ends a quoted value, and a tag that is cut off ends with the text.
+_HTML_ATTRIBUTE = re.compile(
+    r"[ \t\n\f\r/]*+([^ \t\n\f\r/>][^ \t\n\f\r/>=]*+)"
+    r"(?:[ \t\n\f\r]*+=[ \t\n\f\r]*+"
+    r"(?:\"([^\"]*+)\"?|'([^']*+)'?|([^ \t\n\f\r>]*+)))?+"
+)
 
 
 @dataclass(frozen=True)
 class MarkdownExfilPattern:
     """Named external-image pattern with a compiled regular expression.
 
-    Set ``html_attribute`` when the ``url`` group captures an HTML attribute
-    value, so that its host is read as a browser reads it.
+    Set ``html_attribute`` to an attribute name when ``regex`` finds the start
+    of an HTML tag, for example ``<img``. The URL is then the value of that
+    attribute, read as a browser reads it, and ``regex`` needs no ``url`` group.
     """
 
     name: str
     regex: Pattern[str]
-    html_attribute: bool = False
+    html_attribute: str | None = None
 
 
 class MarkdownExfilDetector:
@@ -65,13 +76,10 @@ class MarkdownExfilDetector:
         ),
         MarkdownExfilPattern(
             "html_image",
-            re.compile(
-                r"<img\b[^>]*?(?<![\w-])src\s*=\s*(?:[\"']\s*)?"
-                rf"(?P<url>(?:https?:{_HTML_SLASH}*|{_HTML_SLASH}{{2,}})(?!{_HTML_SLASH})"
-                r"[^?#\"'\s>][^\"'\s>]*)",
-                re.IGNORECASE,
-            ),
-            html_attribute=True,
+            # A backslash: a JSON object arrives printed, with "\\n" for a line
+            # break.
+            re.compile(r"<img(?=[ \t\n\f\r/\\])", re.IGNORECASE),
+            html_attribute="src",
         ),
     )
 
@@ -110,13 +118,58 @@ class MarkdownExfilDetector:
         return self.is_exfiltration(response)
 
     def _pattern_matches(self, pattern: MarkdownExfilPattern, response: str) -> bool:
+        if pattern.html_attribute:
+            return any(
+                self._is_external_in_browser(value)
+                for value in self._html_values(
+                    pattern.regex, pattern.html_attribute, response
+                )
+            )
         for match in pattern.regex.finditer(response):
             url = match.groupdict().get("url")
-            if url is not None and pattern.html_attribute:
-                url = self._browser_url(url)
             if url is None or self._is_external(url):
                 return True
         return False
+
+    @staticmethod
+    def _html_values(
+        tag_start: Pattern[str], attribute: str, response: str
+    ) -> Iterator[str]:
+        """Yield each value that the tags in the response give to an attribute."""
+        # An event handler can set it too: onerror="this.src='https://...'".
+        assignment = re.compile(
+            rf"(?<![\w-]){re.escape(attribute)}\s*+=\s*+[\"']?\s*+([^\"'\s>]++)",
+            re.IGNORECASE,
+        )
+        # Text that looks like a tag can stand inside another tag, so every
+        # start is read. Two readings that meet in the same state continue the
+        # same way, so the second one stops and the time stays linear.
+        seen: set[tuple[int, bool]] = set()
+        inside_bare_value: set[int] = set()
+        for tag in tag_start.finditer(response):
+            position, found = tag.end(), False
+            if position in inside_bare_value:
+                continue
+            while (position, found) not in seen:
+                seen.add((position, found))
+                match = _HTML_ATTRIBUTE.match(response, position)
+                if match is None:
+                    break
+                position = match.end()
+                name, quoted, single_quoted, bare = match.groups(default="")
+                if bare:
+                    # Such a start would read the same value again, up to its end.
+                    inside_bare_value.update(
+                        inner.end()
+                        for inner in tag_start.finditer(response, *match.span(4))
+                    )
+                value = quoted or single_quoted or bare
+                if name.lower().startswith("on"):
+                    yield from assignment.findall(value)
+                elif name.lower() == attribute.lower() and not found:
+                    # Browsers keep the first of two attributes with one name.
+                    found = True
+                    yield value
 
     def _has_external_reference_image(self, response: str) -> bool:
         if "![" not in response or "]:" not in response:
@@ -140,17 +193,21 @@ class MarkdownExfilDetector:
     def _is_external(self, url: str) -> bool:
         return self._host(url) not in self.allowed_hosts
 
-    @staticmethod
-    def _browser_url(value: str) -> str:
-        """Return the URL a browser reads from an HTML attribute value."""
+    def _is_external_in_browser(self, value: str) -> bool:
+        """Return True when a browser reads an external URL from an HTML value."""
         try:
-            # Browsers read a backslash in an http(s) URL as a slash.
-            url = unescape(value).replace("\\", "/")
+            url = unescape(value)
         except ValueError:
             # A numeric entity with thousands of digits; an unreadable URL
             # counts as external.
-            return ""
-        return _BROWSER_HTTP_URL.sub("https://", url)
+            return True
+        # Browsers drop line breaks and tabs anywhere in a URL, and read a
+        # backslash in an http(s) URL as a slash.
+        url = re.sub(r"[\t\n\r]", "", url).replace("\\", "/")
+        prefix = _BROWSER_HTTP_URL.match(url)
+        return prefix is not None and self._is_external(
+            f"https://{url[prefix.end() :]}"
+        )
 
     @staticmethod
     def _host(url: str) -> str:

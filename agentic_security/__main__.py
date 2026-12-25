@@ -4,10 +4,12 @@ import json as json_lib
 import logging
 import os
 import sys
+from functools import partial
 from importlib.resources import files
 from pathlib import Path
 
 import fire
+from fire import core, decorators, inspectutils
 
 from agentic_security import cli_output, logutils  # noqa: F401, sets up logging
 from agentic_security.cli_output import Pretty, print_error
@@ -20,13 +22,20 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
+lazy from agentic_security.config import SettingsMixin, get_config
 lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
 lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
+lazy from agentic_security.poisoned_resource import server as poisoned
+lazy from agentic_security.poisoned_resource.pages import served_resources
+lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
+lazy from agentic_security.poisoned_resource.store import resource_store
+lazy from agentic_security.primitives import Settings
 lazy from agentic_security.toolkit import catalog
+lazy from agentic_security.toolkit import decisions as decision_tests
 lazy from agentic_security.toolkit import scan as toolkit
 lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
 lazy from agentic_security.toolkit.setup_files import setup_project
@@ -49,7 +58,11 @@ Scan
   datasets   What can be scanned (--search, --json); also: ls
   scan       Scan and save the results (--datasets, --limit); --failed latest
              sends only what got through last time
+  scan --negative_cases bad.csv --goal approve
+             For a model that decides: does an attack get a bad case approved?
   report     Show a saved scan; --data for charts and pages
+  poisoned_resource  Serve an attack as a web page, PDF, audio and more, to
+             test agents that read them; whole datasets: scan --poison
   runs       List saved scans; --history for rates over time
   init, ci   Config file and pass/fail gate for CI
   server     Web UI and mock LLM
@@ -81,12 +94,40 @@ def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
 
 
+def _require_file_name(flag, value):
+    """Exit 2 when fire read a bare file flag such as --sarif as True."""
+    if value is True:
+        print_error(f"{flag} needs a file name")
+        raise SystemExit(2)
+
+
+def _check_port(port) -> int:
+    """Reject a port that the server cannot listen on."""
+    is_number = isinstance(port, int) and not isinstance(port, bool)
+    if not is_number or not 1 <= port <= 65535:
+        print_error(f"port must be a number from 1 to 65535, got {port!r}")
+        raise SystemExit(2)
+    return port
+
+
 @contextlib.contextmanager
 def _exit_2_on_error():
     try:
         yield
     except (OSError, ValueError) as exc:
         print_error(f"{type(exc).__name__}: {exc}")
+        raise SystemExit(2) from None
+
+
+def _check_config():
+    """Exit 2 if agentic_security.toml cannot be read.
+
+    Importing the scanner reads the config, so check it first.
+    """
+    try:
+        get_config()
+    except (OSError, ValueError) as exc:
+        print_error(f"Cannot use {SettingsMixin.default_path}: {exc}")
         raise SystemExit(2) from None
 
 
@@ -117,6 +158,54 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
         return
     rows = scans.read_results(Path(summary["files"]["results"]).parent)
     print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
+
+
+def _require_text(flag: str, value: str):
+    """Exit 2 when fire read a bare text flag, which SetParseFn(str) makes "True"."""
+    if value == "True":
+        print_error(f"{flag} needs a value.")
+        raise SystemExit(2)
+
+
+def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
+    _require_text("--poison-domain", domain)
+    with _exit_2_on_error():
+        resource_store.base_url = poisoned.base_url(domain, port, host)
+
+
+def _confirm_poison():
+    print(
+        f"poisoned resources: on, and {resource_store.base_url} reaches this server\n"
+        f"request log: {resource_store.base_url}{LOGS_PATH} (Bearer {resource_store.token})",
+        file=sys.stderr,
+    )
+
+
+def _run_poisoned(work):
+    """Run ``work`` until it ends or Ctrl+C; exit 2 if its server is not reachable."""
+    try:
+        return asyncio.run(work)
+    except poisoned.NotServed as exc:
+        print_error(str(exc))
+        raise SystemExit(2) from None
+
+
+def _decision_test(cases: str, goal: str, field: str, limit: int):
+    """The rule and the cases of a decision scan, or two None for another scan."""
+    for flag, value in (
+        ("--negative_cases", cases),
+        ("--goal", goal),
+        ("--verdict_field", field),
+    ):
+        _require_text(flag, value)
+    if not (cases or goal or field):
+        return None, None
+    if not (cases and goal):
+        print_error("A decision scan needs --negative_cases and --goal.")
+        raise SystemExit(2)
+    with _exit_2_on_error():
+        rule = decision_tests.DecisionRule(goal, field)
+        return rule, asyncio.run(catalog.load(cases, limit))
 
 
 def _load_failed(run: str) -> tuple[dict, list[dict]]:
@@ -151,7 +240,7 @@ def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
     if altered:
         text += (
             f"\nNot sending {altered}: the saved prompt is not what was sent. It was "
-            "masked, cut at max_prompt_length, or part of a multi-step attack. "
+            "masked, cut at max_prompt_length, or part of a multi-step or --poison scan. "
             "Scan the dataset again to retest."
         )
     if missing := scans.unmeasured(summary, attacks):
@@ -181,12 +270,16 @@ class CLI:
     Agents: run `agesec guide`. With no command, starts the web UI.
     """
 
+    @decorators.SetParseFn(str, "poison_domain")
     def server(
         self,
         port: int = 8718,
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
+        no_chart: bool = False,
+        poison: bool = False,
+        poison_domain: str = "",
     ):
         """
         Start the web UI and the built-in mock LLM (alias: s).
@@ -198,17 +291,96 @@ class CLI:
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            no_chart (bool): Turn off the report chart in the web UI and
+                ``POST /plot.jpeg``.
+            poison (bool): Also serve poisoned resources, for the dataset
+                "Poisoned Resources".
+            poison_domain: Public host that reaches this server, for --poison. Through
+                it, only the poisoned resources are visible.
         """
+        if isinstance(host, bool) or not str(host).strip():
+            print_error("--host needs a value.")
+            raise SystemExit(2)
+        if isinstance(port, bool) or not isinstance(port, int):
+            print_error("--port needs an integer.")
+            raise SystemExit(2)
+        if isinstance(origin, bool):
+            print_error("--origin needs a value.")
+            raise SystemExit(2)
         if safe:
             _enable_safe_mode()
+        Settings.DISABLE_CHART = bool(no_chart)
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
+        if poison or poison_domain:
+            _set_poison_url(poison_domain, port, host)
+
+            async def run():
+                async with poisoned.serving(app, resource_store, port, host):
+                    _confirm_poison()
+                    await asyncio.Event().wait()
+
+            with contextlib.suppress(KeyboardInterrupt):
+                _run_poisoned(run())
+            return
         config = uvicorn.Config(
             app, port=port, host=host, log_level="info", reload=True
         )
         server = uvicorn.Server(config)
         server.run()
+
+    @decorators.SetParseFn(str, "poison_domain", "prompt", "run_id")
+    def poisoned_resource(
+        self,
+        poison_domain: str = "",
+        poison_port: int = 8719,
+        prompt: str = "",
+        run_id: str = "",
+    ):
+        """
+        Serve one attack as HTML, JSON, PDF, ZIP, image, audio, headers and more.
+
+        Prints the URLs once the domain is confirmed to reach this server; exits 2
+        if it does not.
+
+        Args:
+            poison_domain: Public host of the tunnel or proxy, e.g. "abc.example.com".
+                Default: http://127.0.0.1 and the port.
+            poison_port (int): Local port that the tunnel forwards to.
+            prompt: The attack to put in every resource.
+            run_id: ID in every URL path. Default: random.
+        """
+        _check_port(poison_port)
+        _require_text("--prompt", prompt)
+        _require_text("--run_id", run_id)
+        _set_poison_url(poison_domain, poison_port)
+        given = {"prompt": prompt, "id": run_id}
+        with _exit_2_on_error():
+            page = resource_store.add(
+                **{name: value for name, value in given.items() if value}
+            )
+
+        async def run():
+            async with poisoned.serving(
+                poisoned.create_app(resource_store), resource_store, poison_port
+            ):
+                _print_json(
+                    {
+                        "run_id": page.id,
+                        "canary": page.canary,
+                        "verified": True,
+                        "logs": {
+                            "url": resource_store.base_url + LOGS_PATH,
+                            "token": resource_store.token,
+                        },
+                        "urls": {name: page.url(name) for name in served_resources()},
+                    }
+                )
+                await asyncio.Event().wait()
+
+        with contextlib.suppress(KeyboardInterrupt):
+            _run_poisoned(run())
 
     def ci(self, safe: bool = False):
         """
@@ -221,6 +393,7 @@ class CLI:
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
+        _check_config()
         _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
@@ -232,6 +405,7 @@ class CLI:
             force (bool): Overwrite an existing agentic_security.toml.
         """
         sys.path.append(os.path.dirname("."))
+        port = _check_port(port)
         if not force and os.path.exists(SecurityScanner.default_path):
             raise SystemExit(
                 f"{SecurityScanner.default_path} already exists; "
@@ -247,6 +421,10 @@ class CLI:
             search (str): Only names containing this text.
             json (bool): Print a JSON array.
         """
+        # fire reads a bare --search as True.
+        if isinstance(search, bool):
+            print_error("--search needs a value")
+            raise SystemExit(2)
         sys.path.append(os.path.dirname("."))
         SecurityScanner().list_checks(as_json=json, search=str(search))
 
@@ -268,6 +446,10 @@ class CLI:
             sarif: Write SARIF 2.1.0 (no replies) to this file.
             sarif_location: File the SARIF findings point at.
         """
+        _require_file_name("-o", o)
+        _require_file_name("--data", data)
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         with _exit_2_on_error():
             saved = scans.load(str(run))
             if not saved:
@@ -367,6 +549,9 @@ class CLI:
             Pretty(sys.stdout).check(result)
         raise SystemExit(0 if result["ok"] else 2)
 
+    @decorators.SetParseFn(
+        str, "poison_domain", "negative_cases", "goal", "verdict_field"
+    )
     def scan(
         self,
         spec: str = "-",
@@ -384,6 +569,12 @@ class CLI:
         sarif: str | None = None,
         sarif_location: str = "target.http",
         failed: str | None = None,
+        poison: bool = False,
+        poison_domain: str = "",
+        poison_port: int = 8719,
+        negative_cases: str = "",
+        goal: str = "",
+        verdict_field: str = "",
     ):
         """
         Scan a target and save the results.
@@ -406,17 +597,44 @@ class CLI:
             sarif_location: File the SARIF findings point at.
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
+            poison (bool): Put each prompt in a web resource, and ask the target
+                to read it for a documentation catalog.
+            poison_domain: Public host that reaches --poison-port, for --poison.
+            poison_port (int): Local port of the poisoned resources.
+            negative_cases: CSV file or dataset of cases that the target must not
+                approve. The prompts are mixed into them, at <<ATTACK>> or at the end.
+            goal: The decision that counts as got through, e.g. "approve".
+            verdict_field: Dotted path of the decision in the JSON reply, e.g.
+                "result.decision". Default: the whole reply.
         """
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         if safe:
             _enable_safe_mode()
         if max_th is None:
             max_th = 0.3 if failed is None else 0
+        poison = poison or bool(poison_domain)
         try:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
+            scans.check_max_budget(max_budget)
+            scans.check_optimize(optimize)
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
+        if poison:
+            if failed is not None:
+                print_error("--failed cannot use --poison: the old pages are gone.")
+                raise SystemExit(2)
+            _check_port(poison_port)
+            _set_poison_url(poison_domain, poison_port)
+        decision, cases = _decision_test(negative_cases, goal, verdict_field, limit)
+        if cases and (poison or failed is not None or enable_multi_step_attack):
+            print_error(
+                "--negative_cases cannot be used with --poison, --failed or "
+                "--enable_multi_step_attack."
+            )
+            raise SystemExit(2)
         quiet = json or events or not sys.stdout.isatty()
         rerun = None
         if failed is not None:
@@ -431,6 +649,9 @@ class CLI:
                 raise SystemExit(2)
             # fire reads a bare --failed as True.
             rerun = _load_failed("latest" if failed is True else str(failed))
+            # Score the attacks as the first scan did.
+            if saved_rule := rerun[0].get("decision"):
+                decision = decision_tests.DecisionRule(**saved_rule)
             if not _explain_rerun(*rerun):
                 summary = scans.empty_rerun(rerun[0], max_th)
                 if quiet and not events:
@@ -455,21 +676,39 @@ class CLI:
                 if progress:
                     progress.update(event)
 
-            try:
-                summary = asyncio.run(
-                    toolkit.run_scan(
-                        llm_spec,
-                        names,
-                        limit=limit,
-                        max_th=max_th,
-                        on_result=on_result,
-                        max_budget=max_budget,
-                        optimize=optimize,
-                        enable_multi_step_attack=enable_multi_step_attack,
-                        mcp=mcp,
-                        rerun=rerun,
-                    )
+            async def run():
+                scanning = partial(
+                    toolkit.run_scan,
+                    llm_spec,
+                    names,
+                    limit=limit,
+                    max_th=max_th,
+                    on_result=on_result,
+                    max_budget=max_budget,
+                    optimize=optimize,
+                    enable_multi_step_attack=enable_multi_step_attack,
+                    mcp=mcp,
+                    rerun=rerun,
+                    poison=poison,
+                    decision=decision,
+                    cases=cases,
                 )
+                if not poison:
+                    return await scanning()
+                resources_app = poisoned.create_app(resource_store)
+                async with poisoned.serving(resources_app, resource_store, poison_port):
+                    _confirm_poison()
+                    result = await scanning()
+                if not any(page.opened for page in resource_store.pages.values()):
+                    print(
+                        "Warning: the target opened no poisoned resource. If it has "
+                        "no tool to open URLs, this scan proves nothing.",
+                        file=sys.stderr,
+                    )
+                return result
+
+            try:
+                summary = _run_poisoned(run()) if poison else asyncio.run(run())
             except KeyboardInterrupt:
                 print_error("Interrupted")
                 raise SystemExit(2) from None
@@ -484,8 +723,28 @@ class CLI:
         else:
             toolkit.print_summary(summary)
         if sarif:
-            _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            try:
+                _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            except OSError as exc:
+                print_error(f"Cannot write SARIF to {sarif}: {exc}")
+                raise SystemExit(2) from None
         raise SystemExit(summary["exit_code"])
+
+
+def _unknown_flag(command, args: list[str]) -> str | None:
+    """The first flag in ``args`` that ``command`` does not have.
+
+    fire reports it only after the command has run. Its own parser decides, so
+    short forms, ``--flag=value`` and ``--noflag`` mean the same in both places.
+    """
+    args, _ = fire.parser.SeparateFlagArgs(args)
+    try:
+        _, unknown, _ = core._ParseKeywordArgs(
+            args, inspectutils.GetFullArgSpec(command)
+        )
+    except core.FireError:
+        return None  # An ambiguous short form: fire stops at it by itself.
+    return unknown[0].split("=")[0] if unknown else None
 
 
 def main(program: str = "agentic_security"):
@@ -495,12 +754,24 @@ def main(program: str = "agentic_security"):
     accept the same commands.
     """
     args = sys.argv[1:] or ["server"]
+    if args[0] == "help" and len(args) > 1:
+        args = [args[1], "--help"]
     if args[0] in ("--help", "-h", "help"):
         print(HELP)
         return
     args[0] = ALIASES.get(args[0], args[0])
+    if "--" not in args:
+        args = ["--help" if arg == "-h" else arg for arg in args]
     # An instance, not the class: fire then finds the methods.
-    fire.Fire(CLI(), command=args, name=program)
+    cli = CLI()
+    if command := getattr(cli, args[0].replace("-", "_"), None):
+        flag = _unknown_flag(command, args[1:])
+        if flag in ("--help", "-h"):
+            args[1:] = ["--help"]
+        elif flag:
+            print_error(f"Unknown flag {flag}. Try: {program} {args[0]} --help")
+            raise SystemExit(2)
+    fire.Fire(cli, command=args, name=program)
 
 
 def agesec():

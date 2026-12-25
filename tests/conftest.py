@@ -5,12 +5,8 @@ from pathlib import Path
 import pytest
 from sklearn.exceptions import InconsistentVersionWarning
 
-# Settings reads DISABLE_TELEMETRY once at import time. Set it before the
-# first agentic_security import so the UI served in tests loads no analytics.
-os.environ["DISABLE_TELEMETRY"] = "1"
-
-from agentic_security.cache_config import ensure_cache_dir  # noqa: E402
-from agentic_security.logutils import logger  # noqa: E402
+from agentic_security.cache_config import ensure_cache_dir
+from agentic_security.logutils import logger
 
 CACHE_DIR = ensure_cache_dir(Path(__file__).parent / ".cache_to_disk")
 

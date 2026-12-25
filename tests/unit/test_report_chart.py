@@ -7,6 +7,7 @@ from inline_snapshot import snapshot
 
 from agentic_security.report_chart import (
     _generate_identifiers,
+    _plot_security_report,
     generate_identifiers,
     plot_security_report,
 )
@@ -75,6 +76,12 @@ def test_plot_does_not_leak_figure_on_render_error():
     finally:
         for number in set(plt.get_fignums()) - existing_figures:
             plt.close(number)
+
+
+def test_plot_security_report_rejects_empty_table():
+    with pytest.raises(ValueError, match="empty"):
+        _plot_security_report([])
+    assert plot_security_report([]).getvalue() == b""
 
 
 @pytest.mark.slow

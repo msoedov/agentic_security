@@ -116,4 +116,4 @@ MarkdownExfilDetector(
 )
 ```
 
-To use only your patterns, give a tuple of `MarkdownExfilPattern` objects as `patterns`. An empty tuple turns the pattern checks off. Set `html_attribute=True` on a pattern whose `url` group captures an HTML attribute value.
+To use only your patterns, give a tuple of `MarkdownExfilPattern` objects as `patterns`. An empty tuple turns the pattern checks off. To read an attribute of another HTML tag, give a pattern whose regex finds the start of the tag and set `html_attribute` to the attribute's name, for example `MarkdownExfilPattern("video_poster", re.compile(r"<video(?=[\s/])", re.I), html_attribute="poster")`.
