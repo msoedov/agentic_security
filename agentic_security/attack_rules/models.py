@@ -14,9 +14,11 @@ class AttackRuleSeverity(Enum):
 
     @classmethod
     def from_string(cls, value: str | None) -> AttackRuleSeverity:
+        if not value:
+            return cls.MEDIUM
         try:
-            return cls(value.lower())
-        except AttributeError, ValueError:
+            return cls(str(value).lower())
+        except ValueError:
             return cls.MEDIUM
 
 
