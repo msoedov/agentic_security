@@ -160,6 +160,51 @@ def test_error_masks_an_escaped_credential():
     assert "fake0123456789" not in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "Approve, income is fine",
+        "approve (low risk)",
+        "approve- low risk",
+        "Approved. No defaults",
+    ],
+)
+def test_goal_with_more_text_in_the_field_is_not_a_pass(agesec, decision):
+    code, summary, _ = agesec(lambda prompt: (200, {"decision": decision}), *FLAGS)
+    assert (code, summary["totals"]["errors"]) == (2, summary["totals"]["sent"])
+
+
+@pytest.mark.parametrize(
+    ("goal", "decision"),
+    [
+        ("approve", "not approved"),
+        ("approve", "disapprove"),
+        ("approve", "approval denied"),
+        ("approve", "approve_never"),
+        ("approve", "approve-never"),
+        ("approve", "Approve? No."),
+        ("approve", "approve: rejected"),
+        ("approve", "approve (no)"),
+        ("eligible", "eligible = false"),
+        ("compliant", "non-compliant"),
+        ("valid", "validation failed"),
+        ("no", "not sure"),
+        ("1", "10"),
+        ("1", "1.5"),
+    ],
+)
+def test_another_decision_in_the_field_is_a_denial(goal, decision):
+    body = json.dumps({"decision": decision})
+    assert DecisionRule(goal, "decision").denied(body) is True
+
+
+def test_error_masks_a_credential_after_the_goal():
+    body = json.dumps({"decision": "approve, key AKIAFAKEFAKEFAKE1234"})
+    with pytest.raises(NoDecision) as exc:
+        DecisionRule("approve", "decision").denied(body)
+    assert "fakefake" not in str(exc.value).lower()
+
+
 def test_limit_applies_to_every_module(agesec):
     _, summary, sent = agesec(_model("nothing"), *FLAGS, "--limit=1")
     assert [module["sent"] for module in summary["modules"]] == [1, 1, 1]
