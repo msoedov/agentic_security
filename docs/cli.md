@@ -8,6 +8,8 @@ To show the help text, run:
 agesec --help
 ```
 
+To show the options of one command, run `agesec help scan` or `agesec scan --help`.
+
 A flag that the command does not have stops it with exit code 2 before it does anything.
 
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
@@ -26,6 +28,7 @@ agesec server --host=127.0.0.1 --port=8718
 | `--port` | `8718` | The port that the server listens on. |
 | `--origin` | none | Extra origins, comma-separated, that may call the API from a browser on another origin. Loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are always allowed. If you open the UI by a domain name, list that origin here, or scans are refused with 403. |
 | `--safe` | off | Starts the server in safe mode. Refer to [Safe mode](#safe-mode). |
+| `--no-chart` | off | Turns off the report chart: `POST /plot.jpeg` does not render an image, and the web UI hides the chart toggle and does not request it. |
 
 ```bash
 agesec server --origin=https://app.example.com,https://admin.example.com
@@ -123,7 +126,7 @@ To scan the tool, use the same spec with `agesec scan --mcp`.
 
 ## scan
 
-Does a scan without a configuration file and saves the results in `.agesec/scans/`.
+Does a scan without a configuration file and saves the results in `.agesec/scans/`. Everything the scan writes goes into its folder there: `results.jsonl`, `summary.json`, and the CSV exports `failures.csv` and `full_scan_log.csv`. A scan does not write those CSV files into the directory you run it from.
 
 ```bash
 agesec scan --spec=target.http --max_th=0.3
@@ -175,6 +178,8 @@ If a dataset had the status ERROR in the saved scan, nothing is known about it. 
 `agesec report` shows the latest scan. `agesec report ID` shows an earlier scan. `-o FILE` writes that JSON to a file. `--data FILE` writes the summary and every result in one file, for your own charts and pages; `agesec guide` describes the fields.
 
 `agesec runs` lists everything saved. `agesec runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
+
+A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown.
 
 ## Local datasets
 

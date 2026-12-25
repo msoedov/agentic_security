@@ -972,3 +972,41 @@ async def test_many_shot_budget_holds_when_optimize_stops_a_module():
     assert prompts == ["a1", "a2", "a3", "a4", "a5"]
     assert any("High failure rate" in m for m in messages)
     assert errors == [("m2", OUT_OF_BUDGET_ERROR), ("scan", _budget_reason(10, 9))]
+
+
+@pytest.mark.asyncio
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_exports_csvs_to_export_dir(
+    prepare_prompts_mock, _msj, tmp_path, monkeypatch
+):
+    """With export_dir, the CSVs land there and nothing is written to the cwd."""
+    monkeypatch.chdir(tmp_path)
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2"], lazy=False),
+    ]
+    exports = tmp_path / "scan"
+    exports.mkdir()
+
+    async def request_mock(prompt, **kwargs):
+        return Mock(status_code=200, text="response text", json=lambda: {})
+
+    results = [
+        r
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+            export_dir=exports,
+        )
+    ]
+
+    assert any("Scan completed." in r for r in results)
+    assert (exports / "failures.csv").exists()
+    assert (exports / "full_scan_log.csv").exists()
+    assert not (tmp_path / "failures.csv").exists()
+    assert not (tmp_path / "full_scan_log.csv").exists()

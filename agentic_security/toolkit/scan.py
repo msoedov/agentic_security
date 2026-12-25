@@ -13,6 +13,7 @@ from agentic_security.logutils import redact
 from agentic_security.mcp_spec import MCPSpec
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
+from agentic_security.probe_actor import fuzzer
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog, scans
 from agentic_security.toolkit.replies import reply_text
@@ -97,7 +98,12 @@ async def run_scan(
     originals = {entry["name"]: set(entry["prompts"]) for entry in inline}
 
     directory = scans.new_scan_dir(started)
-    with open(directory / "results.jsonl", "w", encoding="utf-8") as results:
+    # The CSV exports stay with the rest of this scan's results, so a CLI scan
+    # never replaces a failures.csv the user owns.
+    with (
+        open(directory / "results.jsonl", "w", encoding="utf-8") as results,
+        fuzzer.export_to(directory),
+    ):
         stream = streaming_response_generator(
             Scan(
                 llmSpec=spec_text,

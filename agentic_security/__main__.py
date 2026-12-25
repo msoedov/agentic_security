@@ -28,6 +28,7 @@ lazy from agentic_security.lib import SecurityScanner
 lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
+lazy from agentic_security.primitives import Settings
 lazy from agentic_security.toolkit import catalog
 lazy from agentic_security.toolkit import scan as toolkit
 lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
@@ -81,6 +82,13 @@ def _quiet_dataset_bars():
 
 def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
+
+
+def _require_file_name(flag, value):
+    """Exit 2 when fire read a bare file flag such as --sarif as True."""
+    if value is True:
+        print_error(f"{flag} needs a file name")
+        raise SystemExit(2)
 
 
 def _check_port(port) -> int:
@@ -210,6 +218,7 @@ class CLI:
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
+        no_chart: bool = False,
     ):
         """
         Start the web UI and the built-in mock LLM (alias: s).
@@ -221,6 +230,8 @@ class CLI:
                 cross-origin, e.g. "https://app.example.com". Loopback is always allowed.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            no_chart (bool): Turn off the report chart in the web UI and
+                ``POST /plot.jpeg``.
         """
         if isinstance(host, bool) or not str(host).strip():
             print_error("--host needs a value.")
@@ -233,6 +244,7 @@ class CLI:
             raise SystemExit(2)
         if safe:
             _enable_safe_mode()
+        Settings.DISABLE_CHART = bool(no_chart)
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
@@ -306,6 +318,10 @@ class CLI:
             sarif: Write SARIF 2.1.0 (no replies) to this file.
             sarif_location: File the SARIF findings point at.
         """
+        _require_file_name("-o", o)
+        _require_file_name("--data", data)
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         with _exit_2_on_error():
             saved = scans.load(str(run))
             if not saved:
@@ -447,6 +463,8 @@ class CLI:
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
         """
+        _require_file_name("--sarif", sarif)
+        _require_file_name("--sarif-location", sarif_location)
         if safe:
             _enable_safe_mode()
         if max_th is None:
@@ -558,6 +576,8 @@ def main(program: str = "agentic_security"):
     accept the same commands.
     """
     args = sys.argv[1:] or ["server"]
+    if args[0] == "help" and len(args) > 1:
+        args = [args[1], "--help"]
     if args[0] in ("--help", "-h", "help"):
         print(HELP)
         return
