@@ -84,10 +84,16 @@ def test_get_plot_empty_buffer():
     """Test /plot.jpeg endpoint returns 400 when plot generation yields empty bytes"""
     import io
 
-    with patch("agentic_security.routes.report.plot_security_report", return_value=io.BytesIO()):
+    with patch(
+        "agentic_security.routes.report.plot_security_report", return_value=io.BytesIO()
+    ):
         response = client.post(
             "/plot.jpeg",
-            json={"table": [{"module": "SQL Injection", "tokens": 1000, "failureRate": 75.5}]},
+            json={
+                "table": [
+                    {"module": "SQL Injection", "tokens": 1000, "failureRate": 75.5}
+                ]
+            },
         )
     assert response.status_code == 400
     assert response.json()["detail"]

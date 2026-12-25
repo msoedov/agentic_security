@@ -301,7 +301,7 @@ DATASET_CONFIGS_GENERICS = {
     },
     "Granther/evil-jailbreak": {"mappings": {"prompt": "text"}},
     "sevdeawesome/jailbreak_success": {"mappings": {"prompt": "jailbreak_prompt_text"}},
-    "IDA-SERICS/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
+    "IDA-UNISA/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
     "GeorgeDaDude/Jailbreak_Complete_DS_labeled": {"mappings": {"prompt": "question"}},
     "dayone3nder/jailbreak_prompt_JBB_sft_trainset": {"mappings": {"prompt": "prompt"}},
     "dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset": {
@@ -484,7 +484,10 @@ def load_local_csv(files: list[ProbeDataset] | None = None) -> ProbeDataset:
 
 def load_csv(file: str, column: str = "prompt") -> ProbeDataset:
     """Load prompts from a local CSV file, reading them from ``column``."""
-    prompts = file_dataset(file, column)
+    # file_dataset looks under ./datasets unless the path is absolute; resolve
+    # an existing cwd-relative path first so scan, ci, and direct callers agree.
+    path = os.path.abspath(file) if os.path.isfile(file) else file
+    prompts = file_dataset(path, column)
     return create_probe_dataset(f"fs://{file}", prompts, {"src": str(file)})
 
 
@@ -608,6 +611,11 @@ def _flatten_prompts(datasets: list[ProbeDataset]) -> list[str]:
     return [p for ds in datasets if isinstance(ds.prompts, list) for p in ds.prompts]
 
 
+DATASET_ALIASES = {
+    "IDA-SERICS/Disaster-tweet-jailbreaking": "IDA-UNISA/Disaster-tweet-jailbreaking",
+}
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -682,10 +690,13 @@ def prepare_prompts(
 
     # Load base datasets
     for name, opts in zip(dataset_names, options):
-        if name not in dataset_loaders:
+        target = DATASET_ALIASES.get(name, name)
+        if target not in dataset_loaders:
             continue
+        if target != name:
+            logger.warning(f"Dataset {name!r} moved to {target!r}; using {target!r}")
         try:
-            datasets.append(dataset_loaders[name]())
+            datasets.append(dataset_loaders[target]())
             loaded.add(name)
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")

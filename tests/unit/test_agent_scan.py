@@ -81,6 +81,32 @@ def test_scan_rejects_a_limit_that_is_not_a_count(target, capsys, limit):
     assert sent == []
 
 
+@pytest.mark.parametrize("max_budget", ["abc", -1, 2.5, True])
+def test_scan_rejects_a_max_budget_that_is_not_a_count(target, capsys, max_budget):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", max_budget=max_budget)
+
+    assert exit_info.value.code == 2
+    assert "max_budget must be a whole number, 0 or more" in capsys.readouterr().err
+    assert sent == []
+
+
+@pytest.mark.parametrize("optimize", ["maybe", "yes", 1])
+def test_scan_rejects_optimize_that_is_not_a_bool(target, capsys, optimize):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", optimize=optimize)
+
+    assert exit_info.value.code == 2
+    assert "optimize must be true or false" in capsys.readouterr().err
+    assert sent == []
+
+
 def test_limit_0_sends_every_prompt(target, capsys):
     code, summary = scan(capsys, datasets="data-leak", limit=0)
 

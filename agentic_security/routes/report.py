@@ -23,8 +23,20 @@ async def get_plot(table: Table):
     # save the chart under the wrong type. The path keeps its name because the
     # UI and existing callers post to it.
     if not table.table:
-        raise HTTPException(status_code=400, detail="Table cannot be empty")
+        raise HTTPException(
+            status_code=400,
+            detail="table must contain at least one row to plot",
+        )
     buf = plot_security_report(table.table)
     if buf.getbuffer().nbytes == 0:
-        raise HTTPException(status_code=400, detail="Failed to generate security report plot")
+        # The renderer swallows its own errors into an empty buffer; answering
+        # 200 image/png with 0 bytes leaves the client with a broken image and
+        # no reason. A table the renderer cannot plot is a bad request.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "table could not be plotted; "
+                "each row needs module, failureRate and tokens"
+            ),
+        )
     return StreamingResponse(buf, media_type="image/png")

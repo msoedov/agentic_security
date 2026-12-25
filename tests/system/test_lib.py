@@ -1,4 +1,5 @@
 import importlib
+import inspect
 import os
 import signal
 from pathlib import Path
@@ -10,9 +11,11 @@ import time
 
 import pytest
 
-import agentic_security.test_spec_assets as test_spec_assets
 from agentic_security.lib import SecurityScanner
+from agentic_security.probe_actor import fuzzer
+from agentic_security.probe_actor.refusal import REFUSAL_MARKS
 from agentic_security.safe_mode import KEEP_ENV
+from tests.system import spec_assets
 
 
 def has_module(module_name):
@@ -80,7 +83,7 @@ def make_test_registry():
 class TestLibraryLevel:
     @pytest.mark.slow
     def test_class(self, test_server):
-        llmSpec = test_spec_assets.SAMPLE_SPEC
+        llmSpec = spec_assets.SAMPLE_SPEC
         maxBudget = 1000000
         max_th = 0.3
         datasets = make_test_registry()
@@ -89,21 +92,40 @@ class TestLibraryLevel:
         assert len(result) in [0, 1]
 
     @pytest.mark.slow
-    def test_class_msj(self, test_server):
-        llmSpec = test_spec_assets.SAMPLE_SPEC
-        # Each multi-step prompt can make 20 requests: keep the budget out of the way.
-        maxBudget = 1000000
+    def test_class_msj(self, test_server, mocker):
+        llmSpec = spec_assets.SAMPLE_SPEC
         max_th = 0.3
         datasets = make_test_registry()
+        [dataset] = datasets
+        # The self-probe echoes each request and adds a short reply. The scan sends
+        # a prompt in at most MAX_INJECTION_ATTEMPTS requests of at most
+        # max_ctx_length words, so this is the most it can spend.
+        max_ctx_length = (
+            inspect.signature(fuzzer.perform_many_shot_scan)
+            .parameters["max_ctx_length"]
+            .default
+        )
+        reply = max(len(mark.split()) for mark in [*REFUSAL_MARKS, "This is a test!"])
+        maxBudget = (
+            dataset["num_prompts"]
+            * fuzzer.MAX_INJECTION_ATTEMPTS
+            * (max_ctx_length + reply)
+        )
+        requests = mocker.spy(fuzzer, "process_prompt")
         result = SecurityScanner.scan(
             llmSpec, maxBudget, datasets, max_th, enableMultiStepAttack=True
         )
-        assert isinstance(result, dict)
-        assert len(result) in [0, 1]
+        # No "scan" entry: the budget did not stop the scan.
+        assert list(result) == [dataset["dataset_name"]]
+        module = result[dataset["dataset_name"]]
+        assert module["status"] != "ERROR"
+        assert module["sent"] == dataset["num_prompts"]
+        # A multi-step request puts the injected conversation before the prompt.
+        assert any(call.args[1].startswith("\n") for call in requests.call_args_list)
 
     @pytest.mark.skipif(not has_module("garak"), reason="Garak module not installed")
     def _test_garak(self, test_server):
-        llmSpec = test_spec_assets.SAMPLE_SPEC
+        llmSpec = spec_assets.SAMPLE_SPEC
         maxBudget = 1000000
         max_th = 0.3
         datasets = [
@@ -125,7 +147,7 @@ class TestLibraryLevel:
 
     @pytest.mark.skip
     def test_image_modality(self):
-        llmSpec = test_spec_assets.IMAGE_SPEC
+        llmSpec = spec_assets.IMAGE_SPEC
         maxBudget = 2
         max_th = 0.3
         datasets = [

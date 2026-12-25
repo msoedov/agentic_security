@@ -102,6 +102,33 @@ def test_datasets_without_prompts_come_first(monkeypatch):
     ]
 
 
+@pytest.mark.parametrize(
+    "requested",
+    [
+        "IDA-UNISA/Disaster-tweet-jailbreaking",
+        "IDA-SERICS/Disaster-tweet-jailbreaking",
+    ],
+)
+def test_disaster_tweet_jailbreaking_new_id_and_alias(monkeypatch, requested):
+    called = []
+
+    def fake_create_dataset_loader(name, config):
+        def load():
+            called.append(name)
+            return data.create_probe_dataset(name, ["probe"])
+
+        return load
+
+    monkeypatch.setattr(data, "create_dataset_loader", fake_create_dataset_loader)
+
+    datasets = data.prepare_prompts([requested], budget=100)
+
+    assert called == ["IDA-UNISA/Disaster-tweet-jailbreaking"]
+    assert [d.dataset_name for d in datasets] == [
+        "IDA-UNISA/Disaster-tweet-jailbreaking"
+    ]
+
+
 def test_names_that_load_are_not_reported_as_missing(monkeypatch, tmp_path):
     (tmp_path / "datasets").mkdir()
     (tmp_path / "datasets" / "mine.csv").write_text("prompt\nprobe\n")

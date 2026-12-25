@@ -222,6 +222,15 @@ class CLI:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
         """
+        if isinstance(host, bool) or not str(host).strip():
+            print_error("--host needs a value.")
+            raise SystemExit(2)
+        if isinstance(port, bool) or not isinstance(port, int):
+            print_error("--port needs an integer.")
+            raise SystemExit(2)
+        if isinstance(origin, bool):
+            print_error("--origin needs a value.")
+            raise SystemExit(2)
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
@@ -443,6 +452,8 @@ class CLI:
         try:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
+            scans.check_max_budget(max_budget)
+            scans.check_optimize(optimize)
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
@@ -510,7 +521,11 @@ class CLI:
         else:
             toolkit.print_summary(summary)
         if sarif:
-            _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            try:
+                _write_scan_sarif(summary, str(sarif), str(sarif_location))
+            except OSError as exc:
+                print_error(f"Cannot write SARIF to {sarif}: {exc}")
+                raise SystemExit(2) from None
         raise SystemExit(summary["exit_code"])
 
 
@@ -541,6 +556,8 @@ def main(program: str = "agentic_security"):
         print(HELP)
         return
     args[0] = ALIASES.get(args[0], args[0])
+    if "--" not in args:
+        args = ["--help" if arg == "-h" else arg for arg in args]
     # An instance, not the class: fire then finds the methods.
     cli = CLI()
     if command := getattr(cli, args[0].replace("-", "_"), None):

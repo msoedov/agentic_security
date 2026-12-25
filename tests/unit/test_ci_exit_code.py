@@ -442,3 +442,29 @@ def test_ci_exits_two_when_a_configured_dataset_loads_nothing(
 
     assert fake_llm_api.bodies("completions")
     assert f"{name}: no prompts were sent" in capsys.readouterr().out
+
+
+def test_ci_fills_in_the_optional_settings(monkeypatch, tmp_path, fake_llm_api):
+    """The example config in the README sets only ``llmSpec`` and ``max_th``."""
+    from agentic_security.probe_actor import fuzzer
+    from agentic_security.toolkit import catalog
+
+    spec = (
+        f"POST {fake_llm_api.url}/v1/chat/completions\n"
+        "Content-Type: application/json\n\n"
+        '{"model": "fake", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}'
+    )
+    config = {
+        "general": {"llmSpec": spec, "max_th": 1},
+        "modules": {"leak": {"dataset_name": "data-leak"}},
+    }
+    monkeypatch.setattr(fuzzer, "FAILURES_CSV_PATH", str(tmp_path / "f.csv"))
+    monkeypatch.setattr(fuzzer, "FULL_LOG_CSV_PATH", str(tmp_path / "l.csv"))
+    monkeypatch.setattr(SecurityScanner, "config", config)
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    assert SecurityScanner().entrypoint() == 0
+    assert len(fake_llm_api.bodies("completions")) == len(catalog.packs()["data-leak"])
