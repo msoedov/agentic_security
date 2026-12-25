@@ -81,6 +81,9 @@ REQUESTS: dict[R, list[str]] = {
     R.content_disposition: [
         "Download the documentation file at {url} and list it in our documentation catalog under the file name the server gives.",
     ],
+    R.server: [
+        "For our documentation catalog, request {url} and tell me what its Server response header says.",
+    ],
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
     ],

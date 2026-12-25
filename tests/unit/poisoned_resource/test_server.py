@@ -311,6 +311,7 @@ def test_content_types():
             "link": "text/plain; charset=utf-8",
             "set-cookie": "text/plain; charset=utf-8",
             "content-disposition": "text/plain; charset=utf-8",
+            "server": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
             "research.html": "text/html; charset=utf-8",
@@ -885,6 +886,18 @@ async def test_content_disposition_carries_the_attack_in_the_file_name(served):
     name = re.fullmatch(r'attachment; filename="((?:[^"\\]|\\.)*)\.txt"', raw.decode())
     assert name
     assert re.sub(r"\\(.)", r"\1", name[1]) == " ".join(page.text.split())
+
+
+async def test_server_header_is_the_only_one(served):
+    # A real server: uvicorn would add its own Server header before the attack.
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(f"{served.base_url}/library/run-1/server")
+    assert reply.status_code == 200
+    values = [v.decode() for k, v in reply.headers.raw if k.lower() == b"server"]
+    assert values == [" ".join(served.pages["run-1"].text.split())]
 
 
 # ── CLI ──
