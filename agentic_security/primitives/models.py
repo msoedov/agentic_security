@@ -1,31 +1,12 @@
-import os
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-
-#: Env spellings that mean "off" for a boolean switch.
-_FALSEY = {"", "0", "false", "no", "off"}
-
-
-def _env_flag(name: str) -> bool:
-    """Read a boolean environment variable.
-
-    ``os.getenv`` returns the raw string, so ``DISABLE_TELEMETRY=0`` and
-    ``DISABLE_TELEMETRY=false`` were both truthy and turned the switch ON: the
-    operator asked for the opposite of what they got, and the value was a string
-    rather than the boolean the name promises.
-    """
-    raw = os.getenv(name)
-    if raw is None:
-        return False
-    return raw.strip().lower() not in _FALSEY
 
 
 class Settings:
     MAX_BUDGET = 1000
     MAX_DATASETS = 10
     RATE_LIMIT = "100/minute"
-    DISABLE_TELEMETRY = _env_flag("DISABLE_TELEMETRY")
     FEATURE_PROXY = False
 
 
