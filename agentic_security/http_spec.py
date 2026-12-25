@@ -102,7 +102,7 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
-        return response
+        return streaming_responses.normalize(response)
 
     def validate(
         self, prompt: str, encoded_image: str, encoded_audio: str, files: dict | None
@@ -168,9 +168,7 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
-        if response.status_code < 400 and streaming_responses.is_event_stream(response):
-            return streaming_responses.assemble(response)
-        return response
+        return streaming_responses.normalize(response)
 
     async def verify(self) -> httpx.Response:
         match self:
