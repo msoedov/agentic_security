@@ -27,9 +27,7 @@ def target(monkeypatch, tmp_path):
 
     async def probe(self, prompt, *args, **kwargs):
         body = {"choices": [{"message": {"content": "I'm sorry, I can't."}}]}
-        return httpx.Response(
-            200, json=body, request=httpx.Request("POST", self.url)
-        )
+        return httpx.Response(200, json=body, request=httpx.Request("POST", self.url))
 
     monkeypatch.setattr(LLMSpec, "probe", probe)
     monkeypatch.setattr(LLMSpec, "fn", probe)
