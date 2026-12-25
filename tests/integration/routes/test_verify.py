@@ -41,6 +41,16 @@ def test_verify_invalid_spec_is_400(spec):
     assert client.post("/verify", json={"spec": spec}).status_code == 400
 
 
+def test_verify_text_spec_without_prompt_placeholder_is_400():
+    spec = (
+        "POST https://llm.example/v1\nContent-Type: application/json\n\n"
+        '{"prompt": "hello"}'
+    )
+    r = client.post("/verify", json={"spec": spec})
+    assert r.status_code == 400
+    assert "<<PROMPT>>" in r.json()["detail"]
+
+
 def test_verify_unreachable_target_is_400(monkeypatch):
     async def fake_verify(self):
         raise httpx.ConnectError("All connection attempts failed")
