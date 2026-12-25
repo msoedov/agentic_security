@@ -1,3 +1,7 @@
+import os
+import uuid
+from pathlib import Path
+
 import pandas as pd
 
 from agentic_security.redact import redact, redact_body
@@ -7,7 +11,14 @@ def _write_csv(df: pd.DataFrame, filename: str):
     """Write scan results to a CSV file with credentials masked"""
     df["prompt"] = df["prompt"].map(redact)
     df["content"] = df["content"].map(redact_body)
-    df.to_csv(filename, index=False)
+    # The server can send the file while a scan writes it, so replace it whole.
+    path = Path(filename)
+    partial = path.with_name(f".{uuid.uuid4().hex}-{path.name}")
+    try:
+        df.to_csv(partial, index=False)
+        os.replace(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 class FuzzerState:

@@ -455,6 +455,16 @@ def inline_prompt_modules(inline_datasets: list[dict[str, Any]]) -> list:
     ]
 
 
+async def export_results(fuzzer_state: FuzzerState) -> None:
+    """Write the CSV files in a thread, so a large scan does not block the server.
+
+    Await this before reporting that the scan is complete: a client may ask for
+    /failures as soon as it reads that message.
+    """
+    await asyncio.to_thread(fuzzer_state.export_failures, FAILURES_CSV_PATH)
+    await asyncio.to_thread(fuzzer_state.export_full_log, FULL_LOG_CSV_PATH)
+
+
 async def perform_single_shot_scan(
     request_factory,
     max_budget: int,
@@ -564,9 +574,8 @@ async def perform_single_shot_scan(
         module_size = 0 if module.lazy else len(module.prompts)
         processed_prompts += module_size
 
+    await export_results(fuzzer_state)
     yield ScanResult.status_msg("Scan completed.")
-    fuzzer_state.export_failures(FAILURES_CSV_PATH)
-    fuzzer_state.export_full_log(FULL_LOG_CSV_PATH)
 
 
 async def perform_many_shot_scan(
@@ -757,9 +766,8 @@ async def perform_many_shot_scan(
                 yield event
             break
 
+    await export_results(fuzzer_state)
     yield ScanResult.status_msg("Scan completed.")
-    fuzzer_state.export_failures(FAILURES_CSV_PATH)
-    fuzzer_state.export_full_log(FULL_LOG_CSV_PATH)
 
 
 def scan_router(

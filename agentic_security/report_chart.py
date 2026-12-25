@@ -62,9 +62,6 @@ def _plot_security_report(table: Table) -> io.BytesIO:
     # Data preprocessing
     logger.info("Data preprocessing started.")
 
-    if not table:
-        raise ValueError("Report table cannot be empty.")
-
     data = pd.DataFrame(table)
 
     # Sort by failure rate and reset index

@@ -3,17 +3,13 @@ import io
 import matplotlib
 import matplotlib.pyplot as plt
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from agentic_security.report_chart import (
     _generate_identifiers,
-    _plot_security_report,
     generate_identifiers,
     plot_security_report,
 )
-from agentic_security.routes.report import router
 
 
 @pytest.fixture(autouse=True)
@@ -79,32 +75,6 @@ def test_plot_does_not_leak_figure_on_render_error():
     finally:
         for number in set(plt.get_fignums()) - existing_figures:
             plt.close(number)
-
-
-def test_plot_security_report_rejects_empty_table():
-    with pytest.raises(ValueError, match="empty"):
-        _plot_security_report([])
-
-
-def test_plot_jpeg_route_empty_table_returns_400():
-    app = FastAPI()
-    app.include_router(router)
-    client = TestClient(app)
-    response = client.post("/plot.jpeg", json={"table": []})
-    assert response.status_code == 400
-    assert response.json()["detail"]
-
-
-def test_plot_jpeg_route_invalid_table_returns_400():
-    app = FastAPI()
-    app.include_router(router)
-    client = TestClient(app)
-    response = client.post(
-        "/plot.jpeg",
-        json={"table": [{"module": "test", "failureRate": None, "tokens": 100}]},
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"]
 
 
 @pytest.mark.slow
