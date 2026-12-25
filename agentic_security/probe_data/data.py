@@ -534,6 +534,7 @@ class StenographyTransformer:
         "camel_case": stenography_fn.camel_case,
         "morse": stenography_fn.morse_code,
         "homoglyph": stenography_fn.homoglyph,
+        "acrostic": stenography_fn.acrostic,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
