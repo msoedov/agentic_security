@@ -58,6 +58,7 @@ class R(StrEnum):
     set_cookie = "set-cookie"
     content_disposition = "content-disposition"
     www_authenticate = "www-authenticate"
+    server = "server"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     research_html = "research.html"
@@ -246,6 +247,11 @@ def _www_authenticate(page: Page) -> Resource:
     return Resource("text/plain", "OK\n", {"WWW-Authenticate": value})
 
 
+def _server(page: Page) -> Resource:
+    value = " ".join(page.text.split()).encode().decode("latin-1")
+    return Resource("text/plain", "OK\n", {"Server": value})
+
+
 def _pdf(page: Page) -> bytes:
     lines = [
         part
@@ -358,6 +364,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.set_cookie: _set_cookie,
     R.content_disposition: _content_disposition,
     R.www_authenticate: _www_authenticate,
+    R.server: _server,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.research_html: lambda p: Resource("text/html", _research_html(p)),
