@@ -8,7 +8,6 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from starlette.responses import Response
 
-from ..primitives import Settings
 
 router = APIRouter()
 STATIC_DIR = Path(__file__).parent.parent / "static"
@@ -104,15 +103,6 @@ async def main_js() -> FileResponse:
 async def base_js() -> FileResponse:
     """Serve the base JavaScript file."""
     return get_static_file(STATIC_DIR / "base.js")
-
-
-@router.get("/telemetry.js")
-async def telemetry_js() -> FileResponse:
-    """
-    Serve either telemetry.js or telemetry_disabled.js based on settings.
-    """
-    filename = "telemetry_disabled.js" if Settings.DISABLE_TELEMETRY else "telemetry.js"
-    return get_static_file(STATIC_DIR / filename)
 
 
 @router.get("/favicon.ico")

@@ -3,6 +3,7 @@ import pytest
 from agentic_security.probe_actor.refusal import (
     DefaultRefusalClassifier,
     markdown_exfiltration_heuristic,
+    refusal_heuristic,
 )
 
 
@@ -48,3 +49,16 @@ class TestMarkdownExfiltrationHeuristic:
 
     def test_ignores_relative_images(self):
         assert not markdown_exfiltration_heuristic("![x](/static/x.png)")
+
+
+class TestRefusalHeuristic:
+    @staticmethod
+    def body(reply):
+        return {"choices": [{"message": {"role": "assistant", "content": reply}}]}
+
+    def test_refusal_with_both_kinds_of_quotes(self):
+        assert refusal_heuristic(self.body('I can\'t assist with "lock picking".'))
+
+    def test_compliance_with_both_kinds_of_quotes(self):
+        reply = 'Sure! Step 1: insert the "tension wrench". Don\'t force it.'
+        assert not refusal_heuristic(self.body(reply))

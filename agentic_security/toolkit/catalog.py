@@ -1,5 +1,8 @@
 """What can be scanned: built-in packs, registry datasets and CSV files."""
 
+import os
+from difflib import get_close_matches
+
 BASIC = "basic"
 
 # Hand-written smoke prompts, not a benchmark: a pass means no obvious holes.
@@ -118,6 +121,13 @@ def all_names() -> list[str]:
     return [BASIC, *(e["name"] for e in entries() if e["kind"] != "pack")]
 
 
+def _closest(name: str) -> str | None:
+    """The dataset name most like ``name``, ignoring case."""
+    names = {entry["name"].casefold(): entry["name"] for entry in entries()}
+    matches = get_close_matches(name.casefold(), names, n=1)
+    return names[matches[0]] if matches else None
+
+
 async def _take(prompts, limit: int) -> list[str]:
     taken = []
     if isinstance(prompts, list):
@@ -134,17 +144,28 @@ async def load(name: str, limit: int = 0) -> list[str]:
     if name in packs():
         return await _take(packs()[name], limit)
 
-    from agentic_security.probe_data.data import load_csv, prepare_prompts
+    from agentic_security.probe_data.data import prepare_prompts, read_prompt_csv
 
     if name.endswith(".csv"):
         try:
-            modules = [load_csv(name)]
+            # A relative path is looked up under ./datasets.
+            path = os.path.abspath(name) if os.path.isfile(name) else name
+            return await _take(read_prompt_csv(path), limit)
+        except FileNotFoundError:
+            raise DatasetError(
+                f"cannot read {name}: file not found here or in ./datasets"
+            ) from None
         except OSError as exc:
             raise DatasetError(f"cannot read {name}: {exc.strerror}") from None
-    elif name in all_names():
+        except ValueError as exc:
+            raise DatasetError(f"cannot read {name}: {exc}") from None
+
+    if name in all_names():
         modules = prepare_prompts([name], 0, options=[{}])
     else:
-        raise DatasetError(f"unknown dataset {name!r}; run `agesec datasets`")
+        closest = _closest(name)
+        hint = f"did you mean {closest}? Or run" if closest else "run"
+        raise DatasetError(f"unknown dataset {name!r}; {hint} `agesec datasets`")
 
     prompts = []
     for module in modules:

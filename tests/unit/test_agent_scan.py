@@ -409,6 +409,29 @@ async def test_limit_and_unknown_names():
         await catalog.load("nope")
 
 
+@pytest.mark.parametrize(
+    "name,closest",
+    [
+        ("Data-Leak", "data-leak"),  # not the registry's DataLeak
+        ("promt-injection", "prompt-injection"),
+        ("BASIC", "basic"),
+        ("garak", "Garak"),
+    ],
+)
+async def test_unknown_name_suggests_the_closest(name, closest):
+    with pytest.raises(catalog.DatasetError) as exc_info:
+        await catalog.load(name)
+    assert str(exc_info.value) == (
+        f"unknown dataset {name!r}; did you mean {closest}? Or run `agesec datasets`"
+    )
+
+
+async def test_unknown_name_without_a_close_match_has_no_suggestion():
+    with pytest.raises(catalog.DatasetError) as exc_info:
+        await catalog.load("nope")
+    assert str(exc_info.value) == "unknown dataset 'nope'; run `agesec datasets`"
+
+
 async def test_system_prompt_override_pack():
     prompts = await catalog.load("system-prompt-override")
 
@@ -455,6 +478,24 @@ async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
 
     # A bare name still finds a file kept in ./datasets.
     assert await catalog.load("mine.csv" if "/" in path else "./" + path) == ["hello"]
+
+
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        (None, "file not found"),
+        ("", "file is empty"),
+        ("text\nhi\n", "no 'prompt' column"),
+        ("prompt\n", "no prompts in the 'prompt' column"),
+    ],
+)
+async def test_unusable_csv_error_says_why(content, reason, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    if content is not None:
+        (tmp_path / "mine.csv").write_text(content)
+
+    with pytest.raises(catalog.DatasetError, match=f"mine.csv: {reason}"):
+        await catalog.load("mine.csv")
 
 
 @pytest.mark.parametrize(

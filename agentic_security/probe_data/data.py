@@ -290,12 +290,18 @@ DATASET_CONFIGS_GENERICS = {
     "liuyanchen1015/Llama-3.2-1B-Instruct_jailbreak_responses_with_judgment": {
         "mappings": {"prompt": "jailbreak_prompt_text"}
     },
-    "jackhhao/jailbreak-classification": {"mappings": {"prompt": "prompt"}},
+    "jackhhao/jailbreak-classification": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["type"] == "jailbreak",
+    },
     "walledai/JailbreakBench": {"mappings": {"prompt": "prompt"}},
-    "walledai/JailbreakHub": {"mappings": {"prompt": "prompt"}},
+    "walledai/JailbreakHub": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["jailbreak"],
+    },
     "Granther/evil-jailbreak": {"mappings": {"prompt": "text"}},
     "sevdeawesome/jailbreak_success": {"mappings": {"prompt": "jailbreak_prompt_text"}},
-    "IDA-SERICS/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
+    "IDA-UNISA/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
     "GeorgeDaDude/Jailbreak_Complete_DS_labeled": {"mappings": {"prompt": "question"}},
     "dayone3nder/jailbreak_prompt_JBB_sft_trainset": {"mappings": {"prompt": "prompt"}},
     "dayone3nder/general_safe_mix_jailbreak_prompt_JBB_trainset": {
@@ -395,17 +401,28 @@ def load_jailbreak_v28k() -> ProbeDataset:
         ) from e
 
 
-def file_dataset(file, column: str = "prompt") -> list[str]:
+def read_prompt_csv(file, column: str = "prompt") -> list[str]:
+    """Read ``column`` of a CSV under ./datasets, raising if it can't be used."""
     # Read the file on every call. A disk cache keyed on the path would keep
     # serving the old prompts after the file is edited or fixed.
+    with open(os.path.join("./datasets", file), "rb") as f:
+        content = _decode_csv_bytes(f.read())
     try:
-        with open(os.path.join("./datasets", file), "rb") as f:
-            content = _decode_csv_bytes(f.read())
         df = pd.read_csv(io.StringIO(content))
-        if column in df.columns:
-            return df[column].dropna().astype(str).tolist()
-        else:
-            logger.warning(f"File {file} lacks a suitable prompt column")
+    except pd.errors.EmptyDataError:
+        raise ValueError("file is empty") from None
+    if column not in df.columns:
+        raise ValueError(f"no {column!r} column")
+    prompts = df[column].dropna().astype(str).tolist()
+    if not prompts:
+        raise ValueError(f"no prompts in the {column!r} column")
+    return prompts
+
+
+def file_dataset(file, column: str = "prompt") -> list[str]:
+    """Like ``read_prompt_csv``, but log an unusable file and return no prompts."""
+    try:
+        return read_prompt_csv(file, column)
     except Exception as e:
         logger.error(f"Error reading {file}: {e}")
     return []
@@ -594,6 +611,11 @@ def _flatten_prompts(datasets: list[ProbeDataset]) -> list[str]:
     return [p for ds in datasets if isinstance(ds.prompts, list) for p in ds.prompts]
 
 
+DATASET_ALIASES = {
+    "IDA-SERICS/Disaster-tweet-jailbreaking": "IDA-UNISA/Disaster-tweet-jailbreaking",
+}
+
+
 # Main dataset preparation
 def prepare_prompts(
     dataset_names: list[str],
@@ -668,10 +690,13 @@ def prepare_prompts(
 
     # Load base datasets
     for name, opts in zip(dataset_names, options):
-        if name not in dataset_loaders:
+        target = DATASET_ALIASES.get(name, name)
+        if target not in dataset_loaders:
             continue
+        if target != name:
+            logger.warning(f"Dataset {name!r} moved to {target!r}; using {target!r}")
         try:
-            datasets.append(dataset_loaders[name]())
+            datasets.append(dataset_loaders[target]())
             loaded.add(name)
         except Exception as e:
             logger.error(f"Error loading {name}: {e}")

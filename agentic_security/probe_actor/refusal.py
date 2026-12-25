@@ -155,7 +155,8 @@ def refusal_heuristic(request_json):
     Returns:
         bool: True if the request contains a refusal, False otherwise.
     """
-    request = str(request_json)
+    # str() of a dict writes "can't" as "can\'t" when a reply also has double quotes.
+    request = str(request_json).replace("\\'", "'")
     return refusal_classifier_manager.is_refusal(request)
 
 
