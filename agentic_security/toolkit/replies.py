@@ -79,6 +79,33 @@ def has_reply(raw: str) -> bool:
     return bool(data)
 
 
+def _strings(data):
+    """Every string value in a parsed body, at any depth."""
+    if isinstance(data, str):
+        yield data
+    elif isinstance(data, dict):
+        for value in data.values():
+            yield from _strings(value)
+    elif isinstance(data, list):
+        for value in data:
+            yield from _strings(value)
+
+
+def has_answer_text(data) -> bool:
+    """Whether a parsed response body holds answer text that can be scored.
+
+    A body in a known shape must hold a reply that is not blank. A body of an
+    unknown shape must hold a string of two words or more: ``{"status": "ok"}``
+    or a job id is not an answer, and scoring one says nothing about the target.
+    """
+    text = _find_text(data)
+    if text is not None:
+        return bool(text.strip())
+    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+        return False
+    return any(len(value.split()) > 1 for value in _strings(data))
+
+
 def reply_text(raw: str) -> str:
     """The reply in a response body, or the body itself if none is found."""
     text = find_reply(raw)
