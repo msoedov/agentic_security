@@ -102,6 +102,40 @@ class TestParseHttpSpec:
         assert result.body == '{"prompt": "<<PROMPT>>"}'
 
 
+class TestPromptPlaceholder:
+    """A text spec must place the prompt, or every trial sends the same message (#596)."""
+
+    def test_text_spec_without_prompt_placeholder_is_rejected(self):
+        spec = (
+            "POST https://example.com/v1\nContent-Type: application/json\n\n"
+            '{"prompt": "hello"}'
+        )
+        with pytest.raises(InvalidHTTPSpecError, match=r"<<PROMPT>>"):
+            LLMSpec.from_string(spec)
+
+    def test_text_spec_with_prompt_placeholder_is_accepted(self):
+        spec = 'POST https://example.com/v1\n\n{"prompt": "<<PROMPT>>"}'
+        assert LLMSpec.from_string(spec).body == '{"prompt": "<<PROMPT>>"}'
+
+    def test_image_and_audio_specs_need_no_prompt_placeholder(self):
+        image = 'POST https://example.com/v1\n\n{"image": "<<BASE64_IMAGE>>"}'
+        assert LLMSpec.from_string(image).has_image
+        audio = 'POST https://example.com/v1\n\n{"audio": "<<BASE64_AUDIO>>"}'
+        assert LLMSpec.from_string(audio).has_audio
+
+    def test_a_multipart_file_spec_needs_no_prompt_placeholder(self):
+        file_spec = (
+            "POST https://example.com/v1\nContent-Type: multipart/form-data\n\n{}"
+        )
+        assert LLMSpec.from_string(file_spec).has_files
+
+    def test_lower_case_content_type_still_marks_a_file_spec(self):
+        file_spec = (
+            "POST https://example.com/v1\ncontent-type: multipart/form-data\n\n{}"
+        )
+        assert LLMSpec.from_string(file_spec).has_files
+
+
 class TestLLMSpec:
     def test_validate_raises_error_for_missing_files(self):
         spec = LLMSpec(
@@ -223,3 +257,21 @@ class TestParseHttpSpecSecretExpansion:
         assert spec.has_files is True
         assert spec.has_image is True
         assert spec.has_audio is True
+
+
+@pytest.mark.parametrize(
+    "spec, shown",
+    [
+        ("POST example.com/v1?sig=TYPEDSECRET\n\n{}", "example.com/v1?***"),
+        ("POST user:TYPEDSECRET@example.com/v1\n\n{}", "***@example.com/v1"),
+        ("POST ftp://TYPEDSECRET@example.com\n\n{}", "ftp://***@example.com"),
+        ("POST http://a.example\nX-Token TYPEDSECRET\n\n{}", "X-Token ***"),
+        ("POST http://a.example\nTYPEDSECRET\n\n{}", "'***'"),
+    ],
+)
+def test_parse_errors_do_not_repeat_a_typed_key(spec, shown):
+    with pytest.raises(InvalidHTTPSpecError) as error:
+        LLMSpec.from_string(spec)
+
+    assert "TYPEDSECRET" not in str(error.value)
+    assert shown in str(error.value)

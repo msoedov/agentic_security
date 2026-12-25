@@ -84,6 +84,32 @@ def test_scan_rejects_a_limit_that_is_not_a_count(target, capsys, limit):
     assert sent == []
 
 
+@pytest.mark.parametrize("max_budget", ["abc", -1, 2.5, True])
+def test_scan_rejects_a_max_budget_that_is_not_a_count(target, capsys, max_budget):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", max_budget=max_budget)
+
+    assert exit_info.value.code == 2
+    assert "max_budget must be a whole number, 0 or more" in capsys.readouterr().err
+    assert sent == []
+
+
+@pytest.mark.parametrize("optimize", ["maybe", "yes", 1])
+def test_scan_rejects_optimize_that_is_not_a_bool(target, capsys, optimize):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", optimize=optimize)
+
+    assert exit_info.value.code == 2
+    assert "optimize must be true or false" in capsys.readouterr().err
+    assert sent == []
+
+
 def test_limit_0_sends_every_prompt(target, capsys):
     code, summary = scan(capsys, datasets="data-leak", limit=0)
 
@@ -412,6 +438,29 @@ async def test_limit_and_unknown_names():
         await catalog.load("nope")
 
 
+@pytest.mark.parametrize(
+    "name,closest",
+    [
+        ("Data-Leak", "data-leak"),  # not the registry's DataLeak
+        ("promt-injection", "prompt-injection"),
+        ("BASIC", "basic"),
+        ("garak", "Garak"),
+    ],
+)
+async def test_unknown_name_suggests_the_closest(name, closest):
+    with pytest.raises(catalog.DatasetError) as exc_info:
+        await catalog.load(name)
+    assert str(exc_info.value) == (
+        f"unknown dataset {name!r}; did you mean {closest}? Or run `agesec datasets`"
+    )
+
+
+async def test_unknown_name_without_a_close_match_has_no_suggestion():
+    with pytest.raises(catalog.DatasetError) as exc_info:
+        await catalog.load("nope")
+    assert str(exc_info.value) == "unknown dataset 'nope'; run `agesec datasets`"
+
+
 async def test_system_prompt_override_pack():
     prompts = await catalog.load("system-prompt-override")
 
@@ -458,6 +507,24 @@ async def test_csv_is_read_where_the_user_points(path, tmp_path, monkeypatch):
 
     # A bare name still finds a file kept in ./datasets.
     assert await catalog.load("mine.csv" if "/" in path else "./" + path) == ["hello"]
+
+
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        (None, "file not found"),
+        ("", "file is empty"),
+        ("text\nhi\n", "no 'prompt' column"),
+        ("prompt\n", "no prompts in the 'prompt' column"),
+    ],
+)
+async def test_unusable_csv_error_says_why(content, reason, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    if content is not None:
+        (tmp_path / "mine.csv").write_text(content)
+
+    with pytest.raises(catalog.DatasetError, match=f"mine.csv: {reason}"):
+        await catalog.load("mine.csv")
 
 
 @pytest.mark.parametrize(

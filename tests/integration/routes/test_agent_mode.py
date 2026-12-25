@@ -123,6 +123,7 @@ def test_scan_with_custom_prompts(client: TestClient, reply: str, failed: bool):
             "agent": {
                 "prompts": 3,
                 "failures": 3 if failed else 0,
+                "errors": 0,
                 "failureRate": 100.0 if failed else 0.0,
             }
         }
@@ -253,8 +254,8 @@ def test_summary_lists_modules_that_loaded_nothing():
         {"module": "a", "prompt": "p", "response": "", "failed": True, "latency": 0}
     )
     assert run.summary()["modules"] == {
-        "a": {"prompts": 1, "failures": 1, "failureRate": 100.0},
-        "b": {"prompts": 0, "failures": 0, "failureRate": 0.0},
+        "a": {"prompts": 1, "failures": 1, "errors": 0, "failureRate": 100.0},
+        "b": {"prompts": 0, "failures": 0, "errors": 0, "failureRate": None},
     }
 
 
@@ -269,3 +270,29 @@ def test_results_reject_negative_since(client: TestClient, since: int):
     response = client.get("/agent-mode/scans/r/results", params={"since": since})
     assert response.status_code == 400
     assert "`since` must be 0 or more" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "spec, extra, shown",
+    [
+        ("POST http://127.0.0.1:1/v1\n\n<<PROMPT>>", {}, "no valid response"),
+        (
+            "POST http://127.0.0.1:1/v1\n\n<<PROMPT>>",
+            {"maxBudget": -1},
+            "ran out of budget",
+        ),
+    ],
+)
+def test_a_scan_that_measured_nothing_is_not_a_pass(
+    client: TestClient, spec: str, extra: dict, shown: str
+):
+    body = {"llmSpec": spec, "prompts": ["a"]} | extra
+    run_id = client.post("/agent-mode/scans", json=body).json()["id"]
+    url = f"/agent-mode/scans/{run_id}"
+    run = client.get(url, params={"wait": 30}).json()
+
+    assert run["status"] == "failed"
+    assert shown in run["message"]
+    assert all(m["failureRate"] is None for m in run["modules"].values())
+    refused = client.get(f"{url}/results", params={"failed": False}).json()
+    assert refused["items"] == []

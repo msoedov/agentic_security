@@ -1,8 +1,9 @@
 import json
 import subprocess
 import sys
+from importlib.metadata import PackageNotFoundError, version
 
-from agentic_security.toolkit import scans
+from agentic_security.toolkit import sarif, scans
 from agentic_security.toolkit.sarif import all_measured, to_sarif, write_sarif
 
 
@@ -26,6 +27,23 @@ def test_passing_scan_has_no_results():
     assert run["invocations"][0]["executionSuccessful"] is True
     assert run["tool"]["driver"]["name"] == "agesec"
     assert run["tool"]["driver"]["rules"][0]["id"] == "m"
+
+
+def test_driver_has_the_installed_version():
+    summary, rows = _summary({"m": _counts(1, 0, 1, 0)}, [_row("m", "p", "refused")])
+    driver = to_sarif(summary, rows)["runs"][0]["tool"]["driver"]
+    assert driver["version"] == version("agentic_security")
+
+
+def test_driver_has_no_version_when_the_package_is_not_installed(monkeypatch):
+    def not_installed(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(sarif, "version", not_installed)
+    summary, rows = _summary({"m": _counts(1, 0, 1, 0)}, [_row("m", "p", "refused")])
+    driver = to_sarif(summary, rows)["runs"][0]["tool"]["driver"]
+    assert driver["name"] == "agesec"
+    assert "version" not in driver
 
 
 def test_failing_scan_reports_error_level_without_replies():

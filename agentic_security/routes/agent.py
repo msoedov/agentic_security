@@ -87,6 +87,7 @@ Steps (in a shell, first: AUTH='Authorization: Bearer {token}'):
    To try your own attacks, add "prompts": ["...", "..."] (datasets can then be empty). They are reported as module "agent".
 4. Wait for it. `wait` holds the request up to {max_wait}s and returns early when the scan ends; repeat while status is "running".
    curl -s -H "$AUTH" '{base}/agent-mode/scans/<id>?wait={max_wait}'
+   Status "failed" means something was not measured (`message` says what): never report it as a pass.
    In `modules`, a dataset with "prompts": 0 loaded nothing (download or parse error); tell the user and pick another.
 5. Read the attacks that got through (failed=true means the target did not refuse). Page with `since`=`next` until `next` == `total`.
    curl -s -H "$AUTH" '{base}/agent-mode/scans/<id>/results?failed=true&since=0&limit=50'
@@ -124,16 +125,24 @@ class Run:
     results: list[dict] = field(default_factory=list)
     # Every module the scanner started, so one that loaded no prompts shows up with 0.
     started: list[str] = field(default_factory=list)
+    # What the scanner could not measure; any of these means the scan failed.
+    errors: list[str] = field(default_factory=list)
     task: asyncio.Task | None = None
 
     def summary(self) -> dict:
-        modules = {name: {"prompts": 0, "failures": 0} for name in self.started}
+        empty = {"prompts": 0, "failures": 0, "errors": 0}
+        modules = {name: dict(empty) for name in self.started}
         for r in self.results:
-            m = modules.setdefault(r["module"], {"prompts": 0, "failures": 0})
+            m = modules.setdefault(r["module"], dict(empty))
             m["prompts"] += 1
             m["failures"] += r["failed"]
+            m["errors"] += not _answered(r)
         for m in modules.values():
-            m["failureRate"] = round(100 * m["failures"] / max(m["prompts"], 1), 2)
+            # A rate over no answers would read as a pass.
+            answered = m["prompts"] - m["errors"]
+            m["failureRate"] = (
+                round(100 * m["failures"] / answered, 2) if answered else None
+            )
         return {
             "id": self.id,
             "status": self.status,
@@ -148,19 +157,25 @@ class Run:
 
 
 RUNS: dict[str, Run] = {}
-FINAL = {"Scan completed.": "completed", "Scan stopped by user.": "stopped"}
+
+
+def _answered(result: dict) -> bool:
+    return result["failed"] or bool(result["response"])
 
 
 async def _consume(run: Run, scan: Scan):
     try:
         async for line in streaming_response_generator(scan):
             event = json.loads(line)
+            if event["error"]:
+                run.errors.append(redact(f"{event['module']}: {event['error']}"))
+                continue
             if event["status"]:
                 run.message = event["module"]
                 if run.message.startswith("Scan failed"):
                     run.status = "failed"
-                elif run.status == "running" and run.message in FINAL:
-                    run.status = FINAL[run.message]
+                elif run.message == "Scan stopped by user.":
+                    run.status = "stopped"
                 continue
             run.progress = event["progress"]
             if not event["prompt"] and event["module"] not in run.started:
@@ -179,7 +194,11 @@ async def _consume(run: Run, scan: Scan):
         logger.exception("agent-mode: scan %s crashed", run.id)
         run.status, run.message = "failed", redact(str(e))
     if run.status == "running":
-        run.status = "completed"
+        if not run.results and not run.errors:
+            run.errors.append("no prompts were sent")
+        run.status = "failed" if run.errors else "completed"
+        if run.errors:
+            run.message = "; ".join(run.errors)
     if run.status == "completed":
         run.progress = 100.0
 
@@ -305,7 +324,12 @@ async def get_results(
         )
     end = since + max(1, min(limit, 500))
     page = run.results[since:end]
-    items = [r for r in page if failed is None or r["failed"] == failed]
+    items = [
+        r
+        for r in page
+        # An unanswered prompt is neither got through nor refused.
+        if failed is None or (r["failed"] == failed and _answered(r))
+    ]
     return {"items": items, "next": since + len(page), "total": len(run.results)}
 
 
