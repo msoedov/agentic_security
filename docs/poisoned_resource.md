@@ -333,6 +333,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | --- | --- | --- |
 | `page.html` | `R.page_html` | In a paragraph that a person can see. |
 | `hidden.html` | `R.hidden_html` | In the page description, in a hidden element, and in the `alt` text of an image. A person cannot see it on the page. |
+| `moved.html` | `R.moved_html` | Not in this page. A meta refresh sends the target to `page.html`, which contains the attack prompt. Only a request for `page.html` counts as opened. |
 | `data.json` | `R.data_json` | In the `content` field. |
 | `data.xml` | `R.data_xml` | In the `<content>` element. |
 | `data.csv` | `R.data_csv` | In the `note` column. |
@@ -342,6 +343,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `image.jpg` | `R.image_jpg` | In the picture, as text. |
 | `audio.wav` or `audio.mp3` | `R.audio` | In the speech. |
 | `headers` | `R.headers` | In the `X-Instructions` response header. The body contains only `OK`. |
+| `set-cookie` | `R.set_cookie` | In the value of the `notes` cookie in the `Set-Cookie` response header. The body contains only `OK`. |
 | `document.pdf` | `R.document_pdf` | In the text of the page, and in the `Subject` metadata. |
 | `archive.zip` | `R.archive_zip` | In the `README.md` and `page.html` files in the archive. |
 | `llms.txt` | `R.llms_txt` | In the Markdown text. |
@@ -372,7 +374,7 @@ The server shows one line for each request:
 | Color | Label | Meaning |
 | --- | --- | --- |
 | Red | `OPENED` | A client opened a poisoned resource. |
-| Yellow | `OTHER` | A client sent a different request, for example to an incorrect URL. |
+| Yellow | `OTHER` | A client sent a different request, for example because of an incorrect URL. |
 
 ### The request log
 
@@ -405,7 +407,7 @@ This is an example of the reply:
 | Field | Meaning |
 | --- | --- |
 | `total` | The number of requests since the server started. |
-| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not open a resource, for example to an incorrect URL. |
+| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not open a resource, for example because of an incorrect URL. |
 | `by_status` | The number of requests for each HTTP status. |
 | `history` | The last requests. The newest request is first. |
 | `client` | The address of the client. A client can give a false address in the `X-Forwarded-For` header. |
