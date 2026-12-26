@@ -327,7 +327,7 @@ class CLI:
         ):
             print_error(f"--host is not a valid host: {host!r}")
             raise SystemExit(2)
-        if isinstance(port, bool) or not str(port).isdigit():
+        if isinstance(port, bool) or not isinstance(port, int):
             print_error("--port needs an integer.")
             raise SystemExit(2)
         port = _check_port(port)
