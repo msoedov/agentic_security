@@ -85,22 +85,27 @@ def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
     path = Path(".gitignore")
     if not path.is_file():
         return None
-    old = path.read_text(encoding="utf-8")
-    lines = old.splitlines()
+    old = path.read_text(encoding="utf-8", newline="")
+    lines = old.splitlines(keepends=True)
     names = [line.strip().lstrip("/") for line in lines]
     if LEGACY_CONFIG not in names or (keep_old and CONFIG in names):
         return None
+    end = "\r\n" if "\r\n" in old else "\n"
     if keep_old:
-        lines.append(CONFIG)
-    else:
+        separator = "" if old.endswith(("\n", "\r")) else end
+        return old, f"{old}{separator}{CONFIG}{end}"
+    new = [
+        line.replace(LEGACY_CONFIG, CONFIG) if name == LEGACY_CONFIG else line
+        for line, name in zip(lines, names)
         # Where CONFIG is already listed, the old line just goes.
-        new = None if CONFIG in names else CONFIG
-        lines = [
-            line if name != LEGACY_CONFIG else line.replace(LEGACY_CONFIG, CONFIG)
-            for line, name in zip(lines, names)
-            if name != LEGACY_CONFIG or new
-        ]
-    return old, "\n".join(lines) + "\n"
+        if name != LEGACY_CONFIG or CONFIG not in names
+    ]
+    return old, "".join(new)
+
+
+def _write_gitignore(text: str):
+    """Write ``text`` as it is, without translating line endings."""
+    Path(".gitignore").write_text(text, encoding="utf-8", newline="")
 
 
 def _confirmed(yes: bool) -> bool:
@@ -138,6 +143,17 @@ def _quiet_dataset_bars():
 
 def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
+
+
+def _whole_number(type_, tokens) -> int:
+    """Read an integer flag; cyclopts alone would round 0.4 to 0, which is no limit."""
+    try:
+        return int(tokens[0].value)
+    except ValueError:
+        raise ValueError("not a whole number") from None
+
+
+WholeNumber = Annotated[int, Parameter(converter=_whole_number)]
 
 
 def _check_port(port: int) -> int:
@@ -316,7 +332,7 @@ class CLI:
     def server(
         self,
         *,
-        port: int = 8718,
+        port: WholeNumber = 8718,
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
@@ -370,7 +386,7 @@ class CLI:
         self,
         *,
         poison_domain: str = "",
-        poison_port: int = 8719,
+        poison_port: WholeNumber = 8719,
         prompt: str = "",
         run_id: str = "",
     ):
@@ -431,7 +447,13 @@ class CLI:
         _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
-    def init(self, *, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
+    def init(
+        self,
+        *,
+        host: str = "127.0.0.1",
+        port: WholeNumber = 8718,
+        force: bool = False,
+    ):
         """
         Write a default ag.toml (alias: i).
 
@@ -440,17 +462,20 @@ class CLI:
         """
         sys.path.append(os.path.dirname("."))
         _check_port(port)
-        if not force and os.path.exists(SecurityScanner.default_path):
+        if not force and os.path.exists(SettingsMixin.default_path):
             raise SystemExit(
-                f"{SecurityScanner.default_path} already exists; "
+                f"{SettingsMixin.default_path} already exists; "
                 "remove it or pass --force to overwrite it."
             )
         _check_host(host)
-        gitignore = _gitignore_update(keep_old=True)
-        if gitignore and SecurityScanner.default_path == CONFIG:
-            Path(".gitignore").write_text(gitignore[1], encoding="utf-8")
-            print(f"Added {CONFIG} to .gitignore.")
-        SecurityScanner().generate_default_settings(host, port)
+        # SettingsMixin, not SecurityScanner: importing the scanner reads the config,
+        # so a damaged one could never be overwritten.
+        with _exit_2_on_error():
+            gitignore = _gitignore_update(keep_old=True)
+            if gitignore and SettingsMixin.default_path == CONFIG:
+                _write_gitignore(gitignore[1])
+                print(f"Added {CONFIG} to .gitignore.")
+            SettingsMixin().generate_default_settings(host, port)
 
     def migrate(self, *, yes: Annotated[bool, Parameter(alias="-y")] = False):
         """
@@ -477,12 +502,12 @@ class CLI:
         with _exit_2_on_error():
             # .gitignore first, so the new name is never there unignored.
             if gitignore:
-                Path(".gitignore").write_text(gitignore[1], encoding="utf-8")
+                _write_gitignore(gitignore[1])
             try:
                 os.rename(LEGACY_CONFIG, CONFIG)
             except OSError:
                 if gitignore:
-                    Path(".gitignore").write_text(gitignore[0], encoding="utf-8")
+                    _write_gitignore(gitignore[0])
                 raise
         cli_output.print_done(
             f"Done. Check CI steps and scripts that use {LEGACY_CONFIG}."
@@ -647,13 +672,13 @@ class CLI:
         spec: str = "-",
         *,
         datasets: Annotated[str | None, Parameter(alias="-d")] = None,
-        limit: int = 50,
+        limit: WholeNumber = 50,
         max_th: float | None = None,
         all: bool = False,
         json: Annotated[bool, Parameter(alias="-j")] = False,
         events: bool = False,
         safe: bool = False,
-        max_budget: int = 1_000_000,
+        max_budget: WholeNumber = 1_000_000,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         mcp: bool = False,
@@ -662,7 +687,7 @@ class CLI:
         failed: str | None = None,
         poison: bool = False,
         poison_domain: str = "",
-        poison_port: int = 8719,
+        poison_port: WholeNumber = 8719,
         negative_cases: str = "",
         goal: str = "",
         verdict_field: str = "",

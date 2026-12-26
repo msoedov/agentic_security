@@ -62,7 +62,7 @@ def test_the_older_config_name_is_kept(tmp_path, monkeypatch, present, used):
     "gitignore,expected",
     [
         ("a\nagentic_security.toml\nb\n", "a\nag.toml\nb\n"),
-        ("/agentic_security.toml", "/ag.toml\n"),
+        ("/agentic_security.toml", "/ag.toml"),
         ("agentic_security.toml\nag.toml\n", "ag.toml\n"),
         ("*.log\n", "*.log\n"),
     ],
@@ -132,3 +132,42 @@ def test_init_ignores_the_new_name_too(tmp_path, monkeypatch):
     CLI().init()
 
     assert "ag.toml" in (tmp_path / ".gitignore").read_text().splitlines()
+
+
+def test_force_overwrites_a_damaged_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ag.toml").write_text("[general")
+
+    CLI().init(force=True)
+
+    assert "# General configuration" in (tmp_path / "ag.toml").read_text()
+
+
+def test_init_reports_a_config_it_cannot_write(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ag.toml").mkdir()
+
+    with pytest.raises(SystemExit) as exc:
+        CLI().init(force=True)
+
+    assert exc.value.code == 2
+    assert "ag.toml" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("init", b"x\r\nagentic_security.toml\r\nag.toml\r\n"),
+        ("migrate", b"x\r\nag.toml\r\n"),
+    ],
+)
+def test_gitignore_line_endings_are_kept(tmp_path, monkeypatch, command, expected):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".gitignore").write_bytes(b"x\r\nagentic_security.toml\r\n")
+    if command == "migrate":
+        (tmp_path / "agentic_security.toml").write_text(CUSTOM)
+        CLI().migrate(yes=True)
+    else:
+        CLI().init()
+
+    assert (tmp_path / ".gitignore").read_bytes() == expected

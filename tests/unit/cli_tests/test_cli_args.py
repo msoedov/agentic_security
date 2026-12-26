@@ -91,6 +91,11 @@ def test_flags_reach_the_command(argv, args, kwargs, calls, monkeypatch, capsys)
         (["check", "--nospec"], "--nospec"),
         (["scan", "--limit", "abc"], "--limit"),
         (["server", "--port", "abc"], "--port"),
+        (["server", "--port", "8718.7"], "--port"),
+        (["init", "--port=8718.7"], "--port"),
+        (["scan", "--limit", "0.4"], "--limit"),
+        (["scan", "--max_budget", "1.5"], "--max_budget"),
+        (["scan", "--poison-port", "1.5"], "--poison-port"),
         (["server", "--no-chart=maybe"], "--no-chart"),
         # A value after a yes/no flag must not become the spec.
         (["scan", "--safe", "false", "--spec", "t.http"], "false"),
@@ -231,7 +236,7 @@ def test_mistyped_spec_path_is_named():
         cli_module._read_spec("missing.http")
 
 
-@pytest.mark.parametrize("command", ["guide", "runs", "setup", "--help"])
+@pytest.mark.parametrize("command", ["guide", "init", "runs", "setup", "--help"])
 def test_offline_commands_do_not_load_the_scanner(command, tmp_path):
     code = (
         "import sys; from agentic_security.__main__ import agesec; "
