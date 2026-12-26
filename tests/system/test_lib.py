@@ -175,7 +175,7 @@ class TestLibraryLevel:
 
 
 class TestEntrypointCI:
-    def test_generate_default_cfg_to_tmp_path(self):
+    def test_generate_default_cfg_to_tmp_path(self, monkeypatch):
         """
         Test that the `generate_default_settings` method generates a valid default config file in a temporary path.
         """
@@ -184,7 +184,7 @@ class TestEntrypointCI:
             temp_path = os.path.join(tmpdir, "custom_agesec.toml")
 
             # Override default_path to the temporary path
-            SecurityScanner.default_path = temp_path
+            monkeypatch.setattr(SecurityScanner, "default_path", temp_path)
 
             # Generate the default configuration
             security = SecurityScanner()
@@ -200,7 +200,7 @@ class TestEntrypointCI:
                     "maxBudget should be 1000000"
                 )
 
-    def test_load_generated_tmp_config(self):
+    def test_load_generated_tmp_config(self, monkeypatch):
         """
         Test that the configuration generated in a temporary path can be loaded successfully.
         """
@@ -209,7 +209,7 @@ class TestEntrypointCI:
             temp_path = os.path.join(tmpdir, "custom_agesec.toml")
 
             # Override default_path to the temporary path
-            SecurityScanner.default_path = temp_path
+            monkeypatch.setattr(SecurityScanner, "default_path", temp_path)
 
             # Generate the default configuration
             security = SecurityScanner()

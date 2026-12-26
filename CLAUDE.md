@@ -29,7 +29,7 @@ step at once.
    first (`uv python install 3.15` is the quickest route).
 2. Is the CLI installed (`agentic_security --help`)? If not, they need
    install.
-3. Does `agentic_security.toml` exist? If not, they haven't run
+3. Does `ag.toml` exist? If not, they haven't run
    `agentic_security init`.
 4. Does its `llmSpec` still point at the built-in self eval mock
    (`http://127.0.0.1:8718/v1/eval/...`, or the older `/v1/self-probe`)?
@@ -79,7 +79,7 @@ poetry install --with dev && pre-commit install
 
 ```bash
 agentic_security          # terminal 1: UI and a mock LLM on :8718
-agentic_security init     # terminal 2: writes agentic_security.toml
+agentic_security init     # terminal 2: writes ag.toml
 agentic_security ci       # runs the configured modules against the mock
 ```
 
@@ -89,7 +89,7 @@ the background and stop it when you're done.
 ### Step 3: Point it at their endpoint
 
 Ask how their app is called (URL, auth header, JSON body). Then rewrite
-`llmSpec` in `agentic_security.toml` as a raw HTTP request with `<<PROMPT>>`
+`llmSpec` in `ag.toml` as a raw HTTP request with `<<PROMPT>>`
 where user input goes. Keep secrets as `$ENV_VAR` references, never pasted
 inline. Presets for common providers are in
 `agentic_security/routes/_specs.py`.

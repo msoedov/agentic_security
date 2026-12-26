@@ -5,7 +5,7 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 | Command | Datasets | Exit code |
 | --- | --- | --- |
 | `agesec scan` | `--datasets` (default: the 50-prompt `basic` pack). | 1 if a dataset is above `--max_th`; 2 if something could not be measured, including a scan that `--max_budget` stopped early. |
-| `agentic_security ci` | The `[modules]` in `agentic_security.toml`. | 1 if a configured module is above `max_th`; 2 if something could not be measured (including an empty result, or a scan that `maxBudget` stopped early) or the configuration file or its `llmSpec` cannot be used; 0 otherwise. A missing configuration file exits 1. |
+| `agentic_security ci` | The `[modules]` in `ag.toml`. | 1 if a configured module is above `max_th`; 2 if something could not be measured (including an empty result, or a scan that `maxBudget` stopped early) or the configuration file or its `llmSpec` cannot be used; 0 otherwise. A missing configuration file exits 1. |
 
 > Both `scan` and `ci` return a non-zero exit code when a module fails, so either can stop a CI pipeline.
 

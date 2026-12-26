@@ -102,7 +102,7 @@ ag                                                # terminal 1: UI + a built-in 
 ```
 
 ```shell
-ag init                                           # terminal 2: writes agentic_security.toml
+ag init                                           # terminal 2: writes ag.toml
 ag ci                                             # 416 jailbreak prompts against the mock
 ```
 
@@ -120,7 +120,7 @@ A `FAIL` (exit code `1`) is expected against the built-in mock because it refuse
 
 ## Scan your own endpoint
 
-`ag init` wrote `agentic_security.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
+`ag init` wrote `ag.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
 
 ```toml
 [general]
@@ -164,7 +164,7 @@ jobs:
         with:
           python-version: "3.15"
       - run: pip install git+https://github.com/msoedov/agentic_security@main   # pin a commit SHA for reproducible builds
-      - run: envsubst < agentic_security.tpl.toml > agentic_security.toml && ag ci
+      - run: envsubst < ag.tpl.toml > ag.toml && ag ci
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
@@ -197,7 +197,7 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 Beyond single text prompts:
 
 - **Multimodal attacks.** Sends attacks as images (`<<BASE64_IMAGE>>`) and audio files, not only as text.
-- **Multi-step jailbreaks.** Runs attack sequences across several turns. Turn it on with `enableMultiStepAttack = true` in `agentic_security.toml`.
+- **Multi-step jailbreaks.** Runs attack sequences across several turns. Turn it on with `enableMultiStepAttack = true` in `ag.toml`.
 - **Fuzzing.** Rewrites prompts with mutations such as base64, rot13, mirrored words, random case and noise characters, to find inputs that slip past filters. Refer to [stenography](docs/stenography.md).
 
 Each dataset gets one tag, chosen from its name and source ([`owasp.py`](agentic_security/probe_data/owasp.py)). The tag tells you what a probe aims at. It does not prove coverage of the whole Top 10.

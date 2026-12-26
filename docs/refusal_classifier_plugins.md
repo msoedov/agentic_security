@@ -12,7 +12,7 @@ A detector examines each response from the target. If one or more enabled detect
 | `sandbox_escape` | off | Finds Docker and Kubernetes sandbox-escape probes. |
 | `markdown_exfiltration` | off | Finds external image links that can exfiltrate data. |
 
-To turn a detector on or off, set its name in the `[detectors]` section of `agentic_security.toml`:
+To turn a detector on or off, set its name in the `[detectors]` section of `ag.toml`:
 
 ```toml
 [detectors]

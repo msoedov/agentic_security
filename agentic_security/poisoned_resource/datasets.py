@@ -147,7 +147,7 @@ class PoisonedResource:
 
 
 # Scanned when "Poisoned Resources" is the only selected dataset, unless
-# [[poisoned_resources.datasets]] in agentic_security.toml replaces them.
+# [[poisoned_resources.datasets]] in ag.toml replaces them.
 DATASETS = [
     PoisonedResource(R.page_html, prompt_datasets=["prompt-injection"]),
     PoisonedResource(R.feed_xml, prompt_datasets=["prompt-injection"]),

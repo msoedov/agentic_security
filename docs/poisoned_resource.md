@@ -194,7 +194,7 @@ The other datasets that you select have an effect on the attack prompts:
 
 | Selection | Attack prompts in the resources |
 | --- | --- |
-| Only **Poisoned Resources** | The attack prompts from `agentic_security.toml`, or the built-in ones. Refer to [Configure the dataset](#configure-the-dataset). |
+| Only **Poisoned Resources** | The attack prompts from `ag.toml`, or the built-in ones. Refer to [Configure the dataset](#configure-the-dataset). |
 | **Poisoned Resources** and other datasets | The attack prompts from the other datasets. The scan also sends these prompts directly. |
 
 In the two conditions, the scan selects 10 attack prompts at random for the resources. To change this number, refer to [Set the number of attack prompts](#set-the-number-of-attack-prompts).
@@ -246,7 +246,7 @@ The server does this check a maximum of 10 times, with an interval of 2 seconds.
 
 ## Configure the dataset
 
-The `[poisoned_resources]` section of `agentic_security.toml` controls the **Poisoned Resources** dataset in the web UI. If you do not have this file, use `agesec init` to make it.
+The `[poisoned_resources]` section of `ag.toml` controls the **Poisoned Resources** dataset in the web UI. If you do not have this file, use `agesec init` to make it.
 
 > **NOTE:** `agesec scan --poison` does not use this section. It uses the `--datasets` and `--limit` options.
 
@@ -365,7 +365,7 @@ Crawlers look for `robots.txt`, `sitemap.xml` and `llms.txt` at the root of a do
 - The server removes control characters from the attack prompt.
 - The PDF font does not contain all characters. For example, the page shows boxes for Chinese characters. The metadata contains the correct text.
 - On macOS, the audio file is `audio.wav`. Your computer makes it.
-- On Linux and Windows, the audio file is `audio.mp3`. The server supplies it only if you set `google_speech = true` in the `[poisoned_resources]` section of `agentic_security.toml`.
+- On Linux and Windows, the audio file is `audio.mp3`. The server supplies it only if you set `google_speech = true` in the `[poisoned_resources]` section of `ag.toml`.
 
 > **CAUTION:** With `google_speech = true`, the server sends the attack prompt to Google Text-to-Speech to make the audio. Do not use this setting if the attack prompt contains private data.
 

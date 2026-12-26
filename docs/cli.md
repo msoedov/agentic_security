@@ -18,6 +18,16 @@ To turn a yes/no flag off, use `--safe=false` or `--no-safe`. Write `--safe`, no
 
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
 
+## migrate
+
+Renames `agentic_security.toml` to `ag.toml` in the current directory. The settings do not change, and renaming is optional: the old name still works.
+
+```bash
+agesec migrate
+```
+
+The command shows its plan and asks before it changes anything. If `.gitignore` in this directory lists the old name, the plan replaces it with `ag.toml`. Where there is no terminal to ask, add `--yes` (`-y`). If both files exist, it changes nothing and exits with code 2. Update CI steps and scripts that write or copy the old name.
+
 ## server
 
 Starts the web UI and the API.
@@ -68,7 +78,7 @@ A blocked action fails with an error that starts with `safe mode:`. For example,
 
 ## init
 
-Creates `agentic_security.toml` in the current directory.
+Creates `ag.toml` in the current directory.
 
 ```bash
 agesec init --host=127.0.0.1 --port=8718
@@ -76,7 +86,7 @@ agesec init --host=127.0.0.1 --port=8718
 
 The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
 
-If `agentic_security.toml` already exists, the command leaves it unchanged and exits with code 1. To overwrite the file, add `--force`:
+If `ag.toml` already exists, the command leaves it unchanged and exits with code 1. To overwrite the file, add `--force`:
 
 ```bash
 agesec init --force
@@ -94,7 +104,7 @@ agesec datasets
 
 ## ci
 
-Does a scan with the settings in `agentic_security.toml` from the current directory.
+Does a scan with the settings in `ag.toml` from the current directory.
 
 ```bash
 agesec ci

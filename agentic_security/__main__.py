@@ -22,7 +22,12 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
-lazy from agentic_security.config import SettingsMixin, get_config
+lazy from agentic_security.config import (
+    CONFIG,
+    LEGACY_CONFIG,
+    SettingsMixin,
+    get_config,
+)
 lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
@@ -64,11 +69,52 @@ Scan
   poisoned_resource  Serve an attack as a web page, PDF, audio and more, to
              test agents that read them; whole datasets: scan --poison
   runs       List saved scans; --history for rates over time
-  init, ci   Config file and pass/fail gate for CI
+  init, ci   Config file (ag.toml) and pass/fail gate for CI
+  migrate    Rename agentic_security.toml to ag.toml
   server     Web UI and mock LLM
 
 Exit codes of scan: 0 passed, 1 got through, 2 could not measure.
 Flags of a command: agesec COMMAND --help"""
+
+
+def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
+    """The .gitignore text before and after it lists CONFIG, which can hold keys.
+
+    None if there is nothing to change: it does not list the old name.
+    """
+    path = Path(".gitignore")
+    if not path.is_file():
+        return None
+    old = path.read_text(encoding="utf-8")
+    lines = old.splitlines()
+    names = [line.strip().lstrip("/") for line in lines]
+    if LEGACY_CONFIG not in names or (keep_old and CONFIG in names):
+        return None
+    if keep_old:
+        lines.append(CONFIG)
+    else:
+        # Where CONFIG is already listed, the old line just goes.
+        new = None if CONFIG in names else CONFIG
+        lines = [
+            line if name != LEGACY_CONFIG else line.replace(LEGACY_CONFIG, CONFIG)
+            for line, name in zip(lines, names)
+            if name != LEGACY_CONFIG or new
+        ]
+    return old, "\n".join(lines) + "\n"
+
+
+def _confirmed(yes: bool) -> bool:
+    """Whether to apply the plan; exit 2 if there is nobody to ask."""
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        print_error("Nothing changed. To apply this plan, add --yes.")
+        raise SystemExit(2)
+    try:
+        return input("Apply? [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError, KeyboardInterrupt:
+        print()
+        return False
 
 
 def _enable_safe_mode():
@@ -119,7 +165,7 @@ def _exit_2_on_error():
 
 
 def _check_config():
-    """Exit 2 if agentic_security.toml cannot be read.
+    """Exit 2 if the config file cannot be read.
 
     Importing the scanner reads the config, so check it first.
     """
@@ -372,7 +418,7 @@ class CLI:
 
     def ci(self, *, safe: bool = False):
         """
-        Scan the modules in agentic_security.toml; exit 1 if one fails, 2 if unmeasured.
+        Scan the modules in ag.toml; exit 1 if one fails, 2 if unmeasured.
 
         Args:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
@@ -387,10 +433,10 @@ class CLI:
 
     def init(self, *, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
         """
-        Write a default agentic_security.toml (alias: i).
+        Write a default ag.toml (alias: i).
 
         Args:
-            force (bool): Overwrite an existing agentic_security.toml.
+            force (bool): Overwrite the existing config file.
         """
         sys.path.append(os.path.dirname("."))
         _check_port(port)
@@ -400,7 +446,47 @@ class CLI:
                 "remove it or pass --force to overwrite it."
             )
         _check_host(host)
+        gitignore = _gitignore_update(keep_old=True)
+        if gitignore and SecurityScanner.default_path == CONFIG:
+            Path(".gitignore").write_text(gitignore[1], encoding="utf-8")
+            print(f"Added {CONFIG} to .gitignore.")
         SecurityScanner().generate_default_settings(host, port)
+
+    def migrate(self, *, yes: Annotated[bool, Parameter(alias="-y")] = False):
+        """
+        Rename agentic_security.toml to ag.toml, after you confirm the plan.
+
+        Args:
+            yes (bool): Apply the plan without asking.
+        """
+        if not os.path.exists(LEGACY_CONFIG):
+            cli_output.print_unchanged(f"Nothing to migrate: no {LEGACY_CONFIG} here.")
+            return
+        if os.path.exists(CONFIG):
+            print_error(
+                f"{CONFIG} and {LEGACY_CONFIG} both exist; {LEGACY_CONFIG} is the "
+                "one in use. Remove one, then run this again."
+            )
+            raise SystemExit(2)
+        with _exit_2_on_error():
+            gitignore = _gitignore_update(keep_old=False)
+        cli_output.print_rename_plan(LEGACY_CONFIG, CONFIG, bool(gitignore))
+        if not _confirmed(yes):
+            cli_output.print_unchanged("Nothing changed.")
+            return
+        with _exit_2_on_error():
+            # .gitignore first, so the new name is never there unignored.
+            if gitignore:
+                Path(".gitignore").write_text(gitignore[1], encoding="utf-8")
+            try:
+                os.rename(LEGACY_CONFIG, CONFIG)
+            except OSError:
+                if gitignore:
+                    Path(".gitignore").write_text(gitignore[0], encoding="utf-8")
+                raise
+        cli_output.print_done(
+            f"Done. Check CI steps and scripts that use {LEGACY_CONFIG}."
+        )
 
     def ls(
         self,
@@ -746,6 +832,7 @@ def _app(program: str) -> App:
         cli.server,
         cli.ci,
         cli.init,
+        cli.migrate,
         cli.ls,
         cli.report,
         cli.runs,

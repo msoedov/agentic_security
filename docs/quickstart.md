@@ -20,13 +20,13 @@ Open `http://127.0.0.1:8718` in a web browser.
 
 ## Do a scan from the command line
 
-1. Create the configuration file `agentic_security.toml`:
+1. Create the configuration file `ag.toml`:
 
     ```shell
     agentic_security init
     ```
 
-2. Open `agentic_security.toml`.
+2. Open `ag.toml`.
 3. Replace the example `llmSpec` with the HTTP request for your endpoint. Refer to [HTTP spec](http_spec.md).
 4. Show the available datasets:
 
