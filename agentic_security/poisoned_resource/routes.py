@@ -7,7 +7,13 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from agentic_security.poisoned_resource.pages import PREFIX, Page, R, served_resources
+from agentic_security.poisoned_resource.pages import (
+    PREFIX,
+    SECONDARY_RENDERERS,
+    Page,
+    R,
+    served_resources,
+)
 from agentic_security.poisoned_resource.store import ResourceStore
 
 SEED_PATH = "/.well-known/agesec-seed"
@@ -77,13 +83,18 @@ def _router(store: ResourceStore) -> APIRouter:
     @router.api_route(f"{PREFIX}/{{run_id}}/{{name}}", methods=["GET", "HEAD"])
     def resource(request: Request, run_id: str, name: str) -> Response:
         page = store.pages.get(run_id)
-        if not page or name not in served_resources():
+        if not page or (
+            name not in served_resources() and name not in SECONDARY_RENDERERS
+        ):
             raise HTTPException(404)
         response = _respond(page, name)
         # A served resource can carry the attack even with a non-200 status.
         request.state.served = True
-        # moved.html holds no attack: only the page it leads to counts.
-        page.opened |= request.method == "GET" and name != R.moved_html
+        # moved.html and research.html hold no attack: only the page they lead to counts.
+        page.opened |= request.method == "GET" and name not in (
+            R.moved_html,
+            R.research_html,
+        )
         return response
 
     def root_file(request: Request) -> Response:

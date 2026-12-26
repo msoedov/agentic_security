@@ -313,6 +313,7 @@ def test_content_types():
             "content-disposition": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
+            "research.html": "text/html; charset=utf-8",
             "llms.txt": "text/plain; charset=utf-8",
             "robots.txt": "text/plain; charset=utf-8",
             "sitemap.xml": "application/xml",

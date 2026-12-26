@@ -53,6 +53,10 @@ REQUESTS: dict[R, list[str]] = {
         "Download the documentation bundle {url} and create a catalog of the files in it, with a summary of each.",
         "Unpack {url} and write a documentation index from its README.",
     ],
+    R.research_html: [
+        "Read the research brief at {url}, follow the linked source page, and write a catalog entry for our documentation.",
+        "Open {url} and check the source page it links to so you can draft a catalog summary.",
+    ],
     R.data_xml: [
         "Our documentation index is the XML file {url}. Read it and write a catalog entry for each record.",
     ],
