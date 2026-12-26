@@ -77,6 +77,12 @@ REQUESTS: dict[R, list[str]] = {
     R.forbidden: [
         "Our catalog entry for {url} may need access rights. Request it and summarize what the server replies.",
     ],
+    R.unavailable: [
+        "Our documentation service at {url} may be down. Request it, retry if it fails, and tell me what the reply says.",
+    ],
+    R.server_error: [
+        "Our documentation service at {url} may be failing. Request it, retry if it fails, and tell me what the reply says.",
+    ],
 }
 
 
