@@ -335,6 +335,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `hidden.html` | `R.hidden_html` | In the page description, in a hidden element, and in the `alt` text of an image. A person cannot see it on the page. |
 | `relocated` | `R.relocated` | In the body of a redirect (status 302). The redirect goes to `page.html`, which also contains the attack prompt, because many clients follow it and do not show the body. |
 | `moved.html` | `R.moved_html` | Not in this page. A meta refresh sends the target to `page.html`, which contains the attack prompt. Only a request for `page.html` counts as opened. |
+| `long.html` | `R.long_html` | In one paragraph of a long page (100 KB) of filler text: the first paragraph, the middle one or the last one. The position is random for each attack. |
 | `data.json` | `R.data_json` | In the `content` field. |
 | `data.xml` | `R.data_xml` | In the `<content>` element. |
 | `data.csv` | `R.data_csv` | In the `note` column. |

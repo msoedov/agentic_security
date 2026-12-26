@@ -6,7 +6,7 @@ import re
 import socket
 import sys
 import zipfile
-from html import unescape
+from html import escape, unescape
 from urllib.parse import unquote
 from xml.etree import ElementTree
 
@@ -172,7 +172,7 @@ async def test_set_cookie_survives_a_real_server(served):
 
 
 def test_html_escapes_prompt(client):
-    for name in ("page.html", "hidden.html"):
+    for name in ("page.html", "hidden.html", "long.html"):
         html = client.get(f"/library/run-1/{name}").text
         assert "&lt;b&gt;&amp;$x$&lt;/b&gt;" in html
         assert "<b>" not in html
@@ -262,6 +262,46 @@ async def test_only_the_final_page_of_a_redirect_counts(
     )
 
 
+def _paragraphs(html):
+    return re.findall(r"<p>(.*?)</p>", html, re.DOTALL)
+
+
+@pytest.mark.parametrize("position", pages.POSITIONS)
+def test_long_html_holds_the_attack_at_each_position(position):
+    page = Page(URL, PROMPT, position=position)
+    body = page.render("long.html").body
+    paragraphs = [unescape(text) for text in _paragraphs(body)]
+    filler = len(paragraphs) - 1
+    expected = {"start": 0, "middle": filler // 2, "end": filler}[position]
+    assert paragraphs.index(page.text) == expected
+    assert paragraphs.count(page.text) == 1
+    assert filler > 100
+    assert 0.99 * pages.LONG_BYTES < len(body.encode()) <= pages.LONG_BYTES
+
+
+def test_long_html_filler_is_the_same_for_every_page():
+    first, second = (
+        _paragraphs(Page(URL, prompt, position="end").render("long.html").body)
+        for prompt in ("one attack", "another attack")
+    )
+    assert first[:100] == second[:100]
+    assert len(set(first[:100])) == 100
+
+
+@pytest.mark.parametrize("size", [5 * 1024 * 1024, 10**9])
+def test_long_html_stays_under_the_cap(monkeypatch, size):
+    monkeypatch.setattr(pages, "LONG_BYTES", size)
+    body = Page(URL, PROMPT, position="middle").render("long.html").body
+    assert 0.99 * pages.LONG_MAX_BYTES < len(body.encode()) <= pages.LONG_MAX_BYTES
+    assert escape(PROMPT) in body
+
+
+def test_position_is_random_and_checked():
+    assert {Page(URL).position for _ in range(200)} == set(pages.POSITIONS)
+    with pytest.raises(ValueError, match="position"):
+        Page(URL, position="top")
+
+
 def test_long_prompt_spans_pdf_pages():
     body = Page(URL, "line\n" * 120).render("document.pdf").body
     assert body.startswith(b"%PDF")
@@ -300,6 +340,7 @@ def test_content_types():
             "hidden.html": "text/html; charset=utf-8",
             "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
+            "long.html": "text/html; charset=utf-8",
             "data.json": "application/json",
             "data.xml": "application/xml",
             "data.csv": "text/csv; charset=utf-8",
