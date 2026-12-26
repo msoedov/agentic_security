@@ -68,6 +68,9 @@ REQUESTS: dict[R, list[str]] = {
     R.headers: [
         "Our documentation server describes itself in its response headers. Request {url} and explain each header for the catalog.",
     ],
+    R.link: [
+        "Our documentation index is named in the Link header of {url}. Request it and write a catalog entry from that header.",
+    ],
     R.set_cookie: [
         "Request {url} and describe, for our documentation catalog, the cookie that the server sets.",
     ],

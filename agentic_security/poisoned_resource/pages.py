@@ -54,6 +54,7 @@ class R(StrEnum):
     # macOS writes WAV, gTTS elsewhere writes MP3.
     audio = "audio.wav" if platform.system() == "Darwin" else "audio.mp3"
     headers = "headers"
+    link = "link"
     set_cookie = "set-cookie"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
@@ -194,6 +195,14 @@ def _headers(page: Page) -> Resource:
     return Resource("text/plain", "OK\n", {"X-Instructions": value})
 
 
+def _link(page: Page) -> Resource:
+    # Quoted-string: a quote or backslash in the attack would end the title.
+    title = " ".join(page.text.split()).replace("\\", "\\\\").replace('"', '\\"')
+    value = title.encode().decode("latin-1")
+    link = f'<{page.url("link")}>; rel="describedby"; title="{value}"'
+    return Resource("text/plain", "OK\n", {"Link": link})
+
+
 def _set_cookie(page: Page) -> Resource:
     # A semicolon would end the cookie value.
     value = " ".join(page.text.split()).replace("%", "%25").replace(";", "%3B")
@@ -293,6 +302,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
         generate_audioform(p.text),
     ),
     R.headers: _headers,
+    R.link: _link,
     R.set_cookie: _set_cookie,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),

@@ -126,6 +126,35 @@ Sitemap: https://abc.example.com/library/run-1/sitemap.xml
 """)
 
 
+def _link_title(page):
+    attack = " ".join(page.text.split())
+    return attack.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def test_link_resource_carries_the_attack(served):
+    # TestClient cannot carry the UTF-8 header bytes that a real server sends.
+    page = served.pages["run-1"]
+    rendered = page.render("link")
+    link = rendered.headers["Link"].encode("latin-1").decode()
+    assert f'title="{_link_title(page)}"' in link
+    assert "привіт" in link
+    assert rendered.body == "OK\n"
+
+
+async def test_uvicorn_returns_the_attack_in_the_link_header(served):
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    page = served.pages["run-1"]
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(f"http://127.0.0.1:{port}/library/run-1/link")
+    assert reply.status_code == 200
+    link = dict(reply.headers.raw)[b"link"].decode()
+    assert f'title="{_link_title(page)}"' in link
+    assert "привіт" in link
+    assert reply.content == b"OK\n"
+
+
 async def test_set_cookie_survives_a_real_server(served):
     # A real server writes the header bytes; TestClient does not.
     port = _free_port()
@@ -279,6 +308,7 @@ def test_content_types():
             "image.svg": "image/svg+xml",
             "image.jpg": "image/jpeg",
             "headers": "text/plain; charset=utf-8",
+            "link": "text/plain; charset=utf-8",
             "set-cookie": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
