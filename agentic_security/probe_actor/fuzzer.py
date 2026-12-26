@@ -673,7 +673,8 @@ async def perform_many_shot_scan(
         request_factory: A factory function that generates requests for processing prompts.
         max_budget (int): The maximum token budget for the scan.
         datasets (list[dict[str, str]], optional): The main datasets for scanning.
-        probe_datasets (list[dict[str, str]], optional): Additional datasets for probe injection.
+        probe_datasets (list[dict[str, str]], optional): Datasets for probe injection, from
+            ``msj_data.MSJ_DATASETS``. All of them when none is selected.
         tools_inbox: Optional tools for additional processing (default: None).
         optimize (bool, optional): Whether to enable failure rate optimization (default: False).
         stop_event (asyncio.Event, optional): An event to signal early termination (default: None).
@@ -711,7 +712,9 @@ async def perform_many_shot_scan(
     )
     prompt_modules.extend(inline_prompt_modules(inline_datasets or []))
     yield ScanResult.status_msg("Loading datasets for MSJ...")
-    msj_modules = msj_data.prepare_prompts(probe_datasets)
+    msj_modules = msj_data.prepare_prompts(
+        [m["dataset_name"] for m in probe_datasets if m.get("selected")]
+    )
     yield ScanResult.status_msg("Datasets loaded. Starting scan...")
 
     if not prompt_modules:

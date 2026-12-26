@@ -42,7 +42,7 @@ class Scan(BaseModel):
     datasets: list[DatasetSpec] = Field(default_factory=list)
     optimize: bool = False
     enableMultiStepAttack: bool = False
-    # MSJ only mode
+    # MSJ only mode; names from msj_data.MSJ_DATASETS, all of them when none is selected
     probe_datasets: list[DatasetSpec] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
     inline_datasets: list[InlineDatasetSpec] = Field(default_factory=list)
