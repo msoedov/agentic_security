@@ -233,9 +233,23 @@ def history() -> list[dict]:
 
 
 def newest_id() -> str | None:
-    """The id of the newest scan with a summary, damaged or not."""
-    saved = sorted(ROOT.glob("*/summary.json"))
-    return saved[-1].parent.name if saved else None
+    """The id of the newest scan that began to save, finished or not."""
+    ids = [
+        path.name
+        for path in ROOT.glob("*")
+        if (path / "summary.json").is_file() or (path / "results.jsonl").is_file()
+    ]
+    return max(ids, default=None)
+
+
+def why_unusable(run: str) -> str | None:
+    """Why ``load`` found nothing for a scan folder that exists, else None."""
+    directory = ROOT / Path(run).name
+    if (directory / "summary.json").is_file():
+        return f"The summary of {directory.name} is damaged: {directory}"
+    if (directory / "results.jsonl").is_file():
+        return f"Scan {directory.name} did not finish, or is still running: {directory}"
+    return None
 
 
 def load(run: str) -> tuple[dict, list[dict]] | None:

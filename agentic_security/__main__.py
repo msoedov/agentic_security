@@ -278,7 +278,10 @@ def _load_failed(run: str) -> tuple[dict, list[dict]]:
         print_error(f"Cannot read saved scan {run!r}: {exc}")
         raise SystemExit(2) from None
     if saved is None:
-        print_error(f"No saved scan {run!r}. `agesec runs` lists them.")
+        print_error(
+            scans.why_unusable(run)
+            or f"No saved scan {run!r}. `agesec runs` lists them."
+        )
         raise SystemExit(2)
     summary, rows = saved
     totals = summary["totals"]

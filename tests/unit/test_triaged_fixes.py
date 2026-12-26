@@ -60,18 +60,23 @@ def test_damaged_modules_list_is_not_a_usable_scan(tmp_path, monkeypatch):
     assert scans.load("scan-1") is None
 
 
+@pytest.mark.parametrize(
+    "summary,reason", [("{", "is damaged"), (None, "did not finish")]
+)
 def test_failed_latest_does_not_fall_back_to_an_older_scan(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, summary, reason
 ):
     monkeypatch.setattr(scans, "ROOT", tmp_path)
     _summary(tmp_path, "scan-1")
-    (_summary(tmp_path, "scan-2") / "summary.json").write_text("{")
+    newest = _summary(tmp_path, "scan-2") / "summary.json"
+    newest.unlink() if summary is None else newest.write_text(summary)
 
     with pytest.raises(SystemExit) as exit_info:
         CLI().scan(spec="POST http://t.example\n\n<<PROMPT>>", failed="latest")
 
     assert exit_info.value.code == 2
-    assert "scan-2" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "scan-2" in error and reason in " ".join(error.split())
 
 
 def test_garak_and_inspectai_are_not_offered_to_scan():
