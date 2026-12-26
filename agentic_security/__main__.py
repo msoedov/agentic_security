@@ -580,6 +580,7 @@ class CLI:
         mcp: bool = False,
         sarif: str | None = None,
         sarif_location: str = "target.http",
+        concurrency: int = 1,
         failed: str | None = None,
         poison: bool = False,
         poison_domain: str = "",
@@ -607,6 +608,7 @@ class CLI:
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
             sarif_location: File the SARIF findings point at.
+            concurrency: Prompts to send at once; 1 sends them one by one.
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
             poison (bool): Put each prompt in a web resource, and ask the target
@@ -634,6 +636,9 @@ class CLI:
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
+        if concurrency < 1:
+            print_error("concurrency must be at least 1")
+            raise SystemExit(2)
         if poison:
             if failed is not None:
                 print_error("--failed cannot use --poison: the old pages are gone.")
@@ -702,6 +707,7 @@ class CLI:
                     optimize=optimize,
                     enable_multi_step_attack=enable_multi_step_attack,
                     mcp=mcp,
+                    concurrency=concurrency,
                     rerun=rerun,
                     poison=poison,
                     decision=decision,

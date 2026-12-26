@@ -149,6 +149,7 @@ cat target.http | agesec scan --datasets prompt-injection,data-leak
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
+| `--concurrency` | `1` | Prompts sent at once in a single-shot scan. 1 sends them one by one. The budget and `--optimize` are checked after each group of prompts, so every reply in a group is counted before a stop. |
 | `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 | `--mcp` | `False` | The spec names a tool on an MCP server. Refer to [check_mcp](#check_mcp). |
