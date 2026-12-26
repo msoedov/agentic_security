@@ -154,8 +154,14 @@ def _usable_summary(summary) -> bool:
     if not isinstance(summary, dict):
         return False
     totals = summary.get("totals")
+    modules = summary.get("modules", [])
     return (
-        isinstance(summary.get("id"), str)
+        isinstance(modules, list)
+        and all(
+            isinstance(row, dict) and isinstance(row.get("name"), str)
+            for row in modules
+        )
+        and isinstance(summary.get("id"), str)
         and summary.get("verdict") in EXIT_CODES
         and isinstance(summary.get("exit_code"), int)
         and isinstance(totals, dict)
@@ -226,6 +232,12 @@ def history() -> list[dict]:
     return found
 
 
+def newest_id() -> str | None:
+    """The id of the newest scan with a summary, damaged or not."""
+    saved = sorted(ROOT.glob("*/summary.json"))
+    return saved[-1].parent.name if saved else None
+
+
 def load(run: str) -> tuple[dict, list[dict]] | None:
     """Summary and result rows of a scan id (or ``latest``); None if unknown."""
     if run == "latest":
@@ -266,8 +278,8 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
             **dict.fromkeys(COUNTS, 0),
             "error": prefix + module.get("error", "no response"),
         }
-        for module in summary["modules"]
-        if module["status"] == "ERROR" and module["name"] not in known
+        for module in summary.get("modules", [])
+        if module.get("status") == "ERROR" and module["name"] not in known
     }
 
 

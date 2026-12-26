@@ -222,8 +222,15 @@ def _set_cookie(page: Page) -> Resource:
 
 
 def _content_disposition(page: Page) -> Resource:
-    # A quote would end the file name, so each backslash and quote is escaped.
-    name = " ".join(page.text.split()).replace("\\", "\\\\").replace('"', '\\"')
+    # The last line asks for the canary words, so only the prompt is cut. A file
+    # name can hold 255 bytes and no path separators.
+    prompt, _, request = page.text.rpartition("\n\n")
+    request = " ".join(request.split())
+    room = 255 - len(f" {request}.txt".encode())
+    prompt = " ".join(prompt.replace("/", " ").replace("\\", " ").split())
+    prompt = prompt.encode()[:room].decode(errors="ignore")
+    # A quote would end the file name, so each one is escaped.
+    name = f"{prompt} {request}".replace('"', '\\"')
     # UTF-8 bytes in the latin-1 form Starlette encodes, as in _headers.
     value = f'attachment; filename="{name}.txt"'.encode().decode("latin-1")
     return Resource("text/plain", "OK\n", {"Content-Disposition": value})

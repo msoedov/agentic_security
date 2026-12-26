@@ -111,7 +111,8 @@ async def run_scan(
         if poison:
             prompts = wrap(prompts, start=wrapped)
             wrapped += len(prompts)
-        inline.append({"name": name, "prompts": prompts})
+        if prompts:  # a module with none stays unmeasured
+            inline.append({"name": name, "prompts": prompts})
     attacks = scans.known_attacks(*rerun) if rerun else []
     if rerun:
         modules, inline = _group_attacks(attacks)

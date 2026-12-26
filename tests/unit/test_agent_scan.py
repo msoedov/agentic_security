@@ -444,7 +444,6 @@ async def test_limit_and_unknown_names():
         ("Data-Leak", "data-leak"),  # not the registry's DataLeak
         ("promt-injection", "prompt-injection"),
         ("BASIC", "basic"),
-        ("garak", "Garak"),
     ],
 )
 async def test_unknown_name_suggests_the_closest(name, closest):

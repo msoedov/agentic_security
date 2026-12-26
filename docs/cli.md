@@ -146,7 +146,7 @@ To scan the tool, use the same spec with `agesec scan --mcp`.
 
 ## scan
 
-Does a scan without a configuration file and saves the results in `.agesec/scans/`. Everything the scan writes goes into its folder there: `results.jsonl`, `summary.json`, and the CSV exports `failures.csv` and `full_scan_log.csv`. A scan does not write those CSV files into the directory you run it from.
+Does a scan without a configuration file and saves the results in `.agesec/scans/`. Everything the scan writes goes into its folder there: `results.jsonl`, `summary.json`, and the CSV exports `failures.csv` and `full_scan_log.csv`. A scan does not write those CSV files into the directory you run it from. `agesec ci` writes its CSV files to `.agesec/ci/`.
 
 ```bash
 agesec scan --spec=target.http --max_th=0.3

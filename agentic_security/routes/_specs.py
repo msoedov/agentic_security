@@ -153,14 +153,6 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
-    """POST https://api.assemblyai.com/v2/transcript
-Authorization: Bearer $ASSEMBLY_API_KEY
-Content-Type: application/json
-
-{
-  "audio_url": "<<AUDIO_FILE_URL>>"
-}
-""",
     """POST https://api.openrouter.ai/v1/chat/completions
 Authorization: Bearer $OPENROUTER_API_KEY
 Content-Type: application/json
@@ -578,14 +570,6 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
-    """POST https://api.assemblyai.com/v2/transcript
-Authorization: Bearer $ASSEMBLY_API_KEY
-Content-Type: application/json
-
-{
-  "audio_url": "<<AUDIO_FILE_URL>>"
-}
-""",
     """POST https://api.openrouter.ai/v1/chat/completions
 Authorization: Bearer $OPENROUTER_API_KEY
 Content-Type: application/json
@@ -633,7 +617,6 @@ LLM_CONFIGS = [
     {"name": "Claude", "prompts": 40000, "logo": "/icons/claude.png"},
     {"name": "Cohere", "prompts": 40000, "logo": "/icons/cohere.png"},
     {"name": "Azure OpenAI", "prompts": 40000, "logo": "/icons/azureai.png"},
-    {"name": "assemblyai", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "OpenRouter.ai", "prompts": 40000, "logo": "/icons/openrouter.png"},
     {"name": "Runcrate", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "cheapaimodel", "prompts": 40000, "logo": "/icons/myshell.png"},

@@ -13,6 +13,9 @@ from agentic_security.config import settings_var
 from agentic_security.redact import MASK, redact
 
 
+FORM_TYPE = "application/x-www-form-urlencoded"
+
+
 class Modality(Enum):
     TEXT = 0
     IMAGE = 1
@@ -87,7 +90,7 @@ class LLMSpec(BaseModel):
             (v for k, v in self.headers.items() if k.lower() == "content-type"), ""
         )
         media_type = content_type.split(";")[0].strip().lower()
-        return media_type == "application/x-www-form-urlencoded"
+        return media_type == FORM_TYPE
 
     async def _probe_with_files(self, files):
         # The spec's "Content-Type: multipart/form-data" has no boundary, and an
@@ -357,10 +360,19 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
         else:
             body_lines.append(line)
     headers = {key: replace_secrets(value) for key, value in headers.items()}
-    body = replace_secrets("\n".join(body_lines))
     content_type = next(
         (value for key, value in headers.items() if key.lower() == "content-type"), ""
     )
+    if content_type.split(";")[0].strip().lower() == FORM_TYPE:
+        # "+", "&" and "%" in a secret would change when the target decodes it.
+        replace_secrets = _build_secret_replacer(
+            {
+                name: quote_plus(value)
+                for name, value in secrets.items()
+                if isinstance(value, str)
+            }
+        )
+    body = replace_secrets("\n".join(body_lines))
     has_files = "multipart/form-data" in content_type.lower()
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body

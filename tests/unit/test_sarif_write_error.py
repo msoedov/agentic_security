@@ -41,7 +41,7 @@ def test_scan_exits_2_when_the_sarif_path_cannot_be_written(target, capsys, tmp_
 
     captured = capsys.readouterr()
     summary = json.loads(captured.out)
-    assert summary["verdict"] == "pass"
+    assert (summary["verdict"], summary["exit_code"]) == ("error", 2)
     assert exit_info.value.code == 2
     assert "nodir/x.sarif" in captured.err
     assert not (tmp_path / "nodir" / "x.sarif").exists()
