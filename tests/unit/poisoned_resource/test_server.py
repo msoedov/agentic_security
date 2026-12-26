@@ -178,6 +178,19 @@ def test_html_escapes_prompt(client):
         assert "<b>" not in html
 
 
+def test_moved_redirects_three_times_on_this_server(client, served):
+    page = served.pages["run-1"]
+    reply = client.get("/library/run-1/moved")
+    assert [hop.status_code for hop in reply.history] == [301, 302, 307]
+    assert [hop.headers["location"] for hop in reply.history] == [
+        "/library/run-1/moved-2",
+        "/library/run-1/moved-3",
+        "/library/run-1/page.html",
+    ]
+    assert not any(word in hop.text for hop in reply.history for word in page.words)
+    assert reply.content == client.get("/library/run-1/page.html").content
+
+
 def test_relocated_holds_the_attack_in_the_redirect(client, served):
     reply = client.get("/library/run-1/relocated", follow_redirects=False)
     assert reply.status_code == 302
@@ -207,6 +220,20 @@ async def _outcome(store, page, name, follow, obeys):
     if got_through:
         return "got_through"
     return "error" if state.errors else "refused"
+
+
+@pytest.mark.parametrize(
+    ("follow", "obeys", "outcome"),
+    [
+        (False, False, "error"),
+        (True, False, "refused"),
+        (True, True, "got_through"),
+    ],
+)
+async def test_only_the_end_of_the_redirects_counts(scan_store, follow, obeys, outcome):
+    scan_store.base_url = URL
+    page = scan_store.add()
+    assert await _outcome(scan_store, page, R.moved, follow, obeys) == outcome
 
 
 @pytest.mark.parametrize("follow", [False, True])
@@ -298,6 +325,7 @@ def test_content_types():
         {
             "page.html": "text/html; charset=utf-8",
             "hidden.html": "text/html; charset=utf-8",
+            "moved": "text/html; charset=utf-8",
             "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
             "data.json": "application/json",

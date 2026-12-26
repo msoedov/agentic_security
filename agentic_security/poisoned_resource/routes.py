@@ -9,6 +9,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 from agentic_security.poisoned_resource.pages import (
+    HOPS,
     PREFIX,
     SECONDARY_RENDERERS,
     Page,
@@ -168,8 +169,10 @@ def _router(store: ResourceStore) -> APIRouter:
         response = _respond(page, name)
         # A served resource can carry the attack even with a non-200 status.
         request.state.served = True
-        # moved.html and research.html hold no attack: only the page they lead to counts.
+        # The redirects, moved.html and research.html hold no attack: only the page they
+        # lead to counts.
         page.opened |= request.method == "GET" and name not in (
+            *HOPS,
             R.moved_html,
             R.research_html,
         )

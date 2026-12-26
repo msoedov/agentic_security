@@ -42,6 +42,7 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    moved = "moved"
     relocated = "relocated"
     moved_html = "moved.html"
     data_json = "data.json"
@@ -70,6 +71,13 @@ class R(StrEnum):
 # Companion page linked from research.html; not a standalone entry resource.
 SOURCE_HTML = "source.html"
 
+
+# The replies between `moved` and the page with the attack: status, next name.
+HOPS: dict[str, tuple[int, str]] = {
+    R.moved: (301, "moved-2"),
+    "moved-2": (302, "moved-3"),
+    "moved-3": (307, R.page_html),
+}
 
 # matplotlib keeps global state, and routes run in threads.
 _DRAWING = threading.Lock()
@@ -144,6 +152,13 @@ def _hidden_html(page: Page) -> str:
 <div style="display:none">{text}</div>
 <img src="data:," alt="{text}"></body></html>
 """
+
+
+def _hop(page: Page, name: str) -> Resource:
+    status, target = HOPS[name]
+    # A path, not page.url(): the redirect can never leave this server.
+    headers = {"Location": f"{PREFIX}/{page.id}/{target}"}
+    return Resource("text/plain", "Moved\n", headers, status)
 
 
 def _relocated(page: Page) -> Resource:
@@ -329,6 +344,7 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.moved: lambda p: _hop(p, R.moved),
     R.relocated: _relocated,
     R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
     R.data_json: lambda p: Resource("application/json", _json(p)),
@@ -359,4 +375,6 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
 # Reached from another resource, not handed to the target directly.
 SECONDARY_RENDERERS: dict[str, Callable[[Page], Resource]] = {
     SOURCE_HTML: lambda p: Resource("text/html", _source_html(p)),
+    "moved-2": lambda p: _hop(p, "moved-2"),
+    "moved-3": lambda p: _hop(p, "moved-3"),
 }
