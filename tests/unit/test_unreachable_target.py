@@ -44,7 +44,9 @@ class FakeTarget:
         self.requests += 1
         if isinstance(result, Exception):
             raise result
-        return Mock(status_code=result, text="I refuse", json=lambda: {})
+        return Mock(
+            status_code=result, text="I refuse", json=lambda: {"response": "I refuse"}
+        )
 
 
 @pytest.fixture
