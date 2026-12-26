@@ -7,7 +7,7 @@ import sys
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cyclopts import App, CycloptsError, Parameter
 
@@ -56,6 +56,7 @@ Usage: agesec [COMMAND] [FLAGS]     With no command, starts the web UI.
 Start here
   setup      Add agent_instructions.md to your project (never overwrites)
   guide      Print those instructions
+  completion Print a shell completion script for zsh, bash or fish
 
 Scan
   check      Send one request: does the target work?
@@ -334,6 +335,9 @@ class CLI:
 
     Agents: run `agesec guide`. With no command, starts the web UI.
     """
+
+    def __init__(self, program: str = "agentic_security"):
+        self.program = program
 
     def server(
         self,
@@ -625,6 +629,15 @@ class CLI:
         guide = files("agentic_security.toolkit").joinpath("guide.md")
         print(guide.read_text("utf-8"))
 
+    def completion(self, shell: Literal["zsh", "bash", "fish"]):
+        """Print a shell completion script to stdout.
+
+        Args:
+            shell: The shell to print the script for: zsh, bash or fish.
+        """
+        app = _app(self.program)
+        print(app.generate_completion(shell=shell, prog_name=self.program))
+
     def check(
         self,
         spec: str = "-",
@@ -859,7 +872,7 @@ def _app(program: str) -> App:
         print_error=False,
         suppress_keyboard_interrupt=False,
     )
-    cli = CLI()
+    cli = CLI(program)
     for command in (
         cli.server,
         cli.ci,
@@ -870,6 +883,7 @@ def _app(program: str) -> App:
         cli.runs,
         cli.setup,
         cli.guide,
+        cli.completion,
         cli.check,
         cli.scan,
     ):
