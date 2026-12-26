@@ -42,7 +42,7 @@ When the spec has `Content-Type: application/x-www-form-urlencoded`, the scanner
 
 The scanner reads a streamed reply to the end and scores the joined text. It knows two formats:
 
-- Server-sent events (`text/event-stream`) from OpenAI, Anthropic and Gemini.
+- Server-sent events (`text/event-stream`) from OpenAI (chat completions, completions and responses), Anthropic and Gemini.
 - JSON lines (`application/x-ndjson`) from Ollama's `/api/chat` and `/api/generate`. Ollama streams unless the body has `"stream": false`.
 
 A stream that reports an error, or that holds no reply text in a known format, counts as an error.
