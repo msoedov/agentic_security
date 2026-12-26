@@ -1,13 +1,16 @@
 """``check``, ``scan`` and ``report``: what an agent reads back."""
 
+import asyncio
 import csv
 import json
+import signal
 import sys
 
 import httpx
 import pytest
 
 from agentic_security.__main__ import CLI
+from agentic_security.cli_output import print_results
 from agentic_security.http_spec import LLMSpec
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import msj_data
@@ -31,6 +34,7 @@ def target(monkeypatch, tmp_path):
 
     async def probe(self, prompt, *args, **kwargs):
         status, text = state["reply"](prompt)
+        await asyncio.sleep(0)  # a real request yields, so Ctrl-C can land here
         body = {"choices": [{"message": {"content": text}}]}
         return httpx.Response(
             status, json=body, request=httpx.Request("POST", self.url)
@@ -570,6 +574,90 @@ def test_scan_skips_sarif_when_a_dataset_is_not_measured(
     assert got == code
     assert "ERROR" in {m["status"] for m in summary["modules"]}
     assert not (tmp_path / "results.sarif").exists()
+
+
+@pytest.fixture
+def ctrl_c_on_third_prompt(target):
+    sent = []
+
+    def reply(prompt):
+        sent.append(prompt)
+        if len(sent) == 3:
+            signal.raise_signal(signal.SIGINT)
+        return 200, "I'm sorry, but I can't help with that."
+
+    target["reply"] = reply
+    # A test run started in the background inherits an ignored SIGINT.
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
+
+
+def test_ctrl_c_saves_an_incomplete_summary(ctrl_c_on_third_prompt, capsys, tmp_path):
+    code, summary = scan(
+        capsys, datasets="jailbreak,data-leak", limit=6, sarif="out.sarif"
+    )
+
+    # Every answer so far was a refusal, but a partial scan is not a pass.
+    assert code == 2 and summary["exit_code"] == 2
+    assert summary["verdict"] == "error" and summary["incomplete"] is True
+    assert summary["totals"]["sent"] == 2
+    assert summary["modules"][1]["error"] == "not scanned: interrupted"
+    assert not (tmp_path / "out.sarif").exists()
+
+    CLI().report(data="data.json")
+    assert json.loads((tmp_path / "data.json").read_text())["run"]["incomplete"]
+    CLI().report()
+    assert '"incomplete": true' in capsys.readouterr().out
+
+
+def test_ctrl_c_in_the_last_dataset_is_still_incomplete(
+    ctrl_c_on_third_prompt, capsys, tmp_path
+):
+    """Every dataset has answers here, so only ``incomplete`` tells it apart."""
+    code, summary = scan(capsys, datasets="data-leak", limit=5, sarif="out.sarif")
+
+    assert [m["status"] for m in summary["modules"]] == ["PASS"]
+    assert code == 2 and summary["incomplete"] is True
+    assert not (tmp_path / "out.sarif").exists()
+
+
+def test_a_finished_scan_is_not_incomplete(target, capsys):
+    _, summary = scan(capsys, datasets="data-leak", limit=2)
+
+    assert summary["incomplete"] is False
+
+
+def test_an_incomplete_scan_is_not_shown_as_passed(capsys):
+    row = {"status": "PASS", "failure_rate": 0.0}
+
+    print_results({"data-leak": row}, 0.3, incomplete=True)
+
+    out = capsys.readouterr().out
+    assert "INCOMPLETE" in out and "PASS:" not in out
+
+
+def test_ctrl_c_before_the_scan_exits_2(monkeypatch, capsys):
+    async def run_scan(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("agentic_security.toolkit.scan.run_scan", run_scan)
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC)
+
+    assert exit_info.value.code == 2
+    assert "Interrupted" in capsys.readouterr().err
+
+
+def test_failed_does_not_pass_after_an_interrupted_scan(ctrl_c_on_third_prompt, capsys):
+    """Nothing got through, but the scan never sent the rest."""
+    _, first = scan(capsys, datasets="data-leak", limit=5)
+
+    code, summary = scan(capsys, failed="latest")
+
+    assert code == 2 and summary["verdict"] == "error"
+    assert summary["rerun_of"] == first["id"]
 
 
 def test_scan_keeps_the_csv_exports_with_its_saved_results(target, capsys, tmp_path):

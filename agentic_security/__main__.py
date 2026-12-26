@@ -727,6 +727,9 @@ class CLI:
 
             try:
                 summary = _run_poisoned(run()) if poison else asyncio.run(run())
+            except KeyboardInterrupt:
+                print_error("Interrupted")
+                raise SystemExit(2) from None
             finally:
                 if progress:
                     progress.close()

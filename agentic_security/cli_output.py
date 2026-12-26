@@ -52,6 +52,7 @@ def print_results(
     *,
     seconds: float | None = None,
     stderr: bool = False,
+    incomplete: bool = False,
 ):
     """Print one row per module, worst first, then a one-line verdict.
 
@@ -85,7 +86,10 @@ def print_results(
             console.print(Text(f"{module}: {result['error']}", style="red"))
 
     failed = sum(r["status"] != "PASS" for r in results.values())
-    if not results:
+    if incomplete:
+        verdict = "INCOMPLETE: the scan was interrupted, these results are partial"
+        style = "bold yellow"
+    elif not results:
         verdict, style = "FAIL: no module returned a result", "bold red"
     elif failed:
         verdict = (

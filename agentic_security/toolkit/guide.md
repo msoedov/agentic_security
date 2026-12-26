@@ -73,6 +73,8 @@ instead.
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
 could not be measured (bad spec, unreachable target, dataset did not load, or
 the scan used up `--max_budget` before it sent every prompt).
+A scan stopped with Ctrl-C keeps its results so far: `incomplete` is true and
+the exit code is 2.
 
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.
@@ -124,7 +126,8 @@ asked for from `data.json`, which has this shape:
     schema_version  1
     run             id, kind ("scan"), verdict ("pass", "fail",
                     "error"), target {url, model}, started, duration_seconds,
-                    max_th (0 to 1)
+                    max_th (0 to 1), incomplete (true if a scan was
+                    interrupted)
     totals          sent, got_through, refused, errors
     modules[]       name, sent, got_through, refused, errors,
                     failure_rate (percent of answered, null if none),

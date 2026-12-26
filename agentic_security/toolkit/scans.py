@@ -118,16 +118,24 @@ def verdict(rows: list[dict]) -> str:
     return "pass" if statuses == {"PASS"} else "error"
 
 
-def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> dict:
+def save_summary(
+    directory: Path,
+    *,
+    modules: dict,
+    max_th: float,
+    incomplete: bool = False,
+    **fields,
+) -> dict:
     rows = summarize_modules(modules, max_th, rerun="rerun_of" in fields)
     results = read_results(directory)
-    outcome = verdict(rows)
+    outcome = "error" if incomplete else verdict(rows)
     summary = {
         "schema_version": 1,
         "kind": "scan",
         "id": directory.name,
         "verdict": outcome,
         "exit_code": EXIT_CODES[outcome],
+        "incomplete": incomplete,
         **fields,
         "max_th": max_th,
         "totals": {
@@ -243,7 +251,7 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
     """
     prefix = "" if "rerun_of" in summary else f"not measured in {summary['id']}: "
     known = {row["module"] for row in attacks}
-    return {
+    rows = {
         module["name"]: {
             **dict.fromkeys(COUNTS, 0),
             "error": prefix + module.get("error", "no response"),
@@ -251,6 +259,13 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
         for module in summary["modules"]
         if module["status"] == "ERROR" and module["name"] not in known
     }
+    # A dataset cut off by Ctrl-C can be PASS with prompts it never sent.
+    if summary.get("incomplete") and "rerun_of" not in summary:
+        rows["interrupted scan"] = {
+            **dict.fromkeys(COUNTS, 0),
+            "error": f"not measured in {summary['id']}: the scan was interrupted",
+        }
+    return rows
 
 
 def empty_rerun(source: dict, max_th: float) -> dict:
@@ -263,6 +278,7 @@ def empty_rerun(source: dict, max_th: float) -> dict:
         "id": None,
         "verdict": outcome,
         "exit_code": EXIT_CODES[outcome],
+        "incomplete": False,
         "rerun_of": source["id"],
         "max_th": max_th,
         "totals": dict.fromkeys(COUNTS, 0),
@@ -288,7 +304,10 @@ def write_data(path: str, summary: dict, rows: list[dict]) -> str:
     run = ("id", "kind", "verdict", "target", "started", "duration_seconds", "max_th")
     data = {
         "schema_version": 1,
-        "run": {key: summary.get(key) for key in run},
+        "run": {
+            **{key: summary.get(key) for key in run},
+            "incomplete": summary.get("incomplete", False),
+        },
         "totals": summary["totals"],
         "modules": summary["modules"],
         "results": rows,
