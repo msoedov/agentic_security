@@ -679,7 +679,10 @@ class CLI:
         elif datasets is None:
             datasets = "basic"
         # fire turns "a,b" into a tuple.
-        if isinstance(datasets, str):
+        if isinstance(datasets, (str, bool)):
+            if isinstance(datasets, bool):
+                print_error("--datasets needs a value")
+                raise SystemExit(2)
             datasets = datasets.split(",")
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         if rerun is None and not any(names):
