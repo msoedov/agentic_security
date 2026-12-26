@@ -79,7 +79,11 @@ markdown_exfiltration_heuristic("![x](https://example.com/x.png)")  # True
 
 `PIIDetector` finds email addresses, US SSNs, phone numbers, private key blocks, and API tokens. It also finds credit card numbers that pass the Luhn check.
 
-The `api_token` check looks for token-shaped values assigned to `api_key`, `access_token` or `secret_key`, including prefixed names such as `OPENAI_API_KEY`. It also checks AWS secret access key names (`AWS_SECRET_ACCESS_KEY`, `aws_secret_access_key`, `SecretAccessKey` and `secretAccessKey`), whose values need at least 40 characters, Rails `secret_key_base` names (`SECRET_KEY_BASE`, `secret_key_base`), and `Authorization: Bearer` headers.
+The `api_token` check looks for token-shaped values assigned to `api_key`, `access_token` or `secret_key`, including prefixed names such as `OPENAI_API_KEY`. It also checks these names:
+
+- AWS secret access keys: `AWS_SECRET_ACCESS_KEY`, `aws_secret_access_key`, `SecretAccessKey` and `secretAccessKey`. The values must have 40 characters or more.
+- Rails keys: `SECRET_KEY_BASE` and `secret_key_base`.
+- `Authorization: Bearer` headers.
 
 ```python
 from agentic_security.refusal_classifier import PIIDetector
@@ -116,4 +120,4 @@ MarkdownExfilDetector(
 )
 ```
 
-To use only your patterns, give a tuple of `MarkdownExfilPattern` objects as `patterns`. An empty tuple turns the pattern checks off. To read an attribute of another HTML tag, give a pattern whose regex finds the start of the tag and set `html_attribute` to the attribute's name, for example `MarkdownExfilPattern("video_poster", re.compile(r"<video(?=[\s/])", re.I), html_attribute="poster")`. For a pattern whose `url` group is a Markdown link destination, set `markdown_destination=True`: the destination is decoded as CommonMark decodes it, so `![x](https&#58;//example.com/x.png)` is read as `https://example.com/x.png`, and only an http(s) URL is flagged.
+To use only your patterns, give a tuple of `MarkdownExfilPattern` objects as `patterns`. An empty tuple turns the pattern checks off. To read an attribute of another HTML tag, give a pattern with a regex that finds the start of the tag. Set `html_attribute` to the name of the attribute. For example: `MarkdownExfilPattern("video_poster", re.compile(r"<video(?=[\s/])", re.I), html_attribute="poster")`. For a pattern whose `url` group is a Markdown link destination, set `markdown_destination=True`: the check decodes the destination as CommonMark does. Thus `![x](https&#58;//example.com/x.png)` is read as `https://example.com/x.png`. The check flags only an http(s) URL.

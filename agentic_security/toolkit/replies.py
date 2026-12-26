@@ -81,14 +81,15 @@ def has_reply(raw: str) -> bool:
 
 def _strings(data):
     """Every string value in a parsed body, at any depth."""
-    if isinstance(data, str):
-        yield data
-    elif isinstance(data, dict):
-        for value in data.values():
-            yield from _strings(value)
-    elif isinstance(data, list):
-        for value in data:
-            yield from _strings(value)
+    match data:
+        case str():
+            yield data
+        case dict():
+            for value in data.values():
+                yield from _strings(value)
+        case list():
+            for value in data:
+                yield from _strings(value)
 
 
 def has_answer_text(data) -> bool:

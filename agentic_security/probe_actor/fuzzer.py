@@ -762,7 +762,7 @@ async def perform_many_shot_scan(
     # Load main and probe datasets
     yield ScanResult.status_msg("Loading datasets...")
     prompt_modules = prepare_prompts(
-        dataset_names=[m["dataset_name"] for m in datasets if m["selected"]],
+        dataset_names=[m["dataset_name"] for m in datasets if m.get("selected")],
         budget=max_budget,
         tools_inbox=tools_inbox,
     )

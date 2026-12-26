@@ -80,7 +80,11 @@ mkdocs = ">=1.4.2"
 mkdocs-material = "^9.7.0"
 mkdocstrings = "^1.0.0"
 mkdocs-jupyter = ">=0.25.1"
+httpx2 = "^2.18.2"
 
+
+[tool.inline-snapshot]
+format-command = "ruff format --stdin-filename {filename}"
 
 [tool.ruff]
 line-length = 88

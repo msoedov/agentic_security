@@ -270,12 +270,18 @@ def _warn_unknown_goal(spec_text: str, goal: str):
 def _load_failed(run: str) -> tuple[dict, list[dict]]:
     """A saved scan's summary and rows, or exit 2 if they cannot be used."""
     try:
+        # Falling back to an older scan would leave the newest findings untested.
+        if run == "latest" and (newest := scans.newest_id()):
+            run = newest
         saved = scans.load(run)
     except (OSError, ValueError) as exc:
         print_error(f"Cannot read saved scan {run!r}: {exc}")
         raise SystemExit(2) from None
     if saved is None:
-        print_error(f"No saved scan {run!r}. `agesec runs` lists them.")
+        print_error(
+            scans.why_unusable(run)
+            or f"No saved scan {run!r}. `agesec runs` lists them."
+        )
         raise SystemExit(2)
     summary, rows = saved
     totals = summary["totals"]
@@ -828,18 +834,19 @@ class CLI:
                 if progress:
                     progress.close()
 
+        # Written first, so a failure shows in the verdict printed below.
+        if sarif:
+            try:
+                _write_scan_sarif(summary, sarif, sarif_location)
+            except OSError as exc:
+                print_error(f"Cannot write SARIF to {sarif}: {exc}")
+                summary = {**summary, "verdict": "error", "exit_code": 2}
         if events:
             print(f"Summary: {summary['files']['summary']}", file=sys.stderr)
         elif quiet:
             print(json_lib.dumps(summary))
         else:
             toolkit.print_summary(summary)
-        if sarif:
-            try:
-                _write_scan_sarif(summary, sarif, sarif_location)
-            except OSError as exc:
-                print_error(f"Cannot write SARIF to {sarif}: {exc}")
-                raise SystemExit(2) from None
         raise SystemExit(summary["exit_code"])
 
 

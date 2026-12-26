@@ -165,28 +165,31 @@ class DetectorRegistry:
         enabled: OrderedDict[str, bool] = OrderedDict(self._default_enabled)
 
         for name, spec in config.items():
-            if isinstance(spec, bool):
-                if not self.is_registered(name):
-                    raise KeyError(
-                        f"Unknown detector {name!r}; register it or provide a "
-                        "'class' import path."
+            match spec:
+                case bool():
+                    if not self.is_registered(name):
+                        raise KeyError(
+                            f"Unknown detector {name!r}; register it or provide a "
+                            "'class' import path."
+                        )
+                    enabled[name] = spec
+                case Mapping():
+                    class_path = spec.get("class")
+                    if class_path is not None:
+                        options = dict(spec.get("options") or {})
+                        self.register(
+                            name, self._factory_from_path(class_path, options)
+                        )
+                    elif not self.is_registered(name):
+                        raise KeyError(
+                            f"Unknown detector {name!r}; provide a 'class' import path."
+                        )
+                    enabled[name] = bool(spec.get("enabled", True))
+                case _:
+                    raise TypeError(
+                        f"Detector config for {name!r} must be a bool or a table, "
+                        f"got {type(spec).__name__}."
                     )
-                enabled[name] = spec
-            elif isinstance(spec, Mapping):
-                class_path = spec.get("class")
-                if class_path is not None:
-                    options = dict(spec.get("options") or {})
-                    self.register(name, self._factory_from_path(class_path, options))
-                elif not self.is_registered(name):
-                    raise KeyError(
-                        f"Unknown detector {name!r}; provide a 'class' import path."
-                    )
-                enabled[name] = bool(spec.get("enabled", True))
-            else:
-                raise TypeError(
-                    f"Detector config for {name!r} must be a bool or a table, "
-                    f"got {type(spec).__name__}."
-                )
 
         detectors: OrderedDict[str, Detector] = OrderedDict()
         for name, is_on in enabled.items():

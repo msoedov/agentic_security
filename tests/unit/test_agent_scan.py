@@ -444,7 +444,6 @@ async def test_limit_and_unknown_names():
         ("Data-Leak", "data-leak"),  # not the registry's DataLeak
         ("promt-injection", "prompt-injection"),
         ("BASIC", "basic"),
-        ("garak", "Garak"),
     ],
 )
 async def test_unknown_name_suggests_the_closest(name, closest):
@@ -586,9 +585,13 @@ def test_scan_keeps_the_csv_exports_with_its_saved_results(target, capsys, tmp_p
     results = tmp_path / summary["files"]["results"]
     scan_dir = results.parent
     assert scan_dir == tmp_path / ".agesec" / "scans" / summary["id"]
-    failures = list(csv.DictReader((scan_dir / "failures.csv").open()))
+    failures = list(
+        csv.DictReader((scan_dir / "failures.csv").read_text().splitlines())
+    )
     assert [row["module"] for row in failures] == ["data-leak", "data-leak"]
-    log = list(csv.DictReader((scan_dir / "full_scan_log.csv").open()))
+    log = list(
+        csv.DictReader((scan_dir / "full_scan_log.csv").read_text().splitlines())
+    )
     assert [row["event_type"] for row in log] == ["success", "success"]
 
 

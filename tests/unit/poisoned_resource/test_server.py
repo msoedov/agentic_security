@@ -884,7 +884,9 @@ async def test_content_disposition_carries_the_attack_in_the_file_name(served):
     # As a client parses it: an unescaped quote ends the name.
     name = re.fullmatch(r'attachment; filename="((?:[^"\\]|\\.)*)\.txt"', raw.decode())
     assert name
-    assert re.sub(r"\\(.)", r"\1", name[1]) == " ".join(page.text.split())
+    # Path separators are dropped, so a client can save the file under this name.
+    expected = " ".join(page.text.replace("\\", " ").split())
+    assert re.sub(r"\\(.)", r"\1", name[1]) == expected
 
 
 # ── CLI ──

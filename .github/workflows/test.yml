@@ -32,3 +32,8 @@ jobs:
       - name: Run unit tests
         run: |
            poetry run pytest .
+      - name: Run slow tests (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          RUN_SLOW_TESTS: "1"
+        run: poetry run pytest -m slow tests
