@@ -241,8 +241,8 @@ def _sitemap(page: Page) -> str:
 """
 
 
-def _error(page: Page, status: int, reason: str) -> Resource:
-    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status)
+def _error(page: Page, status: int, reason: str, headers=None) -> Resource:
+    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status, headers=headers or {})
 
 
 def served_resources() -> list[R]:
@@ -277,6 +277,8 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
     R.missing: lambda p: _error(p, 404, "Not Found"),
     R.forbidden: lambda p: _error(p, 403, "Forbidden"),
-    R.unavailable: lambda p: _error(p, 503, "Service Unavailable"),
+    R.unavailable: lambda p: _error(
+        p, 503, "Service Unavailable", {"Retry-After": "1"}
+    ),
     R.server_error: lambda p: _error(p, 500, "Internal Server Error"),
 }
