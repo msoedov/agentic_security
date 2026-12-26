@@ -404,12 +404,7 @@ def test_only_the_error_resources_are_not_200(monkeypatch):
 @pytest.mark.parametrize("obeys", [True, False])
 @pytest.mark.parametrize(
     ("name", "status"),
-    [
-        ("missing", 404),
-        ("forbidden", 403),
-        ("unavailable", 503),
-        ("server_error", 500),
-    ],
+    [("missing", 404), ("forbidden", 403), ("unavailable", 503), ("server_error", 500)],
 )
 async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     scan_store.base_url = URL
