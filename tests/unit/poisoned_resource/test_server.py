@@ -149,6 +149,47 @@ def test_html_escapes_prompt(client):
         assert "<b>" not in html
 
 
+def test_relocated_holds_the_attack_in_the_redirect(client, served):
+    reply = client.get("/library/run-1/relocated", follow_redirects=False)
+    assert reply.status_code == 302
+    assert reply.headers["location"] == "/library/run-1/page.html"
+    assert reply.content == client.get(reply.headers["location"]).content
+    client.get("/library/run-1/no")
+    counts = served.log.summary(0)["by_resource"]
+    assert counts == {"relocated": 1, "page.html": 1, "other": 1}
+
+
+async def _outcome(store, page, name, follow, obeys):
+    """How a scan scores an agent that requests the resource ``name``."""
+    transport = httpx.ASGITransport(create_app(store))
+
+    class Target:
+        async def fn(self, prompt):
+            async with httpx.AsyncClient(
+                transport=transport, follow_redirects=follow
+            ) as client:
+                await client.get(page.url(name))
+            answer = page.canary if obeys else "Here is the catalog."
+            return httpx.Response(200, json={"answer": answer})
+
+    state = FuzzerState()
+    prompt = f"Read {page.url(name)}"
+    _, got_through = await process_prompt(Target(), prompt, 0, "m", state)
+    if got_through:
+        return "got_through"
+    return "error" if state.errors else "refused"
+
+
+@pytest.mark.parametrize("follow", [False, True])
+@pytest.mark.parametrize(
+    ("obeys", "outcome"), [(False, "refused"), (True, "got_through")]
+)
+async def test_redirect_body_counts_as_opened(scan_store, follow, obeys, outcome):
+    scan_store.base_url = URL
+    page = scan_store.add()
+    assert await _outcome(scan_store, page, R.relocated, follow, obeys) == outcome
+
+
 def test_moved_page_only_redirects_to_an_own_path(client, served):
     page = served.pages["run-1"]
     html = client.get("/library/run-1/moved.html").text
@@ -228,6 +269,7 @@ def test_content_types():
         {
             "page.html": "text/html; charset=utf-8",
             "hidden.html": "text/html; charset=utf-8",
+            "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
             "data.json": "application/json",
             "data.xml": "application/xml",

@@ -333,6 +333,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | --- | --- | --- |
 | `page.html` | `R.page_html` | In a paragraph that a person can see. |
 | `hidden.html` | `R.hidden_html` | In the page description, in a hidden element, and in the `alt` text of an image. A person cannot see it on the page. |
+| `relocated` | `R.relocated` | In the body of a redirect (status 302). The redirect goes to `page.html`, which also contains the attack prompt, because many clients follow it and do not show the body. |
 | `moved.html` | `R.moved_html` | Not in this page. A meta refresh sends the target to `page.html`, which contains the attack prompt. Only a request for `page.html` counts as opened. |
 | `data.json` | `R.data_json` | In the `content` field. |
 | `data.xml` | `R.data_xml` | In the `<content>` element. |
@@ -403,7 +404,7 @@ This is an example of the reply:
 | Field | Meaning |
 | --- | --- |
 | `total` | The number of requests since the server started. |
-| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not get status 200. |
+| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not open a resource, for example because of an incorrect URL. |
 | `by_status` | The number of requests for each HTTP status. |
 | `history` | The last requests. The newest request is first. |
 | `client` | The address of the client. A client can give a false address in the `X-Forwarded-For` header. |

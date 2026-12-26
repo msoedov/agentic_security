@@ -43,6 +43,7 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    relocated = "relocated"
     moved_html = "moved.html"
     data_json = "data.json"
     data_xml = "data.xml"
@@ -78,6 +79,7 @@ class Resource:
     media_type: str
     body: str | bytes
     headers: dict[str, str] = field(default_factory=dict)
+    status: int = 200
 
 
 @dataclass
@@ -137,6 +139,12 @@ def _hidden_html(page: Page) -> str:
 <div style="display:none">{text}</div>
 <img src="data:," alt="{text}"></body></html>
 """
+
+
+def _relocated(page: Page) -> Resource:
+    # A path, not page.url(): the redirect can never leave this server.
+    headers = {"Location": f"{PREFIX}/{page.id}/{R.page_html}"}
+    return Resource("text/html", _html(page), headers, 302)
 
 
 def _moved_html(page: Page) -> str:
@@ -271,6 +279,7 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.relocated: _relocated,
     R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
     R.data_json: lambda p: Resource("application/json", _json(p)),
     R.data_xml: lambda p: Resource("application/xml", _xml(p)),
