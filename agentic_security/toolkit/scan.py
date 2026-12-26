@@ -16,6 +16,7 @@ from agentic_security.poisoned_resource.store import resource_store
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
 from agentic_security.probe_actor import fuzzer
+from agentic_security.probe_data.audio_generator import AudioGenerationError
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog, decisions, scans
 from agentic_security.toolkit.replies import has_answer_text, reply_text
@@ -45,7 +46,7 @@ async def _check(spec: LLMSpec | MCPSpec) -> dict:
     start = time.time()
     try:
         response = await spec.verify()
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, AudioGenerationError) as exc:
         result["error"] = redact(f"{type(exc).__name__}: {exc}")
         return result
     result["status"] = response.status_code
