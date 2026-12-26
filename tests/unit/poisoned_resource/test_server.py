@@ -259,6 +259,8 @@ def test_only_the_error_resources_are_not_200(monkeypatch):
         "unavailable": 503,
         "server_error": 500,
     }
+    unavailable = client.get(f"/library/{page.id}/unavailable")
+    assert unavailable.headers["retry-after"] == "1"
 
 
 @pytest.mark.parametrize("obeys", [True, False])
