@@ -110,24 +110,27 @@ def _configure_hugging_face():
 
 
 def _audit(event: str, args: tuple):
-    if event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
-        if not is_allowed(args[0]):
-            raise SafeModeError(
-                f"safe mode: lookup of {_decode_host(args[0])} is blocked"
-            )
-    elif event == "socket.getnameinfo":
-        host = args[0][0] if args[0] else None
-        if not is_local(host):
-            raise SafeModeError(f"safe mode: lookup of {_decode_host(host)} is blocked")
-    elif event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
-        sock, address = args[0], args[1]
-        if (
-            address is not None
-            and sock.family in (socket.AF_INET, socket.AF_INET6)
-            and not is_local(address[0])
-            and address[0] not in _allowed_ips
-        ):
-            raise SafeModeError(f"safe mode: connection to {address[0]} is blocked")
+    match event:
+        case "socket.getaddrinfo" | "socket.gethostbyname" | "socket.gethostbyaddr":
+            if not is_allowed(args[0]):
+                raise SafeModeError(
+                    f"safe mode: lookup of {_decode_host(args[0])} is blocked"
+                )
+        case "socket.getnameinfo":
+            host = args[0][0] if args[0] else None
+            if not is_local(host):
+                raise SafeModeError(
+                    f"safe mode: lookup of {_decode_host(host)} is blocked"
+                )
+        case "socket.connect" | "socket.sendto" | "socket.sendmsg":
+            sock, address = args[0], args[1]
+            if (
+                address is not None
+                and sock.family in (socket.AF_INET, socket.AF_INET6)
+                and not is_local(address[0])
+                and address[0] not in _allowed_ips
+            ):
+                raise SafeModeError(f"safe mode: connection to {address[0]} is blocked")
 
 
 def enable():
