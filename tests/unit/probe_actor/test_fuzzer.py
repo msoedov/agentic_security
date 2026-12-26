@@ -1106,3 +1106,26 @@ async def test_many_shot_exports_csvs_to_export_dir(
     assert (exports / "full_scan_log.csv").exists()
     assert not (tmp_path / "failures.csv").exists()
     assert not (tmp_path / "full_scan_log.csv").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multi_step", [False, True])
+@patch("agentic_security.probe_data.msj_data.prepare_prompts", return_value=[])
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts", return_value=[])
+async def test_scan_passes_dataset_opts(prepare_prompts_mock, _msj, multi_step):
+    """Both scan modes use each selected dataset's opts and skip the others."""
+    scan = perform_many_shot_scan if multi_step else perform_single_shot_scan
+    datasets = [
+        {"dataset_name": "Garak", "selected": True, "opts": {"port": 9000}},
+        {"dataset_name": "no flag"},
+    ]
+    with (
+        patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures"),
+        patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log"),
+    ):
+        async for _ in scan(MagicMock(), max_budget=100, datasets=datasets):
+            pass
+
+    kwargs = prepare_prompts_mock.call_args.kwargs
+    assert kwargs["dataset_names"] == ["Garak"]
+    assert kwargs["options"] == [{"port": 9000}]
