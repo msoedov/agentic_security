@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -1016,6 +1017,35 @@ async def test_no_prompt_is_pulled_after_the_budget_is_spent(
     assert pulled == expect_pulled
     assert got_errors == errors
     assert any("ran out of budget" in m for m in messages) == (case != "empty-module")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "got_through, expected_prompts",
+    [
+        ([True] * 4, 4),  # Too few results to judge.
+        ([True] * 8, 5),
+        # Exactly half (3 of 6) is not over the threshold, 4 of 7 is.
+        ([True, False, True, False, False, True, True, True], 7),
+        ([False] * 8, 8),
+    ],
+)
+async def test_single_shot_optimize_stops_only_on_high_failure_rate(
+    got_through, expected_prompts, monkeypatch
+):
+    """With optimize on, a module stops early only when its failure rate is high."""
+    monkeypatch.setitem(sys.modules, "skopt", None)  # not a dependency
+    prompts = [f"p{i}" for i in range(len(got_through))]
+    with patch(
+        "agentic_security.probe_actor.fuzzer.process_prompt",
+        side_effect=[(1, failed) for failed in got_through],
+    ):
+        rows = await _budget_scan("single", {"m1": prompts}, 10**6, optimize=True)
+
+    sent, _, messages = _budget_rows(rows)
+    assert sent == prompts[:expected_prompts]
+    stopped = any("High failure rate" in m for m in messages)
+    assert stopped is (expected_prompts < len(prompts))
 
 
 @pytest.mark.asyncio
