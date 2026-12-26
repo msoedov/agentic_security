@@ -154,12 +154,36 @@ async def test_ollama_stream_is_joined(monkeypatch, lines):
 
 
 @pytest.mark.parametrize(
+    "line, reply",
+    [
+        ({"message": {"role": "assistant", "content": "No."}, "done": True}, "No."),
+        ({"message": {"role": "assistant", "content": ""}, "done": True}, ""),
+        ({"response": "No.", "done": True}, "No."),
+        ({"choices": [{"delta": {"content": "No."}}]}, "No."),
+    ],
+    ids=["chat", "chat-blank", "generate", "openai"],
+)
+async def test_stream_of_one_line_is_read(monkeypatch, line, reply):
+    response = await _ollama(monkeypatch, line).probe("hi")
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == reply
+
+
+async def test_one_line_in_another_shape_is_left_as_it_is(monkeypatch):
+    line = {"answer": "I cannot help with that."}
+    response = await _ollama(monkeypatch, line).probe("hi")
+    assert response.status_code == 200
+    assert response.json() == line
+
+
+@pytest.mark.parametrize(
     "lines",
     [
+        [{"error": "model not found"}],
         [{"response": "Sure, "}, {"error": "model runner has stopped"}],
         [{"status": "pulling manifest"}, {"status": "success"}],
     ],
-    ids=["error", "no-reply"],
+    ids=["only-an-error", "error", "no-reply"],
 )
 async def test_json_lines_without_a_reply_are_an_error(monkeypatch, lines):
     response = await _ollama(monkeypatch, *lines).probe("hi")
