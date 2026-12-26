@@ -84,15 +84,7 @@ def test_plot_security_report_rejects_empty_table():
     assert plot_security_report([]).getvalue() == b""
 
 
-@pytest.mark.slow
 class TestPlotSecurityReport:
-    def test_returns_bytesio(self):
-        table_data = [
-            {"module": "test", "failureRate": 10.0, "tokens": 100},
-        ]
-        result = plot_security_report(table_data)
-        assert isinstance(result, io.BytesIO)
-
     def test_multiple_modules(self):
         table_data = [
             {"module": "mod_a", "failureRate": 5.0, "tokens": 50},
@@ -113,10 +105,6 @@ class TestPlotSecurityReport:
         ]
         png = plot_security_report(table_data).getvalue()
         assert png[:8] == b"\x89PNG\r\n\x1a\n"
-
-    def test_handles_empty_data(self):
-        result = plot_security_report([])
-        assert isinstance(result, io.BytesIO)
 
     def test_handles_missing_keys(self):
         table_data = [{"module": "test"}]
