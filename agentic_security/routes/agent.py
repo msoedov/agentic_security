@@ -11,7 +11,6 @@ from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from agentic_security.core.app import get_stop_event
 from agentic_security.dependencies import InMemorySecrets, get_in_memory_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger, redact
@@ -128,6 +127,8 @@ class Run:
     # What the scanner could not measure; any of these means the scan failed.
     errors: list[str] = field(default_factory=list)
     task: asyncio.Task | None = None
+    # Stops this scan only; POST /stop stops the others too.
+    stop_event: asyncio.Event = field(default_factory=asyncio.Event)
 
     def summary(self) -> dict:
         empty = {"prompts": 0, "failures": 0, "errors": 0}
@@ -165,7 +166,7 @@ def _answered(result: dict) -> bool:
 
 async def _consume(run: Run, scan: Scan):
     try:
-        async for line in streaming_response_generator(scan):
+        async for line in streaming_response_generator(scan, run.stop_event):
             event = json.loads(line)
             if event["error"]:
                 run.errors.append(redact(f"{event['module']}: {event['error']}"))
@@ -338,7 +339,7 @@ async def stop_scan(run_id: str, wait: int = 10) -> dict:
     """Stop a running scan and wait up to `wait` seconds for it to end."""
     run = _get(run_id)
     if run.task and not run.task.done():
-        get_stop_event().set()
+        run.stop_event.set()
         await asyncio.wait({run.task}, timeout=min(wait, MAX_WAIT))
     return run.summary()
 
