@@ -513,6 +513,10 @@ class CLI:
             path: The project directory.
             json (bool): Print JSON. Default when piped.
         """
+        # fire reads a bare --path as True.
+        if isinstance(path, bool) or not str(path).strip():
+            print_error("--path needs a directory")
+            raise SystemExit(2)
         with _exit_2_on_error():
             result = setup_project(str(path))
         if json or not sys.stdout.isatty():
