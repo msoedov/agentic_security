@@ -5,12 +5,15 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
+import httpx
+
 from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
 from agentic_security.mcp_spec import MCPSpec
 from agentic_security.primitives import Scan
 from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
+from agentic_security.probe_data.audio_generator import AudioGenerationError
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog, scans
 from agentic_security.toolkit.replies import reply_text
@@ -40,8 +43,7 @@ async def _check(spec: LLMSpec | MCPSpec) -> dict:
     start = time.time()
     try:
         response = await spec.verify()
-    except Exception as exc:
-        # Not only HTTP errors: making the audio clip can fail as well.
+    except (httpx.HTTPError, AudioGenerationError) as exc:
         result["error"] = redact(f"{type(exc).__name__}: {exc}")
         return result
     result["status"] = response.status_code

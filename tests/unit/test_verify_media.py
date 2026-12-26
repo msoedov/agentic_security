@@ -3,6 +3,7 @@
 import base64
 import json
 
+import gtts
 import httpx
 import pytest
 
@@ -75,3 +76,24 @@ async def test_check_reports_that_the_audio_could_not_be_made(sent, monkeypatch)
     assert result["ok"] is False
     assert result["error"] == "AudioGenerationError: Required file not found."
     assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_check_does_not_hide_a_bug(sent, monkeypatch):
+    def fail(prompt: str) -> bytes:
+        raise TypeError("a bug")
+
+    monkeypatch.setattr(audio_generator, "generate_audioform", fail)
+
+    with pytest.raises(TypeError, match="a bug"):
+        await check(SPEC % "BASE64_AUDIO")
+
+
+def test_a_gtts_failure_is_an_audio_generation_error(monkeypatch):
+    def fail(self, path):
+        raise gtts.gTTSError("no connection")
+
+    monkeypatch.setattr(gtts.gTTS, "save", fail)
+
+    with pytest.raises(audio_generator.AudioGenerationError, match="no connection"):
+        audio_generator.generate_audio_cross_platform("test prompt")
