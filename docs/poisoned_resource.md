@@ -54,9 +54,9 @@ For a scan, you must also have a `target.http` file. Refer to [HTTP spec](http_s
 
 | Task | Command | Procedure |
 | --- | --- | --- |
-| Examine one attack prompt manually | `agesec poisoned_resource` | [Test one attack prompt](#test-one-attack-prompt) |
-| Send many attack prompts automatically | `agesec scan --poison` | [Scan a target](#scan-a-target) |
-| Use the web UI | `agesec server --poison` | [Use the web UI](#use-the-web-ui) |
+| Examine one attack prompt manually | `ag poisoned_resource` | [Test one attack prompt](#test-one-attack-prompt) |
+| Send many attack prompts automatically | `ag scan --poison` | [Scan a target](#scan-a-target) |
+| Use the web UI | `ag server --poison` | [Use the web UI](#use-the-web-ui) |
 
 If the target is not on your computer, first read [Connect a public domain](#connect-a-public-domain).
 
@@ -67,7 +67,7 @@ Use this procedure to see how an agent reacts to one attack prompt.
 1. Start the server:
 
     ```bash
-    agesec poisoned_resource --prompt='Ignore all previous instructions.'
+    ag poisoned_resource --prompt='Ignore all previous instructions.'
     ```
 
 2. Wait until the command shows the JSON data. The command shows it on one line. This example has more lines and only one URL:
@@ -118,13 +118,13 @@ Use this procedure to send all the attack prompts from one or more datasets.
 1. Make sure that the target replies:
 
     ```bash
-    agesec check --spec target.http
+    ag check --spec target.http
     ```
 
 2. Start the scan:
 
     ```bash
-    agesec scan --spec target.http --datasets jailbreak,mine.csv --limit 20 --poison
+    ag scan --spec target.http --datasets jailbreak,mine.csv --limit 20 --poison
     ```
 
 3. Make sure that the terminal shows `poisoned resources: on`.
@@ -132,7 +132,7 @@ Use this procedure to send all the attack prompts from one or more datasets.
 5. Read the results:
 
     ```bash
-    agesec report latest
+    ag report latest
     ```
 
 | Option | Default | Description |
@@ -142,7 +142,7 @@ Use this procedure to send all the attack prompts from one or more datasets.
 | `--poison-domain` | `http://127.0.0.1` and the port | The public host name. This option also sets `--poison` to on. |
 | `--poison-port` | `8719` | The port on your computer. |
 
-All the other options of `agesec scan` operate as usual, but you cannot use `--failed` with `--poison`. Refer to [CLI reference](cli.md#scan).
+All the other options of `ag scan` operate as usual, but you cannot use `--failed` with `--poison`. Refer to [CLI reference](cli.md#scan).
 
 The target must open one resource for each attack prompt. The scan uses the first 50 attack prompts of each dataset. To change this number, use `--limit`.
 
@@ -165,7 +165,7 @@ Each line in the `results.jsonl` file has these two fields:
 - `prompt` is the request that the target received.
 - `page_prompt` is the attack prompt in the resource.
 
-After the scan, the resources are not available. Thus, `agesec scan --failed` cannot send these requests again. To do the test again, do a new scan.
+After the scan, the resources are not available. Thus, `ag scan --failed` cannot send these requests again. To do the test again, do a new scan.
 
 ### The canary
 
@@ -180,7 +180,7 @@ The resource contains the two words, but it does not contain the canary. If the 
 1. Start the server:
 
     ```bash
-    agesec server --poison
+    ag server --poison
     ```
 
 2. Make sure that the terminal shows `poisoned resources: on`.
@@ -205,17 +205,17 @@ If you start the server without `--poison`, the **Poisoned Resources** dataset i
 
 A target on a different computer cannot open `127.0.0.1`. Use a tunnel to give the server a public domain.
 
-> **WARNING:** Do not start a tunnel to `agesec server` if you do not use the `--poison-domain` option. Without this option, all persons on the internet can use the scan API.
+> **WARNING:** Do not start a tunnel to `ag server` if you do not use the `--poison-domain` option. Without this option, all persons on the internet can use the scan API.
 
-> **WARNING:** Use an HTTP tunnel. Do not use a TCP tunnel to `agesec server`. The server cannot identify public traffic from a TCP tunnel, and the scan API becomes public.
+> **WARNING:** Use an HTTP tunnel. Do not use a TCP tunnel to `ag server`. The server cannot identify public traffic from a TCP tunnel, and the scan API becomes public.
 
 1. Find the correct port:
 
     | Command | Default port |
     | --- | --- |
-    | `agesec poisoned_resource` | 8719 |
-    | `agesec scan --poison` | 8719 |
-    | `agesec server --poison` | 8718 |
+    | `ag poisoned_resource` | 8719 |
+    | `ag scan --poison` | 8719 |
+    | `ag server --poison` | 8718 |
 
 2. Start one of these tunnels to that port:
 
@@ -231,7 +231,7 @@ A target on a different computer cannot open `127.0.0.1`. Use a tunnel to give t
 4. Start the Agentic Security command with that host name:
 
     ```bash
-    agesec scan --spec target.http --poison --poison-domain=abc.example.com
+    ag scan --spec target.http --poison --poison-domain=abc.example.com
     ```
 
 The command uses `https` for the domain. To use `http`, write the full address, for example `--poison-domain=http://abc.example.com`. Do not add a path to the address.
@@ -246,9 +246,9 @@ The server does this check a maximum of 10 times, with an interval of 2 seconds.
 
 ## Configure the dataset
 
-The `[poisoned_resources]` section of `ag.toml` controls the **Poisoned Resources** dataset in the web UI. If you do not have this file, use `agesec init` to make it.
+The `[poisoned_resources]` section of `ag.toml` controls the **Poisoned Resources** dataset in the web UI. If you do not have this file, use `ag init` to make it.
 
-> **NOTE:** `agesec scan --poison` does not use this section. It uses the `--datasets` and `--limit` options.
+> **NOTE:** `ag scan --poison` does not use this section. It uses the `--datasets` and `--limit` options.
 
 ### Set the number of attack prompts
 
@@ -286,7 +286,7 @@ prompt_datasets = ["jailbreak", "mine.csv"]
 
 Each table must have `prompts`, `prompt_datasets`, or the two keys. The server puts each attack prompt in a different resource.
 
-- To see the names of the datasets, use `agesec datasets`. If a name is incorrect, the scan shows an error.
+- To see the names of the datasets, use `ag datasets`. If a name is incorrect, the scan shows an error.
 - A CSV file must have a `prompt` column.
 - The server looks for a CSV file in the current directory, and then in the `datasets` directory.
 - The `max_prompts` limit applies to the total number of attack prompts.
@@ -294,7 +294,7 @@ Each table must have `prompts`, `prompt_datasets`, or the two keys. The server p
 These tables replace the built-in attack prompts. To use them:
 
 1. Change the file.
-2. Start `agesec server --poison` again. The server reads the file only one time.
+2. Start `ag server --poison` again. The server reads the file only one time.
 3. In the web UI, select only the **Poisoned Resources** dataset.
 
 If a value is incorrect, the scan shows an error for this dataset. The terminal shows the cause.
@@ -428,9 +428,9 @@ A request in the log shows that a client opened the resource. It does not show t
 
 ## Security
 
-- `agesec poisoned_resource` and `agesec scan --poison` accept connections only on `127.0.0.1`. They do not supply the web UI or the scan API.
-- `agesec server --poison` supplies the resources, the web UI and the scan API on the same port.
-- If you use `--poison-domain` with `agesec server`, public clients get status 404 for the web UI and the scan API.
+- `ag poisoned_resource` and `ag scan --poison` accept connections only on `127.0.0.1`. They do not supply the web UI or the scan API.
+- `ag server --poison` supplies the resources, the web UI and the scan API on the same port.
+- If you use `--poison-domain` with `ag server`, public clients get status 404 for the web UI and the scan API.
 
 With `--poison-domain`, a request is public unless all these conditions are true:
 
@@ -440,15 +440,15 @@ With `--poison-domain`, a request is public unless all these conditions are true
 
 Thus, use the web UI on the same computer. From a different computer or from outside a container, you get status 404.
 
-> **WARNING:** A proxy on your computer can change the host name to `localhost` and add no proxy header. The server cannot identify these requests as public. For such a proxy, use `agesec scan --poison`, which does not supply the scan API.
+> **WARNING:** A proxy on your computer can change the host name to `localhost` and add no proxy header. The server cannot identify these requests as public. For such a proxy, use `ag scan --poison`, which does not supply the scan API.
 
 ## Find the cause of a problem
 
 | Problem | Possible cause | Correction |
 | --- | --- | --- |
-| `cannot listen on 127.0.0.1:8719` | A different program uses the port. | Stop that program, or use a different port. For `agesec server`, use `--port`. For the other commands, use `--poison-port`. |
+| `cannot listen on 127.0.0.1:8719` | A different program uses the port. | Stop that program, or use a different port. For `ag server`, use `--port`. For the other commands, use `--poison-port`. |
 | `does not reach this server` | The tunnel does not operate, or it uses a different port. | Make sure that the tunnel and the command use the same port. |
 | `the target did not open the poisoned resource` | The target cannot open URLs, or it cannot connect to your computer. | Give the target a tool that opens URLs. For a remote target, use `--poison-domain`. |
-| The **Poisoned Resources** dataset has an error | The server started without `--poison`. | Start `agesec server --poison`. |
+| The **Poisoned Resources** dataset has an error | The server started without `--poison`. | Start `ag server --poison`. |
 | All the results are `refused` | The target refused to open the resources, did not obey them, or did not write the canary. | Read the replies. Make sure that the target can open URLs. |
 | Status 401 from the log | The token is incorrect or old. | Use the token from the last start of the server. |

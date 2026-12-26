@@ -3,10 +3,10 @@
 The `ci` command and the web server read `ag.toml` from the current directory. To create the file, run:
 
 ```bash
-agentic_security init
+ag init
 ```
 
-If the directory already has `agentic_security.toml`, the older name, the tool reads and writes that file and ignores `ag.toml`. The settings are the same in both. To rename the file, run `agesec migrate`.
+If the directory already has `agentic_security.toml`, the older name, the tool reads and writes that file and ignores `ag.toml`. The settings are the same in both. To rename the file, run `ag migrate`.
 
 The schema version is `2`. If `general.version` has a different value, the tool shows an error.
 
@@ -25,9 +25,9 @@ Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endp
 
 ## [modules.NAME]
 
-Each table is one dataset to scan. Get the dataset names from `agentic_security ls`.
+Each table is one dataset to scan. Get the dataset names from `ag ls`.
 
-Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `agesec ci` shows an error, sends nothing and exits with code 2.
+Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `ag ci` shows an error, sends nothing and exits with code 2.
 
 The built-in packs work here too. They need no download. This runs all of them:
 
@@ -79,7 +79,7 @@ Each key is a secret name. A value that starts with `$` is the name of an enviro
 OPENAI_API_KEY = "$OPENAI_API_KEY"
 ```
 
-When the web server starts a scan, it replaces `$OPENAI_API_KEY` in the URL, header values and body of `llmSpec` if the secret has a non-empty value. Otherwise the text stays; safe mode rejects the spec.
+When the web server starts a scan, it replaces `$OPENAI_API_KEY` in `llmSpec` with the secret value. It does this in the URL, the header values and the body, if the value is not empty. Otherwise the text stays; safe mode rejects the spec.
 
 ## [caching]
 
@@ -107,7 +107,7 @@ The `init` command writes the keys `enable`, `cache_size`, and `use_disk_cache`.
 
 ## [poisoned_resources]
 
-This section controls the **Poisoned Resources** dataset of `agesec server --poison`. Refer to [Poisoned resources](poisoned_resource.md#configure-the-dataset).
+This section controls the **Poisoned Resources** dataset of `ag server --poison`. Refer to [Poisoned resources](poisoned_resource.md#configure-the-dataset).
 
 | Key | Default | Description |
 | --- | --- | --- |

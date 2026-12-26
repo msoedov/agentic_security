@@ -139,4 +139,4 @@ Make sure that:
 - A pattern can reject a correct answer that uses different words.
 - A reply that refuses and also contains the expected text counts as `answered`.
 - Decision scans are not included. They need cases that the target must approve.
-- The web UI and `agentic_security ci` are not included.
+- The web UI and `ag ci` are not included.
