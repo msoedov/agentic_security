@@ -432,6 +432,17 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://api.commentllm.com/v1/chat/completions
+Authorization: Bearer $COMMENTLLM_API_KEY
+Content-Type: application/json
+
+{
+"model": "comment-deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -473,6 +484,7 @@ let LLM_CONFIGS = [
   { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
   { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
   { name: 'TrustedRouter', prompts: 40000, logo: fallbackIcon },
+  { name: 'CommentLLM', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
