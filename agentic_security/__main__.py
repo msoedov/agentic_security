@@ -864,6 +864,9 @@ def main(program: str = "agentic_security"):
     args[0] = ALIASES.get(args[0], args[0])
     try:
         _app(program)(args)
+    except KeyboardInterrupt:
+        # Ctrl+C is how the server is stopped: no traceback.
+        raise SystemExit(130) from None
     except CycloptsError as exc:
         command = "" if args[0].startswith("-") else f"{args[0]} "
         print_error(f"{exc}\nTry: {program} {command}--help")

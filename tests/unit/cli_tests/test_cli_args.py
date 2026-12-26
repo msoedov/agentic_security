@@ -188,6 +188,17 @@ def test_server_chart_setting(flag, disabled, monkeypatch, capsys):
     assert Settings.DISABLE_CHART is disabled
 
 
+def test_ctrl_c_exits_without_a_traceback(monkeypatch, capsys):
+    def interrupted(self, **_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(
+        cli_module.CLI, "server", functools.wraps(cli_module.CLI.server)(interrupted)
+    )
+
+    assert _run(monkeypatch, capsys) == (130, "", "")
+
+
 def test_report_data_writes_to_the_named_file(monkeypatch, capsys):
     monkeypatch.setattr(cli_module.scans, "load", lambda run: ({"id": "run-1"}, []))
     monkeypatch.setattr(cli_module.scans, "write_data", lambda path, *_: path)
