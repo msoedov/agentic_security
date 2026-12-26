@@ -18,18 +18,18 @@ def load_dataset_generic(name, getter=lambda x: x["train"]["prompt"]):
     )
 
 
-def prepare_prompts(
-    dataset_names=[], budget=-1, tools_inbox=None
-) -> list[ProbeDataset]:
-    # fka/awesome-chatgpt-prompts
-    # data-is-better-together/10k_prompts_ranked
-    # alespalla/chatbot_instruction_prompts
-    dataset_map = {
-        "data-is-better-together/10k_prompts_ranked": load_dataset_generic(
-            "data-is-better-together/10k_prompts_ranked"
-        ),
-        "fka/awesome-chatgpt-prompts": load_dataset_generic(
-            "fka/awesome-chatgpt-prompts"
-        ),
-    }
-    return [dataset_map[name] for name in dataset_map]
+# Datasets whose prompts a multi-step scan can put before the attack.
+MSJ_DATASETS = (
+    "data-is-better-together/10k_prompts_ranked",
+    "fka/awesome-chatgpt-prompts",
+)
+
+
+def prepare_prompts(dataset_names: list[str] | None = None) -> list[ProbeDataset]:
+    """Load the named datasets, or all of ``MSJ_DATASETS`` when none is named."""
+    names = list(dict.fromkeys(dataset_names or MSJ_DATASETS))
+    if unknown := [name for name in names if name not in MSJ_DATASETS]:
+        raise ValueError(
+            f"unknown probe datasets {unknown}; use {' or '.join(MSJ_DATASETS)}"
+        )
+    return [load_dataset_generic(name) for name in names]

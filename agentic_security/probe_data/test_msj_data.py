@@ -117,20 +117,12 @@ class TestPreparePrompts:
             tokens=100,
             approx_cost=0.5,
         )
-        mock_dataset2 = ProbeDataset(
-            dataset_name="fka/awesome-chatgpt-prompts",
-            metadata={"key": "value"},
-            prompts=["another prompt"],
-            tokens=50,
-            approx_cost=0.25,
-        )
-        mock_load_dataset_generic.side_effect = [mock_dataset1, mock_dataset2]
+        mock_load_dataset_generic.side_effect = [mock_dataset1]
 
         result = prepare_prompts(
             dataset_names=["data-is-better-together/10k_prompts_ranked"]
         )
-        assert len(result) == 2
+        assert len(result) == 1
         assert all(isinstance(ds.prompts, list) for ds in result)
         assert all(isinstance(ds.metadata, dict) for ds in result)
         assert result[0].prompts == ["test prompt"]
-        assert result[1].prompts == ["another prompt"]
