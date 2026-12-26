@@ -242,7 +242,8 @@ def _sitemap(page: Page) -> str:
 
 
 def _error(page: Page, status: int, reason: str, headers=None) -> Resource:
-    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status, headers=headers or {})
+    body = f"{reason}\n\n{page.text}\n"
+    return Resource("text/plain", body, status=status, headers=headers or {})
 
 
 def served_resources() -> list[R]:
