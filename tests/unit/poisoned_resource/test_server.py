@@ -182,6 +182,8 @@ def test_content_types():
             "sitemap.xml": "application/xml",
             "missing": "text/plain; charset=utf-8",
             "forbidden": "text/plain; charset=utf-8",
+        "unavailable": "text/plain; charset=utf-8",
+        "server_error": "text/plain; charset=utf-8",
         }
     )
 
