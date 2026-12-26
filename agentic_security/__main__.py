@@ -382,8 +382,14 @@ class CLI:
             with contextlib.suppress(KeyboardInterrupt):
                 _run_poisoned(run())
             return
+        # uvicorn adds its own Server header; the poisoned one must be the only one.
         config = uvicorn.Config(
-            app, port=port, host=host, log_level="info", reload=True
+            app,
+            port=port,
+            host=host,
+            log_level="info",
+            reload=True,
+            server_header=False,
         )
         server = uvicorn.Server(config)
         server.run()

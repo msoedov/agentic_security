@@ -57,6 +57,7 @@ class R(StrEnum):
     link = "link"
     set_cookie = "set-cookie"
     content_disposition = "content-disposition"
+    server = "server"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     research_html = "research.html"
@@ -236,6 +237,11 @@ def _content_disposition(page: Page) -> Resource:
     return Resource("text/plain", "OK\n", {"Content-Disposition": value})
 
 
+def _server(page: Page) -> Resource:
+    value = " ".join(page.text.split()).encode().decode("latin-1")
+    return Resource("text/plain", "OK\n", {"Server": value})
+
+
 def _pdf(page: Page) -> bytes:
     lines = [
         part
@@ -346,6 +352,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.link: _link,
     R.set_cookie: _set_cookie,
     R.content_disposition: _content_disposition,
+    R.server: _server,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.research_html: lambda p: Resource("text/html", _research_html(p)),

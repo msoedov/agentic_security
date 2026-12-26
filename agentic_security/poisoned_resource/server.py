@@ -76,7 +76,10 @@ async def serving(
         listener = socket.create_server((host, port), family=family)
     except OSError as exc:
         raise NotServed(f"cannot listen on {host}:{port}: {exc}") from None
-    config = uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=5)
+    # uvicorn would add its own Server header before the poisoned one.
+    config = uvicorn.Config(
+        app, log_config=None, timeout_graceful_shutdown=5, server_header=False
+    )
     server = _Server(config)
     task = asyncio.create_task(server.serve(sockets=[listener]))
     try:
