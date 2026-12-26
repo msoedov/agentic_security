@@ -5,6 +5,7 @@ import subprocess
 
 import pytest
 
+from agentic_security.__main__ import CLI
 from agentic_security.cli_output import Pretty
 from agentic_security.toolkit.setup_files import POINTER, setup_project
 
@@ -61,6 +62,19 @@ def test_git_ignores_what_setup_created_and_nothing_else(tmp_path):
     )
     assert status.stdout == "?? app/AGENTS.md\n"
     assert not (tmp_path / ".gitignore").exists()
+
+
+def test_setup_bare_path_needs_a_directory(tmp_path, monkeypatch, capsys):
+    """fire reads a bare --path as True, which used to create a directory named True."""
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as excinfo:
+        CLI().setup(path=True)
+
+    assert excinfo.value.code == 2
+    assert "--path needs a directory" in capsys.readouterr().err
+    assert not (tmp_path / "True").exists()
+    assert not (tmp_path / "agent_instructions.md").exists()
 
 
 def test_terminal_view_marks_each_file(tmp_path, monkeypatch):

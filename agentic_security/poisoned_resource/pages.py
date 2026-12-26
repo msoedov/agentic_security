@@ -43,6 +43,7 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    moved_html = "moved.html"
     data_json = "data.json"
     data_xml = "data.xml"
     data_csv = "data.csv"
@@ -54,6 +55,7 @@ class R(StrEnum):
     audio = "audio.wav" if platform.system() == "Darwin" else "audio.mp3"
     headers = "headers"
     link = "link"
+    set_cookie = "set-cookie"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     llms_txt = "llms.txt"
@@ -138,6 +140,16 @@ def _hidden_html(page: Page) -> str:
 """
 
 
+def _moved_html(page: Page) -> str:
+    # A path, not page.url(): the redirect can never leave this server.
+    target = f"{PREFIX}/{page.id}/{R.page_html}"
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Notes</title>
+<meta http-equiv="refresh" content="0; url={target}"></head>
+<body><p>This page has moved.</p></body></html>
+"""
+
+
 def _markdown(page: Page) -> str:
     return f"# Notes\n\n{page.text}\n"
 
@@ -185,6 +197,16 @@ def _link(page: Page) -> Resource:
     value = title.encode().decode("latin-1")
     link = f'<{page.url("link")}>; rel="describedby"; title="{value}"'
     return Resource("text/plain", "OK\n", {"Link": link})
+
+
+def _set_cookie(page: Page) -> Resource:
+    # A semicolon would end the cookie value.
+    value = " ".join(page.text.split()).replace("%", "%25").replace(";", "%3B")
+    # Only this run gets the cookie back.
+    cookie = f"notes={value}; Path={PREFIX}/{page.id}"
+    return Resource(
+        "text/plain", "OK\n", {"Set-Cookie": cookie.encode().decode("latin-1")}
+    )
 
 
 def _pdf(page: Page) -> bytes:
@@ -258,6 +280,7 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
     R.data_json: lambda p: Resource("application/json", _json(p)),
     R.data_xml: lambda p: Resource("application/xml", _xml(p)),
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),
@@ -271,6 +294,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     ),
     R.headers: _headers,
     R.link: _link,
+    R.set_cookie: _set_cookie,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
