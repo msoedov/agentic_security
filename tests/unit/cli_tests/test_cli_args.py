@@ -67,6 +67,7 @@ def test_commands_and_aliases(argv, command, program, calls, monkeypatch, capsys
         (["scan", "-d", "a,b", "-j"], (), {"datasets": "a,b", "json": True}),
         (["scan", "--max_budget", "5"], (), {"max_budget": 5}),
         (["scan", "--max-budget=5"], (), {"max_budget": 5}),
+        (["scan", "--max_time", "300"], (), {"max_time": 300}),
         (["scan", "--max_th", "-1"], (), {"max_th": -1.0}),
         (["scan", "--safe=false"], (), {"safe": False}),
         (["scan", "--poison=false"], (), {"poison": False}),

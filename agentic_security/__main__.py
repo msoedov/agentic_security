@@ -685,6 +685,7 @@ class CLI:
         events: bool = False,
         safe: bool = False,
         max_budget: WholeNumber = 1_000_000,
+        max_time: WholeNumber = 0,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         mcp: bool = False,
@@ -713,6 +714,8 @@ class CLI:
             events (bool): Print one JSON line per prompt instead.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            max_time: Stop after this many seconds and save what was sent; 0 for
+                no limit. A scan stopped early exits 2 unless a dataset failed.
             mcp (bool): The spec names a tool on an MCP server.
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
@@ -738,6 +741,7 @@ class CLI:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
             scans.check_max_budget(max_budget)
+            scans.check_max_time(max_time)
             scans.check_optimize(optimize)
         except ValueError as exc:
             print_error(str(exc))
@@ -813,6 +817,7 @@ class CLI:
                     poison=poison,
                     decision=decision,
                     cases=cases,
+                    max_seconds=max_time or None,
                 )
                 if not poison:
                     return await scanning()

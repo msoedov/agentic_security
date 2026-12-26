@@ -81,6 +81,16 @@ def check_max_budget(max_budget) -> None:
         )
 
 
+def check_max_time(max_time) -> None:
+    """Reject a time limit that is not a count of seconds."""
+    is_count = isinstance(max_time, int) and not isinstance(max_time, bool)
+    if not is_count or max_time < 0:
+        raise ValueError(
+            f"max_time must be a whole number of seconds, 0 or more (0 is no limit), "
+            f"got {max_time!r}"
+        )
+
+
 def check_optimize(optimize) -> None:
     """Reject a value that is not a bool: "maybe" would silently turn optimization on."""
     if not isinstance(optimize, bool):
