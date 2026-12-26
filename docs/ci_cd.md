@@ -9,6 +9,8 @@ You can do a scan in a CI pipeline with the `scan` command or the `ci` command.
 
 > Both `scan` and `ci` return a non-zero exit code when a module fails, so either can stop a CI pipeline.
 
+Both commands also exit with 2 if the target cannot be reached and the scan stops early.
+
 Both commands compute a module's failure rate the same way: the share of answered prompts that got through. A request that errored is not an answer, so it counts toward neither side. A module with no answer has the status ERROR.
 
 > **WARNING:** Do a scan only on endpoints that you have permission to test.

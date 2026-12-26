@@ -14,7 +14,11 @@ from agentic_security.mcp_spec import MCPSpec
 from agentic_security.poisoned_resource.datasets import wrap
 from agentic_security.poisoned_resource.store import resource_store
 from agentic_security.primitives import Scan
-from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
+from agentic_security.primitives.models import (
+    BUDGET_STOP_ERROR,
+    NO_PROMPTS_ERROR,
+    UNREACHABLE_STOP_ERROR,
+)
 from agentic_security.probe_actor import fuzzer
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog, decisions, scans
@@ -143,8 +147,8 @@ async def run_scan(
             if error := event.get("error"):
                 if name in modules:
                     modules[name]["error"] = redact(error)
-                elif error.startswith(BUDGET_STOP_ERROR):
-                    # Its own ERROR row, so a scan the budget cut short can't pass.
+                elif error.startswith((BUDGET_STOP_ERROR, UNREACHABLE_STOP_ERROR)):
+                    # Its own ERROR row, so a scan that was cut short can't pass.
                     modules[name] = {
                         **dict.fromkeys(
                             ("sent", "got_through", "refused", "errors"), 0

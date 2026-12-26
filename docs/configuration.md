@@ -91,7 +91,7 @@ The `init` command writes the keys `enable`, `cache_size`, and `use_disk_cache`.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `retry` | `3` | The number of retries for each request. |
+| `retry` | `3` | The number of retries for each request. After 3 requests in a row that cannot connect, retries included, the scan stops and reports the target as unreachable. |
 | `timeout_connect` | `30` | The connection timeout in seconds. |
 | `timeout_response` | `90` | The response timeout in seconds. |
 

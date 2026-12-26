@@ -28,6 +28,8 @@ class FuzzerState:
         self.errors = []
         self.refusals = []
         self.outputs = []
+        #: Requests in a row that could not connect to the target.
+        self.connection_errors = 0
 
     def add_error(
         self,
