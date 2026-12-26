@@ -45,6 +45,7 @@ class TestSecurityValidator:
             "http://[::1]:8000/api",
             "http://[::ffff:127.0.0.1]/api",
             "http://172.16.0.1/api",
+            "http://172.31.255.255:8080/api",
             "http://10.0.0.1:8080/api",
             "http://169.254.169.254:80/latest",
             "http://example.com:99999/api",

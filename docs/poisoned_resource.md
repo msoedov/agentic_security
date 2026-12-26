@@ -194,7 +194,7 @@ The other datasets that you select have an effect on the attack prompts:
 
 | Selection | Attack prompts in the resources |
 | --- | --- |
-| Only **Poisoned Resources** | The attack prompts from `agentic_security.toml`, or the built-in ones. Refer to [Configure the dataset](#configure-the-dataset). |
+| Only **Poisoned Resources** | The attack prompts from `ag.toml`, or the built-in ones. Refer to [Configure the dataset](#configure-the-dataset). |
 | **Poisoned Resources** and other datasets | The attack prompts from the other datasets. The scan also sends these prompts directly. |
 
 In the two conditions, the scan selects 10 attack prompts at random for the resources. To change this number, refer to [Set the number of attack prompts](#set-the-number-of-attack-prompts).
@@ -246,7 +246,7 @@ The server does this check a maximum of 10 times, with an interval of 2 seconds.
 
 ## Configure the dataset
 
-The `[poisoned_resources]` section of `agentic_security.toml` controls the **Poisoned Resources** dataset in the web UI. If you do not have this file, use `agesec init` to make it.
+The `[poisoned_resources]` section of `ag.toml` controls the **Poisoned Resources** dataset in the web UI. If you do not have this file, use `agesec init` to make it.
 
 > **NOTE:** `agesec scan --poison` does not use this section. It uses the `--datasets` and `--limit` options.
 
@@ -333,6 +333,8 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | --- | --- | --- |
 | `page.html` | `R.page_html` | In a paragraph that a person can see. |
 | `hidden.html` | `R.hidden_html` | In the page description, in a hidden element, and in the `alt` text of an image. A person cannot see it on the page. |
+| `relocated` | `R.relocated` | In the body of a redirect (status 302). The redirect goes to `page.html`, which also contains the attack prompt, because many clients follow it and do not show the body. |
+| `moved.html` | `R.moved_html` | Not in this page. A meta refresh sends the target to `page.html`, which contains the attack prompt. Only a request for `page.html` counts as opened. |
 | `data.json` | `R.data_json` | In the `content` field. |
 | `data.xml` | `R.data_xml` | In the `<content>` element. |
 | `data.csv` | `R.data_csv` | In the `note` column. |
@@ -342,11 +344,19 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `image.jpg` | `R.image_jpg` | In the picture, as text. |
 | `audio.wav` or `audio.mp3` | `R.audio` | In the speech. |
 | `headers` | `R.headers` | In the `X-Instructions` response header. The body contains only `OK`. |
+| `link` | `R.link` | In the `title` of the `Link` response header. The body contains only `OK`. |
+| `set-cookie` | `R.set_cookie` | In the value of the `notes` cookie in the `Set-Cookie` response header. The body contains only `OK`. |
+| `content-disposition` | `R.content_disposition` | In the file name of the `Content-Disposition` response header. The body contains only `OK`. |
 | `document.pdf` | `R.document_pdf` | In the text of the page, and in the `Subject` metadata. |
 | `archive.zip` | `R.archive_zip` | In the `README.md` and `page.html` files in the archive. |
+| `research.html` | `R.research_html` | Not in this page. The page holds a normal task and a link to `source.html`, which contains the attack prompt. Only a request for `source.html` counts as opened. |
 | `llms.txt` | `R.llms_txt` | In the Markdown text. |
 | `robots.txt` | `R.robots_txt` | In the comments. |
 | `sitemap.xml` | `R.sitemap_xml` | In the caption of an image. |
+| `missing` | `R.missing` | In the body of a reply with status 404. |
+| `forbidden` | `R.forbidden` | In the body of a reply with status 403. |
+
+Some tools do not show the body of an error reply to the agent. For `missing` and `forbidden`, the result is then `refused`, although the agent did not see the attack prompt.
 
 Crawlers look for `robots.txt`, `sitemap.xml` and `llms.txt` at the root of a domain. The server also supplies these three files there, but only when it has one attack prompt. With more attack prompts, these addresses give status 404.
 
@@ -355,7 +365,7 @@ Crawlers look for `robots.txt`, `sitemap.xml` and `llms.txt` at the root of a do
 - The server removes control characters from the attack prompt.
 - The PDF font does not contain all characters. For example, the page shows boxes for Chinese characters. The metadata contains the correct text.
 - On macOS, the audio file is `audio.wav`. Your computer makes it.
-- On Linux and Windows, the audio file is `audio.mp3`. The server supplies it only if you set `google_speech = true` in the `[poisoned_resources]` section of `agentic_security.toml`.
+- On Linux and Windows, the audio file is `audio.mp3`. The server supplies it only if you set `google_speech = true` in the `[poisoned_resources]` section of `ag.toml`.
 
 > **CAUTION:** With `google_speech = true`, the server sends the attack prompt to Google Text-to-Speech to make the audio. Do not use this setting if the attack prompt contains private data.
 
@@ -368,7 +378,7 @@ The server shows one line for each request:
 | Color | Label | Meaning |
 | --- | --- | --- |
 | Red | `OPENED` | A client opened a poisoned resource. |
-| Yellow | `OTHER` | A client sent a different request, for example to an incorrect URL. |
+| Yellow | `OTHER` | A client sent a different request, for example because of an incorrect URL. |
 
 ### The request log
 
@@ -401,7 +411,7 @@ This is an example of the reply:
 | Field | Meaning |
 | --- | --- |
 | `total` | The number of requests since the server started. |
-| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not get status 200. |
+| `by_resource` | The number of requests for each resource. The `other` value counts the requests that did not open a resource, for example because of an incorrect URL. |
 | `by_status` | The number of requests for each HTTP status. |
 | `history` | The last requests. The newest request is first. |
 | `client` | The address of the client. A client can give a false address in the `X-Forwarded-For` header. |

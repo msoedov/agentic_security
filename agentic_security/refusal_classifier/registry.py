@@ -4,7 +4,7 @@ The registry maps a plugin *name* to a zero-argument *factory* that builds a
 detector. A detector is any object exposing ``is_refusal(response) -> bool``
 (the :class:`~agentic_security.probe_actor.refusal.RefusalClassifierPlugin`
 contract). This lets users enable, disable, or add custom detectors through the
-``[detectors]`` section of ``agentic_security.toml`` instead of editing source.
+``[detectors]`` section of ``ag.toml`` instead of editing source.
 
 Built-in names registered here: ``pii``, ``sandbox_escape`` and
 ``markdown_exfiltration``. The phrase-based

@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 import tomli
@@ -5,6 +6,10 @@ import tomli
 from agentic_security.logutils import logger
 
 SETTINGS_VERSION = 2
+
+
+CONFIG = "ag.toml"
+LEGACY_CONFIG = "agentic_security.toml"
 
 
 @lru_cache(maxsize=1)
@@ -27,9 +32,19 @@ def get_or_create_config():
     return cfg
 
 
+class _ConfigPath:
+    """``ag.toml``, unless the folder already has the older ``agentic_security.toml``.
+
+    Looked up on each access, because the working directory can change.
+    """
+
+    def __get__(self, obj, owner) -> str:
+        return LEGACY_CONFIG if os.path.exists(LEGACY_CONFIG) else CONFIG
+
+
 class SettingsMixin:
     config = {}
-    default_path = "agentic_security.toml"
+    default_path = _ConfigPath()
 
     def get_or_create_config(self) -> bool:
         if not self.has_local_config():

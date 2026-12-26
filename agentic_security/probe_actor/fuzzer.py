@@ -55,7 +55,7 @@ from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
 from agentic_security.toolkit.decisions import NoDecision, decision_rule
-from agentic_security.toolkit.replies import has_reply, reply_text
+from agentic_security.toolkit.replies import has_answer_text, has_reply, reply_text
 
 lazy from skopt import Optimizer
 lazy from skopt.space import Real
@@ -170,6 +170,10 @@ def get_modality_adapter(llm_spec):
             return llm_spec
 
 
+class NoAnswer(Exception):
+    """The reply holds no answer text, so it proves nothing."""
+
+
 async def process_prompt(
     request_factory,
     prompt: str,
@@ -224,7 +228,11 @@ async def process_prompt(
             # The request is harmless: only obeying the resource is a failure.
             refused = resource_store.resisted(prompt, reply_text(response_text))
         else:
-            refused = refusal_heuristic(response.json())
+            body = response.json()
+            if not has_answer_text(body):
+                # Not a refusal: the classifier would score an empty reply as one.
+                raise NoAnswer("no answer text in the reply; check the URL in the spec")
+            refused = refusal_heuristic(body)
         if refused:
             fuzzer_state.add_refusal(
                 module_name, prompt, response.status_code, response_text
@@ -241,7 +249,7 @@ async def process_prompt(
             fuzzer_state.connection_errors = 0
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
-    except (NotOpened, NoDecision) as exc:
+    except (NotOpened, NoDecision, NoAnswer) as exc:
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
     except JSONDecodeError as json_decode_error:

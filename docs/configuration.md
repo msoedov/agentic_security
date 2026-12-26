@@ -1,10 +1,12 @@
 # Configuration
 
-The `ci` command and the web server read `agentic_security.toml` from the current directory. To create the file, run:
+The `ci` command and the web server read `ag.toml` from the current directory. To create the file, run:
 
 ```bash
 agentic_security init
 ```
+
+If the directory already has `agentic_security.toml`, the older name, the tool reads and writes that file and ignores `ag.toml`. The settings are the same in both. To rename the file, run `agesec migrate`.
 
 The schema version is `2`. If `general.version` has a different value, the tool shows an error.
 

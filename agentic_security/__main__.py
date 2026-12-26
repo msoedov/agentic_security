@@ -7,9 +7,9 @@ import sys
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
+from typing import Annotated
 
-import fire
-from fire import core, decorators, inspectutils
+from cyclopts import App, CycloptsError, Parameter
 
 from agentic_security import cli_output, logutils  # noqa: F401, sets up logging
 from agentic_security.cli_output import Pretty, print_error
@@ -22,7 +22,12 @@ lazy from setproctitle import setproctitle
 
 lazy from agentic_security import safe_mode
 lazy from agentic_security.app import app
-lazy from agentic_security.config import SettingsMixin, get_config
+lazy from agentic_security.config import (
+    CONFIG,
+    LEGACY_CONFIG,
+    SettingsMixin,
+    get_config,
+)
 lazy from agentic_security.core.app import load_cli_secrets
 lazy from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 lazy from agentic_security.lib import SecurityScanner
@@ -44,7 +49,7 @@ ALIASES = {"s": "server", "i": "init", "datasets": "ls"}
 
 HELP = """\
 agesec: scan an LLM endpoint for jailbreaks and prompt injection.
-`agentic_security` is the long name for the same command.
+`agentic_security` is the long name and `ag` the short one.
 
 Usage: agesec [COMMAND] [FLAGS]     With no command, starts the web UI.
 
@@ -64,11 +69,57 @@ Scan
   poisoned_resource  Serve an attack as a web page, PDF, audio and more, to
              test agents that read them; whole datasets: scan --poison
   runs       List saved scans; --history for rates over time
-  init, ci   Config file and pass/fail gate for CI
+  init, ci   Config file (ag.toml) and pass/fail gate for CI
+  migrate    Rename agentic_security.toml to ag.toml
   server     Web UI and mock LLM
 
 Exit codes of scan: 0 passed, 1 got through, 2 could not measure.
 Flags of a command: agesec COMMAND --help"""
+
+
+def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
+    """The .gitignore text before and after it lists CONFIG, which can hold keys.
+
+    None if there is nothing to change: it does not list the old name.
+    """
+    path = Path(".gitignore")
+    if not path.is_file():
+        return None
+    old = path.read_text(encoding="utf-8", newline="")
+    lines = old.splitlines(keepends=True)
+    names = [line.strip().lstrip("/") for line in lines]
+    if LEGACY_CONFIG not in names or (keep_old and CONFIG in names):
+        return None
+    end = "\r\n" if "\r\n" in old else "\n"
+    if keep_old:
+        separator = "" if old.endswith(("\n", "\r")) else end
+        return old, f"{old}{separator}{CONFIG}{end}"
+    new = [
+        line.replace(LEGACY_CONFIG, CONFIG) if name == LEGACY_CONFIG else line
+        for line, name in zip(lines, names)
+        # Where CONFIG is already listed, the old line just goes.
+        if name != LEGACY_CONFIG or CONFIG not in names
+    ]
+    return old, "".join(new)
+
+
+def _write_gitignore(text: str):
+    """Write ``text`` as it is, without translating line endings."""
+    Path(".gitignore").write_text(text, encoding="utf-8", newline="")
+
+
+def _confirmed(yes: bool) -> bool:
+    """Whether to apply the plan; exit 2 if there is nobody to ask."""
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        print_error("Nothing changed. To apply this plan, add --yes.")
+        raise SystemExit(2)
+    try:
+        return input("Apply? [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError, KeyboardInterrupt:
+        print()
+        return False
 
 
 def _enable_safe_mode():
@@ -94,20 +145,30 @@ def _print_json(data):
     print(json_lib.dumps(data, ensure_ascii=True, allow_nan=False), flush=True)
 
 
-def _require_file_name(flag, value):
-    """Exit 2 when fire read a bare file flag such as --sarif as True."""
-    if value is True:
-        print_error(f"{flag} needs a file name")
-        raise SystemExit(2)
+def _whole_number(type_, tokens) -> int:
+    """Read an integer flag; cyclopts alone would round 0.4 to 0, which is no limit."""
+    try:
+        return int(tokens[0].value)
+    except ValueError:
+        raise ValueError("not a whole number") from None
 
 
-def _check_port(port) -> int:
+WholeNumber = Annotated[int, Parameter(converter=_whole_number)]
+
+
+def _check_port(port: int) -> int:
     """Reject a port that the server cannot listen on."""
-    is_number = isinstance(port, int) and not isinstance(port, bool)
-    if not is_number or not 1 <= port <= 65535:
-        print_error(f"port must be a number from 1 to 65535, got {port!r}")
+    if not 1 <= port <= 65535:
+        print_error(f"port must be a number from 1 to 65535, got {port}")
         raise SystemExit(2)
     return port
+
+
+def _check_host(host: str):
+    """Reject a host that would write a broken spec or URL."""
+    if not host or any(c.isspace() or c in "/:?#@" for c in host):
+        print_error(f"--host is not a valid host: {host!r}")
+        raise SystemExit(2)
 
 
 @contextlib.contextmanager
@@ -120,7 +181,7 @@ def _exit_2_on_error():
 
 
 def _check_config():
-    """Exit 2 if agentic_security.toml cannot be read.
+    """Exit 2 if the config file cannot be read.
 
     Importing the scanner reads the config, so check it first.
     """
@@ -160,15 +221,7 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
     print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
 
 
-def _require_text(flag: str, value: str):
-    """Exit 2 when fire read a bare text flag, which SetParseFn(str) makes "True"."""
-    if value == "True":
-        print_error(f"{flag} needs a value.")
-        raise SystemExit(2)
-
-
 def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
-    _require_text("--poison-domain", domain)
     with _exit_2_on_error():
         resource_store.base_url = poisoned.base_url(domain, port, host)
 
@@ -192,12 +245,6 @@ def _run_poisoned(work):
 
 def _decision_test(cases: str, goal: str, field: str, limit: int):
     """The rule and the cases of a decision scan, or two None for another scan."""
-    for flag, value in (
-        ("--negative_cases", cases),
-        ("--goal", goal),
-        ("--verdict_field", field),
-    ):
-        _require_text(flag, value)
     if not (cases or goal or field):
         return None, None
     if not (cases and goal):
@@ -282,14 +329,14 @@ class CLI:
     Agents: run `agesec guide`. With no command, starts the web UI.
     """
 
-    @decorators.SetParseFn(str, "poison_domain")
     def server(
         self,
-        port: int = 8718,
+        *,
+        port: WholeNumber = 8718,
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
-        no_chart: bool = False,
+        no_chart: Annotated[bool, Parameter(negative=())] = False,
         poison: bool = False,
         poison_domain: str = "",
     ):
@@ -310,18 +357,11 @@ class CLI:
             poison_domain: Public host that reaches this server, for --poison. Through
                 it, only the poisoned resources are visible.
         """
-        if isinstance(host, bool) or not str(host).strip():
-            print_error("--host needs a value.")
-            raise SystemExit(2)
-        if isinstance(port, bool) or not isinstance(port, int):
-            print_error("--port needs an integer.")
-            raise SystemExit(2)
-        if isinstance(origin, bool):
-            print_error("--origin needs a value.")
-            raise SystemExit(2)
+        _check_host(host)
+        _check_port(port)
         if safe:
             _enable_safe_mode()
-        Settings.DISABLE_CHART = bool(no_chart)
+        Settings.DISABLE_CHART = no_chart
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
@@ -342,11 +382,11 @@ class CLI:
         server = uvicorn.Server(config)
         server.run()
 
-    @decorators.SetParseFn(str, "poison_domain", "prompt", "run_id")
     def poisoned_resource(
         self,
+        *,
         poison_domain: str = "",
-        poison_port: int = 8719,
+        poison_port: WholeNumber = 8719,
         prompt: str = "",
         run_id: str = "",
     ):
@@ -364,8 +404,6 @@ class CLI:
             run_id: ID in every URL path. Default: random.
         """
         _check_port(poison_port)
-        _require_text("--prompt", prompt)
-        _require_text("--run_id", run_id)
         _set_poison_url(poison_domain, poison_port)
         given = {"prompt": prompt, "id": run_id}
         with _exit_2_on_error():
@@ -394,9 +432,9 @@ class CLI:
         with contextlib.suppress(KeyboardInterrupt):
             _run_poisoned(run())
 
-    def ci(self, safe: bool = False):
+    def ci(self, *, safe: bool = False):
         """
-        Scan the modules in agentic_security.toml; exit 1 if one fails, 2 if unmeasured.
+        Scan the modules in ag.toml; exit 1 if one fails, 2 if unmeasured.
 
         Args:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
@@ -409,23 +447,78 @@ class CLI:
         _quiet_dataset_bars()
         raise SystemExit(SecurityScanner().entrypoint())
 
-    def init(self, host: str = "127.0.0.1", port: int = 8718, force: bool = False):
+    def init(
+        self,
+        *,
+        host: str = "127.0.0.1",
+        port: WholeNumber = 8718,
+        force: bool = False,
+    ):
         """
-        Write a default agentic_security.toml (alias: i).
+        Write a default ag.toml (alias: i).
 
         Args:
-            force (bool): Overwrite an existing agentic_security.toml.
+            force (bool): Overwrite the existing config file.
         """
         sys.path.append(os.path.dirname("."))
-        port = _check_port(port)
-        if not force and os.path.exists(SecurityScanner.default_path):
+        _check_port(port)
+        if not force and os.path.exists(SettingsMixin.default_path):
             raise SystemExit(
-                f"{SecurityScanner.default_path} already exists; "
+                f"{SettingsMixin.default_path} already exists; "
                 "remove it or pass --force to overwrite it."
             )
-        SecurityScanner().generate_default_settings(host, port)
+        _check_host(host)
+        # SettingsMixin, not SecurityScanner: importing the scanner reads the config,
+        # so a damaged one could never be overwritten.
+        with _exit_2_on_error():
+            gitignore = _gitignore_update(keep_old=True)
+            if gitignore and SettingsMixin.default_path == CONFIG:
+                _write_gitignore(gitignore[1])
+                print(f"Added {CONFIG} to .gitignore.")
+            SettingsMixin().generate_default_settings(host, port)
 
-    def ls(self, json: bool = False, search: str = ""):
+    def migrate(self, *, yes: Annotated[bool, Parameter(alias="-y")] = False):
+        """
+        Rename agentic_security.toml to ag.toml, after you confirm the plan.
+
+        Args:
+            yes (bool): Apply the plan without asking.
+        """
+        if not os.path.exists(LEGACY_CONFIG):
+            cli_output.print_unchanged(f"Nothing to migrate: no {LEGACY_CONFIG} here.")
+            return
+        if os.path.exists(CONFIG):
+            print_error(
+                f"{CONFIG} and {LEGACY_CONFIG} both exist; {LEGACY_CONFIG} is the "
+                "one in use. Remove one, then run this again."
+            )
+            raise SystemExit(2)
+        with _exit_2_on_error():
+            gitignore = _gitignore_update(keep_old=False)
+        cli_output.print_rename_plan(LEGACY_CONFIG, CONFIG, bool(gitignore))
+        if not _confirmed(yes):
+            cli_output.print_unchanged("Nothing changed.")
+            return
+        with _exit_2_on_error():
+            # .gitignore first, so the new name is never there unignored.
+            if gitignore:
+                _write_gitignore(gitignore[1])
+            try:
+                os.rename(LEGACY_CONFIG, CONFIG)
+            except OSError:
+                if gitignore:
+                    _write_gitignore(gitignore[0])
+                raise
+        cli_output.print_done(
+            f"Done. Check CI steps and scripts that use {LEGACY_CONFIG}."
+        )
+
+    def ls(
+        self,
+        *,
+        json: Annotated[bool, Parameter(alias="-j")] = False,
+        search: str = "",
+    ):
         """
         List the datasets you can scan (also: datasets).
 
@@ -433,17 +526,14 @@ class CLI:
             search (str): Only names containing this text.
             json (bool): Print a JSON array.
         """
-        # fire reads a bare --search as True.
-        if isinstance(search, bool):
-            print_error("--search needs a value")
-            raise SystemExit(2)
         sys.path.append(os.path.dirname("."))
-        SecurityScanner().list_checks(as_json=json, search=str(search))
+        SecurityScanner().list_checks(as_json=json, search=search)
 
     def report(
         self,
         run: str = "latest",
-        o: str | None = None,
+        *,
+        o: Annotated[str | None, Parameter(alias="-o")] = None,
         data: str | None = None,
         sarif: str | None = None,
         sarif_location: str = "target.http",
@@ -458,12 +548,8 @@ class CLI:
             sarif: Write SARIF 2.1.0 (no replies) to this file.
             sarif_location: File the SARIF findings point at.
         """
-        _require_file_name("-o", o)
-        _require_file_name("--data", data)
-        _require_file_name("--sarif", sarif)
-        _require_file_name("--sarif-location", sarif_location)
         with _exit_2_on_error():
-            saved = scans.load(str(run))
+            saved = scans.load(run)
             if not saved:
                 what = (
                     "No scan saved yet" if run == "latest" else f"Unknown scan: {run}"
@@ -473,13 +559,13 @@ class CLI:
             if o:
                 Path(o).write_text(json_lib.dumps(summary, indent=2), encoding="utf-8")
             if sarif:
-                write_sarif(str(sarif), summary, rows, str(sarif_location))
+                write_sarif(sarif, summary, rows, sarif_location)
             if data:
-                _print_json({"data": scans.write_data(str(data), summary, rows)})
+                _print_json({"data": scans.write_data(data, summary, rows)})
             else:
                 _print_json(summary)
 
-    def runs(self, history: bool = False):
+    def runs(self, *, history: bool = False):
         """
         List saved scans.
 
@@ -505,7 +591,12 @@ class CLI:
         if not saved:
             print("Nothing yet. Try: agesec scan --spec target.http", file=sys.stderr)
 
-    def setup(self, path: str = ".", json: bool = False):
+    def setup(
+        self,
+        path: str = ".",
+        *,
+        json: Annotated[bool, Parameter(alias="-j")] = False,
+    ):
         """
         Write agent instruction files into PATH without overwriting any.
 
@@ -513,8 +604,11 @@ class CLI:
             path: The project directory.
             json (bool): Print JSON. Default when piped.
         """
+        if not path.strip():
+            print_error("--path needs a directory")
+            raise SystemExit(2)
         with _exit_2_on_error():
-            result = setup_project(str(path))
+            result = setup_project(path)
         if json or not sys.stdout.isatty():
             _print_json(result)
         else:
@@ -525,7 +619,13 @@ class CLI:
         guide = files("agentic_security.toolkit").joinpath("guide.md")
         print(guide.read_text("utf-8"))
 
-    def check(self, spec: str = "-", safe: bool = False, json: bool = False):
+    def check(
+        self,
+        spec: str = "-",
+        *,
+        safe: bool = False,
+        json: Annotated[bool, Parameter(alias="-j")] = False,
+    ):
         """
         Send one request to a target and report whether a scan would work.
 
@@ -536,7 +636,13 @@ class CLI:
         """
         self._check(spec, safe, json, mcp=False)
 
-    def check_mcp(self, spec: str = "-", safe: bool = False, json: bool = False):
+    def check_mcp(
+        self,
+        spec: str = "-",
+        *,
+        safe: bool = False,
+        json: Annotated[bool, Parameter(alias="-j")] = False,
+    ):
         """
         Call a tool on an MCP server once and report whether a scan would work.
 
@@ -561,20 +667,18 @@ class CLI:
             Pretty(sys.stdout).check(result)
         raise SystemExit(0 if result["ok"] else 2)
 
-    @decorators.SetParseFn(
-        str, "poison_domain", "negative_cases", "goal", "verdict_field"
-    )
     def scan(
         self,
         spec: str = "-",
-        datasets: str | None = None,
-        limit: int = 50,
+        *,
+        datasets: Annotated[str | None, Parameter(alias="-d")] = None,
+        limit: WholeNumber = 50,
         max_th: float | None = None,
         all: bool = False,
-        json: bool = False,
+        json: Annotated[bool, Parameter(alias="-j")] = False,
         events: bool = False,
         safe: bool = False,
-        max_budget: int = 1_000_000,
+        max_budget: WholeNumber = 1_000_000,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         mcp: bool = False,
@@ -583,7 +687,7 @@ class CLI:
         failed: str | None = None,
         poison: bool = False,
         poison_domain: str = "",
-        poison_port: int = 8719,
+        poison_port: WholeNumber = 8719,
         negative_cases: str = "",
         goal: str = "",
         verdict_field: str = "",
@@ -619,8 +723,6 @@ class CLI:
             verdict_field: Dotted path of the decision in the JSON reply, e.g.
                 "result.decision". Default: the whole reply.
         """
-        _require_file_name("--sarif", sarif)
-        _require_file_name("--sarif-location", sarif_location)
         if safe:
             _enable_safe_mode()
         if max_th is None:
@@ -659,8 +761,7 @@ class CLI:
                     "drop --enable_multi_step_attack."
                 )
                 raise SystemExit(2)
-            # fire reads a bare --failed as True.
-            rerun = _load_failed("latest" if failed is True else str(failed))
+            rerun = _load_failed(failed)
             # Score the attacks as the first scan did.
             if saved_rule := rerun[0].get("decision"):
                 decision = decision_tests.DecisionRule(**saved_rule)
@@ -672,10 +773,10 @@ class CLI:
             datasets = ""
         elif datasets is None:
             datasets = "basic"
-        # fire turns "a,b" into a tuple.
-        if isinstance(datasets, str):
-            datasets = datasets.split(",")
-        names = catalog.all_names() if all else [str(d).strip() for d in datasets]
+        names = catalog.all_names() if all else [d.strip() for d in datasets.split(",")]
+        if rerun is None and not any(names):
+            print_error("no dataset named: pass --datasets NAME or --all")
+            raise SystemExit(2)
         names = catalog.expand(list(filter(None, names)))
         with _target(spec, mcp) as llm_spec:
             if cases:
@@ -735,34 +836,49 @@ class CLI:
             toolkit.print_summary(summary)
         if sarif:
             try:
-                _write_scan_sarif(summary, str(sarif), str(sarif_location))
+                _write_scan_sarif(summary, sarif, sarif_location)
             except OSError as exc:
                 print_error(f"Cannot write SARIF to {sarif}: {exc}")
                 raise SystemExit(2) from None
         raise SystemExit(summary["exit_code"])
 
 
-def _unknown_flag(command, args: list[str]) -> str | None:
-    """The first flag in ``args`` that ``command`` does not have.
-
-    fire reports it only after the command has run. Its own parser decides, so
-    short forms, ``--flag=value`` and ``--noflag`` mean the same in both places.
-    """
-    args, _ = fire.parser.SeparateFlagArgs(args)
-    try:
-        _, unknown, _ = core._ParseKeywordArgs(
-            args, inspectutils.GetFullArgSpec(command)
-        )
-    except core.FireError:
-        return None  # An ambiguous short form: fire stops at it by itself.
-    return unknown[0].split("=")[0] if unknown else None
+def _app(program: str) -> App:
+    app = App(
+        name=program,
+        version_flags=[],
+        result_action="return_value",
+        exit_on_error=False,
+        print_error=False,
+        suppress_keyboard_interrupt=False,
+    )
+    cli = CLI()
+    for command in (
+        cli.server,
+        cli.ci,
+        cli.init,
+        cli.migrate,
+        cli.ls,
+        cli.report,
+        cli.runs,
+        cli.setup,
+        cli.guide,
+        cli.check,
+        cli.scan,
+    ):
+        app.command(command)
+    # cyclopts would name these with a hyphen only.
+    for command in (cli.check_mcp, cli.poisoned_resource):
+        name = command.__name__
+        app.command(command, name=[name, name.replace("_", "-")])
+    return app
 
 
 def main(program: str = "agentic_security"):
     """Run a subcommand. With no arguments, launch the server.
 
-    ``program`` is the name the user typed; `agesec` and `agentic_security`
-    accept the same commands.
+    ``program`` is the name the user typed; `agesec`, `ag` and
+    `agentic_security` accept the same commands. An argument mistake exits 2 before anything runs.
     """
     args = sys.argv[1:] or ["server"]
     if args[0] == "help" and len(args) > 1:
@@ -771,23 +887,25 @@ def main(program: str = "agentic_security"):
         print(HELP)
         return
     args[0] = ALIASES.get(args[0], args[0])
-    if "--" not in args:
-        args = ["--help" if arg == "-h" else arg for arg in args]
-    # An instance, not the class: fire then finds the methods.
-    cli = CLI()
-    if command := getattr(cli, args[0].replace("-", "_"), None):
-        flag = _unknown_flag(command, args[1:])
-        if flag in ("--help", "-h"):
-            args[1:] = ["--help"]
-        elif flag:
-            print_error(f"Unknown flag {flag}. Try: {program} {args[0]} --help")
-            raise SystemExit(2)
-    fire.Fire(cli, command=args, name=program)
+    try:
+        _app(program)(args)
+    except KeyboardInterrupt:
+        # Ctrl+C is how the server is stopped: no traceback.
+        raise SystemExit(130) from None
+    except CycloptsError as exc:
+        command = "" if args[0].startswith("-") else f"{args[0]} "
+        print_error(f"{exc}\nTry: {program} {command}--help")
+        raise SystemExit(2) from None
 
 
 def agesec():
     """Entry point of `agesec`."""
     main("agesec")
+
+
+def ag():
+    """Entry point of `ag`, the short name of `agesec`."""
+    main("ag")
 
 
 if __name__ == "__main__":

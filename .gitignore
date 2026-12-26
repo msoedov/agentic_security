@@ -17,7 +17,7 @@ inv/
 scripts/*
 !scripts/try_cli.sh
 docx/
-agentic_security.toml
+ag.toml
 /venv
 *.csv
 

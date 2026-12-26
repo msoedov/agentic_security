@@ -10,9 +10,23 @@ agesec --help
 
 To show the options of one command, run `agesec help scan` or `agesec scan --help`.
 
-A flag that the command does not have stops it with exit code 2 before it does anything.
+`ag` is a short name for `agesec`. If you use The Silver Searcher, which is also called `ag`, the one that comes first on your `PATH` wins.
+
+A flag that the command does not have, a flag without its value or a value of the wrong type stops it with exit code 2 before it does anything.
+
+To turn a yes/no flag off, use `--safe=false` or `--no-safe`. Write `--safe`, not `--safe true`.
 
 If the command is not on your `PATH`, use `python -m agentic_security` instead.
+
+## migrate
+
+Renames `agentic_security.toml` to `ag.toml` in the current directory. The settings do not change, and renaming is optional: the old name still works.
+
+```bash
+agesec migrate
+```
+
+The command shows its plan and asks before it changes anything. If `.gitignore` in this directory lists the old name, the plan replaces it with `ag.toml`. Where there is no terminal to ask, add `--yes` (`-y`). If both files exist, it changes nothing and exits with code 2. Update CI steps and scripts that write or copy the old name.
 
 ## server
 
@@ -50,7 +64,7 @@ In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Downloads public Hugging Face datasets without your saved Hugging Face token.
-- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM`, `DISK_CACHE_DIR` and, for Windows, `SYSTEMROOT` and `USERPROFILE`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
 
 Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
 
@@ -64,7 +78,7 @@ A blocked action fails with an error that starts with `safe mode:`. For example,
 
 ## init
 
-Creates `agentic_security.toml` in the current directory.
+Creates `ag.toml` in the current directory.
 
 ```bash
 agesec init --host=127.0.0.1 --port=8718
@@ -72,7 +86,7 @@ agesec init --host=127.0.0.1 --port=8718
 
 The `--host` and `--port` values go into the example `llmSpec`. The short name is `i`.
 
-If `agentic_security.toml` already exists, the command leaves it unchanged and exits with code 1. To overwrite the file, add `--force`:
+If `ag.toml` already exists, the command leaves it unchanged and exits with code 1. To overwrite the file, add `--force`:
 
 ```bash
 agesec init --force
@@ -90,7 +104,7 @@ agesec datasets
 
 ## ci
 
-Does a scan with the settings in `agentic_security.toml` from the current directory.
+Does a scan with the settings in `ag.toml` from the current directory.
 
 ```bash
 agesec ci
@@ -102,7 +116,7 @@ If the configuration file is missing, the command exits with code 1. If the file
 
 In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with `--json`, it prints JSON.
 
-`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
+`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). A bare `--path` exits with code 2. When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
 
 ## guide
 
@@ -114,7 +128,7 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## check
 
-`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
+`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON that holds answer text, and 2 when it does not. A reply such as `{"status": "ok"}` has no answer text: the URL is probably not the chat endpoint. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
 
 ## check_mcp
 
