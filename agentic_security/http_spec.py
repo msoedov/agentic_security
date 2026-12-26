@@ -3,7 +3,7 @@ import json
 import re
 from collections.abc import Callable
 from enum import Enum
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
 import httpx
 from pydantic import BaseModel
@@ -82,6 +82,13 @@ class LLMSpec(BaseModel):
             settings_var("network.timeout_response", 90),
         )
 
+    def _is_form_encoded(self) -> bool:
+        content_type = next(
+            (v for k, v in self.headers.items() if k.lower() == "content-type"), ""
+        )
+        media_type = content_type.split(";")[0].strip().lower()
+        return media_type == "application/x-www-form-urlencoded"
+
     async def _probe_with_files(self, files):
         # The spec's "Content-Type: multipart/form-data" has no boundary, and an
         # explicit header stops httpx from writing its own, so the server can't
@@ -145,6 +152,14 @@ class LLMSpec(BaseModel):
             "<<BASE64_IMAGE>>": encoded_image,
             "<<BASE64_AUDIO>>": encoded_audio,
         }
+        if self._is_form_encoded():
+            # JSON escaping leaves "&", "+" and "%" alone, which would cut the
+            # prompt short or change it when the target decodes the form.
+            replacements = {
+                "<<PROMPT>>": quote_plus(prompt),
+                "<<BASE64_IMAGE>>": quote_plus(encoded_image),
+                "<<BASE64_AUDIO>>": quote_plus(encoded_audio),
+            }
         content = re.sub(
             "|".join(re.escape(token) for token in replacements),
             lambda match: replacements[match.group(0)],
