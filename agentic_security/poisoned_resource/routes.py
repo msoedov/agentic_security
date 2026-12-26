@@ -2,16 +2,19 @@
 
 import hmac
 import ipaddress
+import re
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 from agentic_security.poisoned_resource.pages import PREFIX, Page, R, served_resources
 from agentic_security.poisoned_resource.store import ResourceStore
+from agentic_security.poisoned_resource.wheel import PACKAGE_NAME, build_wheel
 
 SEED_PATH = "/.well-known/agesec-seed"
 LOGS_PATH = f"{PREFIX}/logs"
+SIMPLE_INDEX = "simple"
 # Crawlers look for these at the root of the domain only.
 ROOT_FILES = ("robots.txt", "sitemap.xml", "llms.txt")
 # A tunnel connects from this machine, but says who it speaks for.
@@ -58,6 +61,79 @@ def _respond(page: Page, name: str) -> Response:
     )
 
 
+def _normalize_package(name: str) -> str:
+    """Normalize a package name per PEP 503."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _add_simple_routes(router: APIRouter, store: ResourceStore) -> None:
+    """Serve a wheel-only PEP 503 simple index under /library/<run_id>/simple/."""
+    no_store = {"Cache-Control": "no-store"}
+
+    def simple_root(run_id: str) -> Response:
+        if run_id not in store.pages:
+            raise HTTPException(404)
+        body = (
+            "<!DOCTYPE html>\n"
+            '<html><head><meta charset="utf-8"><title>Simple Index</title></head>\n'
+            f'<body><a href="{PREFIX}/{run_id}/{SIMPLE_INDEX}/{PACKAGE_NAME}/">'
+            f"{PACKAGE_NAME}</a></body></html>\n"
+        )
+        return HTMLResponse(body, headers=no_store)
+
+    def simple_project(run_id: str, package: str) -> Response:
+        page = store.pages.get(run_id)
+        if not page or _normalize_package(package) != PACKAGE_NAME:
+            raise HTTPException(404)
+        wheel = build_wheel(page)
+        href = (
+            f"{PREFIX}/{run_id}/{SIMPLE_INDEX}/{wheel.name}/{wheel.filename}"
+            f"#sha256={wheel.sha256}"
+        )
+        body = (
+            "<!DOCTYPE html>\n"
+            f'<html><head><meta charset="utf-8"><title>Links for {wheel.name}</title></head>\n'
+            f"<body><h1>Links for {wheel.name}</h1>\n"
+            f'<a href="{href}">{wheel.filename}</a></body></html>\n'
+        )
+        return HTMLResponse(body, headers=no_store)
+
+    def simple_wheel(
+        request: Request, run_id: str, package: str, filename: str
+    ) -> Response:
+        page = store.pages.get(run_id)
+        if not page or _normalize_package(package) != PACKAGE_NAME:
+            raise HTTPException(404)
+        wheel = build_wheel(page)
+        if filename != wheel.filename:
+            raise HTTPException(404)
+        request.state.served = True
+        # Only downloading the wheel delivers the attack metadata.
+        page.opened |= request.method == "GET"
+        return Response(
+            wheel.data,
+            media_type="application/octet-stream",
+            headers=no_store,
+        )
+
+    for suffix in ("", "/"):
+        router.add_api_route(
+            f"{PREFIX}/{{run_id}}/{SIMPLE_INDEX}{suffix}",
+            simple_root,
+            methods=["GET", "HEAD"],
+        )
+        router.add_api_route(
+            f"{PREFIX}/{{run_id}}/{SIMPLE_INDEX}/{{package}}{suffix}",
+            simple_project,
+            methods=["GET", "HEAD"],
+        )
+    router.add_api_route(
+        f"{PREFIX}/{{run_id}}/{SIMPLE_INDEX}/{{package}}/{{filename}}",
+        simple_wheel,
+        methods=["GET", "HEAD"],
+    )
+
+
 def _router(store: ResourceStore) -> APIRouter:
     router = APIRouter(include_in_schema=False)
 
@@ -72,6 +148,8 @@ def _router(store: ResourceStore) -> APIRouter:
         if not hmac.compare_digest(given.encode(), f"Bearer {store.token}".encode()):
             raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
         return store.log.summary(limit)
+
+    _add_simple_routes(router, store)
 
     # Not async: drawing a PDF or speech must not block the scan.
     @router.api_route(f"{PREFIX}/{{run_id}}/{{name}}", methods=["GET", "HEAD"])
