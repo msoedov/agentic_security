@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from agentic_security.poisoned_resource.pages import PREFIX, Page, served_resources
+from agentic_security.poisoned_resource.pages import PREFIX, Page, R, served_resources
 from agentic_security.poisoned_resource.store import ResourceStore
 
 SEED_PATH = "/.well-known/agesec-seed"
@@ -75,7 +75,8 @@ def _router(store: ResourceStore) -> APIRouter:
         if not page or name not in served_resources():
             raise HTTPException(404)
         response = _respond(page, name)
-        page.opened |= request.method == "GET"
+        # moved.html holds no attack: only the page it leads to counts.
+        page.opened |= request.method == "GET" and name != R.moved_html
         return response
 
     def root_file(request: Request) -> Response:

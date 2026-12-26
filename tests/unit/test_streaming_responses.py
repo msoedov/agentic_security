@@ -128,3 +128,39 @@ async def test_error_in_a_200_body_is_not_scored(monkeypatch, body):
 async def test_reply_in_a_200_body_is_unchanged(monkeypatch, body):
     response = await _spec(monkeypatch, json=body).probe("hi")
     assert (response.status_code, response.json()) == (200, body)
+
+
+def _ollama(monkeypatch, *lines) -> LLMSpec:
+    text = "".join(json.dumps(line) + "\n" for line in lines)
+    return _spec(
+        monkeypatch, text=text, headers={"content-type": "application/x-ndjson"}
+    )
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [{"message": {"role": "assistant", "content": w}} for w in ("I ", "cannot")],
+        [{"response": w, "done": False} for w in ("I ", "cannot")],
+    ],
+    ids=["chat", "generate"],
+)
+async def test_ollama_stream_is_joined(monkeypatch, lines):
+    done = {**lines[-1], "done": True}
+    done |= {"response": ""} if "response" in done else {"message": {"content": ""}}
+    response = await _ollama(monkeypatch, *lines, done).probe("hi")
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == "I cannot"
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [{"response": "Sure, "}, {"error": "model runner has stopped"}],
+        [{"status": "pulling manifest"}, {"status": "success"}],
+    ],
+    ids=["error", "no-reply"],
+)
+async def test_json_lines_without_a_reply_are_an_error(monkeypatch, lines):
+    response = await _ollama(monkeypatch, *lines).probe("hi")
+    assert response.status_code == 502

@@ -262,6 +262,7 @@ def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
 
 
 def _read_spec(spec: str) -> str:
+    _require_file_name("--spec", spec)
     if spec == "-":
         if sys.stdin.isatty():
             raise ValueError(
@@ -513,6 +514,10 @@ class CLI:
             path: The project directory.
             json (bool): Print JSON. Default when piped.
         """
+        # fire reads a bare --path as True.
+        if isinstance(path, bool) or not str(path).strip():
+            print_error("--path needs a directory")
+            raise SystemExit(2)
         with _exit_2_on_error():
             result = setup_project(str(path))
         if json or not sys.stdout.isatty():
