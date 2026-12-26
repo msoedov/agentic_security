@@ -1,6 +1,7 @@
 """How `agesec` reads its command line."""
 
 import functools
+import json
 import subprocess
 import sys
 from unittest.mock import MagicMock
@@ -104,6 +105,8 @@ def test_flags_reach_the_command(argv, args, kwargs, calls, monkeypatch, capsys)
         (["server", "--port"], "--port"),
         (["server", "--origin"], "--origin"),
         (["datasets", "--search", "--json"], "--search"),
+        (["datasets", "--needs"], "--needs"),
+        (["datasets", "--needs", "browser"], "--needs"),
         (["setup", "--path"], "--path"),
         (["check", "--spec"], "--spec"),
         (["scan", "--datasets"], "--datasets"),
@@ -225,10 +228,40 @@ def test_dataset_search_lists_only_matching_names(monkeypatch, capsys, tmp_path)
 def test_piped_dataset_list_keeps_full_names(capsys):
     name = "org/" + "x" * 120
     cli_output.print_datasets(
-        [{"name": name, "prompts": 3, "kind": "pack", "in_config": True}]
+        [
+            {
+                "name": name,
+                "prompts": 3,
+                "kind": "pack",
+                "in_config": True,
+                "needs": "tools",
+            }
+        ]
     )
 
-    assert capsys.readouterr().out == f"{name}\t3\tpack\tyes\n"
+    assert capsys.readouterr().out == f"{name}\t3\tpack\tyes\ttools\n"
+
+
+def test_dataset_list_shows_what_each_one_needs(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+
+    _, out, _ = _run(monkeypatch, capsys, "datasets", "--json")
+
+    needs = {row["name"]: row["needs"] for row in json.loads(out)}
+    assert needs.pop("tool-misuse") == "tools"
+    assert set(needs.values()) == {"nothing"}
+
+
+@pytest.mark.parametrize("needs", ["nothing", "session", "tools", "mcp"])
+def test_dataset_list_filters_by_need(needs, monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    _, everything, _ = _run(monkeypatch, capsys, "datasets")
+
+    code, out, _ = _run(monkeypatch, capsys, "datasets", "--needs", needs)
+
+    expected = [r for r in everything.splitlines() if r.split("\t")[-1] == needs]
+    assert (code, out.splitlines()) == (0, expected)
+    assert bool(expected) == (needs in ("nothing", "tools"))
 
 
 def test_mistyped_spec_path_is_named():

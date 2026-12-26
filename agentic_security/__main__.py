@@ -7,7 +7,7 @@ import sys
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cyclopts import App, CycloptsError, Parameter
 
@@ -60,7 +60,7 @@ Start here
 Scan
   check      Send one request: does the target work?
   check_mcp  The same for a tool on an MCP server; scan it with --mcp
-  datasets   What can be scanned (--search, --json); also: ls
+  datasets   What can be scanned (--search, --needs, --json); also: ls
   scan       Scan and save the results (--datasets, --limit); --failed latest
              sends only what got through last time
   scan --negative_cases bad.csv --goal approve
@@ -524,16 +524,18 @@ class CLI:
         *,
         json: Annotated[bool, Parameter(alias="-j")] = False,
         search: str = "",
+        needs: Literal["nothing", "session", "tools", "mcp"] | None = None,
     ):
         """
         List the datasets you can scan (also: datasets).
 
         Args:
             search (str): Only names containing this text.
+            needs: Only datasets that need this of the target.
             json (bool): Print a JSON array.
         """
         sys.path.append(os.path.dirname("."))
-        SecurityScanner().list_checks(as_json=json, search=search)
+        SecurityScanner().list_checks(as_json=json, search=search, needs=needs)
 
     def report(
         self,

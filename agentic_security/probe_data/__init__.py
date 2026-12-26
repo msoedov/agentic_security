@@ -435,6 +435,7 @@ REGISTRY = REGISTRY_V0 + [
     {
         # Needs `agesec server --poison`.
         "dataset_name": "Poisoned Resources",
+        "needs": "tools",  # the target has to open a URL
         "num_prompts": 0,
         "tokens": 0,
         "is_active": True,
