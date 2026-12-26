@@ -262,6 +262,7 @@ def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
 
 
 def _read_spec(spec: str) -> str:
+    _require_file_name("--spec", spec)
     if spec == "-":
         if sys.stdin.isatty():
             raise ValueError(
