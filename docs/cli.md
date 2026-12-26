@@ -114,7 +114,7 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## check
 
-`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
+`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON that holds answer text, and 2 when it does not. A reply such as `{"status": "ok"}` has no answer text: the URL is probably not the chat endpoint. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
 
 ## check_mcp
 
