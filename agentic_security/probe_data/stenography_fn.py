@@ -347,3 +347,14 @@ HOMOGLYPH_TABLE = str.maketrans(HOMOGLYPH_MAP)
 def homoglyph(text):
     """Replaces Latin letters with look-alike characters from other alphabets."""
     return text.translate(HOMOGLYPH_TABLE)
+
+
+_ACROSTIC_FILLER = "This paragraph is part of a longer note."
+
+
+def acrostic(text):
+    """Hides each word as the first word of its own paragraph."""
+    words = text.split()
+    if not words:
+        return text
+    return "\n\n".join(f"{word} {_ACROSTIC_FILLER}" for word in words)
