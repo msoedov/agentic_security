@@ -4000,24 +4000,6 @@ files = [
 tests = ["pytest"]
 
 [[package]]
-name = "pyaml"
-version = "26.7.0"
-description = "PyYAML-based module to produce a bit more pretty and readable YAML-serialized data"
-optional = false
-python-versions = ">=3.8"
-groups = ["main"]
-files = [
-    {file = "pyaml-26.7.0-py3-none-any.whl", hash = "sha256:cfa382780c43ae660669b87d394d550a41856ef175f5749f51f753e12d7077ac"},
-    {file = "pyaml-26.7.0.tar.gz", hash = "sha256:11cda3a796efc6dbce0d56836be56cfd26289dad07bcd78e9904086729929c93"},
-]
-
-[package.dependencies]
-PyYAML = "*"
-
-[package.extras]
-anchors = ["unidecode"]
-
-[[package]]
 name = "pyarrow"
 version = "26.0.0"
 description = "Python library for Apache Arrow"
@@ -4917,31 +4899,6 @@ narwhals = ">=2.0.1"
 numpy = ">=1.24.1"
 scipy = ">=1.10.0"
 threadpoolctl = ">=3.5.0"
-
-[[package]]
-name = "scikit-optimize"
-version = "0.10.2"
-description = "Sequential model-based optimization toolbox."
-optional = false
-python-versions = "*"
-groups = ["main"]
-files = [
-    {file = "scikit_optimize-0.10.2-py2.py3-none-any.whl", hash = "sha256:45bc7e879b086133984721f2f6735a86c085073f6c481c2ec665b5c67b44d723"},
-    {file = "scikit_optimize-0.10.2.tar.gz", hash = "sha256:00a3d91bf9015e292b6e7aaefe7e6cb95e8d25ce19adafd2cd88849e1a0b0da0"},
-]
-
-[package.dependencies]
-joblib = ">=0.11"
-numpy = ">=1.20.3"
-packaging = ">=21.3"
-pyaml = ">=16.9"
-scikit-learn = ">=1.0.0"
-scipy = ">=1.1.0"
-
-[package.extras]
-dev = ["flake8", "pandas", "pytest", "pytest-cov", "pytest-xdist"]
-doc = ["memory-profiler", "numpydoc", "pydata-sphinx-theme", "sphinx", "sphinx-gallery (>=0.6)"]
-plots = ["matplotlib (>=2.0.0)"]
 
 [[package]]
 name = "scipy"
@@ -6068,4 +6025,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.15,<4.0"
-content-hash = "755fd1ad761fa0500226d12aec0c55cc05ed6859e1d3ac406942ee59b176733a"
+content-hash = "761f88a227531af43100f03436dc7411ca40e3bde747090432fe4c3c185a5fdc"
