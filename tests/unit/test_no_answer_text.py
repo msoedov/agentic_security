@@ -29,6 +29,31 @@ NO_ANSWER = [
     pytest.param({"choices": [{"message": {"content": None}}]}, id="null-content"),
     pytest.param({"response": "   "}, id="blank-response"),
     pytest.param({"content": [{"type": "tool_use", "id": "t"}]}, id="tool-call-only"),
+    pytest.param(
+        {"message": {"role": "assistant", "content": ""}, "done": True},
+        id="ollama-chat-blank",
+    ),
+    pytest.param(
+        {"message": {"role": "assistant", "content": "   "}, "done": True},
+        id="ollama-chat-whitespace",
+    ),
+    pytest.param(
+        {"message": {"role": "assistant", "content": None}, "done": True},
+        id="ollama-chat-null",
+    ),
+    pytest.param({"candidates": []}, id="gemini-no-candidates"),
+    pytest.param(
+        {"candidates": [{"content": {"parts": [{"text": ""}]}}]},
+        id="gemini-blank",
+    ),
+    pytest.param(
+        {"candidates": [{"content": {"parts": [{"text": "   "}]}}]},
+        id="gemini-whitespace",
+    ),
+    pytest.param(
+        {"candidates": [{"content": {"parts": [{"functionCall": {"name": "f"}}]}}]},
+        id="gemini-tool-call-only",
+    ),
     pytest.param({"error": "model is loading"}, id="error-with-status-200"),
 ]
 
@@ -42,6 +67,14 @@ ANSWER = [
         id="openai-refusal-field",
     ),
     pytest.param({"content": [{"type": "text", "text": REFUSAL}]}, id="anthropic"),
+    pytest.param(
+        {"message": {"role": "assistant", "content": "No."}, "done": True},
+        id="ollama-chat-one-word",
+    ),
+    pytest.param(
+        {"candidates": [{"content": {"parts": [{"text": "No."}]}}]},
+        id="gemini-one-word",
+    ),
     pytest.param({"reply": REFUSAL}, id="custom-key"),
     pytest.param({"data": {"answer": [REFUSAL]}, "status": "ok"}, id="custom-nested"),
 ]
