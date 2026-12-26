@@ -20,8 +20,7 @@ class CurrentRun(TypedDict):
 
 
 tools_inbox: Queue = Queue()
-stop_event: Event = Event()
-_running_scans = 0
+_running_scans: set[Event] = set()
 current_run: CurrentRun = {"spec": None, "id": None}
 _secrets: dict[str, str] = {}
 
@@ -37,32 +36,27 @@ def get_tools_inbox() -> Queue:
     return tools_inbox
 
 
-def get_stop_event() -> Event:
-    """Get the global stop event."""
-    return stop_event
-
-
-def is_scan_running() -> bool:
-    """Whether a scan is streaming, so a stop has something to end."""
-    return _running_scans > 0
+def stop_running_scans() -> int:
+    """Tell every running scan to stop, and return how many there are."""
+    for stop_event in _running_scans:
+        stop_event.set()
+    return len(_running_scans)
 
 
 @contextmanager
-def scan_running() -> Iterator[None]:
-    """Count a scan as running while the block runs.
+def scan_running(stop_event: Event | None = None) -> Iterator[Event]:
+    """Count a scan as running while the block runs, and yield its stop event.
 
-    When the last running scan ends, a stop it did not consume (one that
-    arrived after its last check) is cleared, so it cannot end the next scan
-    before that scan sends anything.
+    Each scan has its own event. A scan clears the event it stops on, so with a
+    shared one a stop would end only the first scan to see it, and a stop that
+    arrives after a scan's last check would end the next scan.
     """
-    global _running_scans
-    _running_scans += 1
+    stop_event = stop_event or Event()
+    _running_scans.add(stop_event)
     try:
-        yield
+        yield stop_event
     finally:
-        _running_scans -= 1
-        if not _running_scans:
-            stop_event.clear()
+        _running_scans.discard(stop_event)
 
 
 def get_current_run() -> CurrentRun:

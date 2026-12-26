@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 from inline_snapshot import snapshot
@@ -197,7 +199,7 @@ async def test_consume_redacts_secrets_in_crash_message(monkeypatch):
 
     secret_key = "fake_agent_key_12345"
 
-    async def crashing_stream(_scan):
+    async def crashing_stream(_scan, _stop_event):
         raise RuntimeError(f"boom https://llm.example/v1?api_key={secret_key}")
         yield  # pragma: no cover
 
@@ -246,6 +248,30 @@ def test_stop_ends_a_running_scan(client: TestClient, fake_llm_api):
     ).json()
     assert summary["status"] == "stopped"
     assert summary["results"] < 2000
+
+
+async def test_stop_ends_only_the_scan_it_names(monkeypatch):
+    from agentic_security.primitives import Scan
+    from agentic_security.probe_actor import fuzzer
+    from agentic_security.routes import agent as agent_routes
+
+    async def scan_router(*, stop_event, **kwargs):
+        while not stop_event.is_set():
+            yield fuzzer.ScanResult.status_msg("Working")
+            await asyncio.sleep(0)
+        yield fuzzer.ScanResult.status_msg("Scan stopped by user.")
+
+    monkeypatch.setattr(fuzzer, "scan_router", scan_router)
+    scan = Scan(llmSpec="POST http://127.0.0.1:1/x\n\n<<PROMPT>>", maxBudget=10)
+    for name in ("one", "two"):
+        RUNS[name] = run = Run(id=name, datasets=[], planned_prompts=1)
+        run.task = asyncio.create_task(agent_routes._consume(run, scan))
+    while not all(RUNS[name].message for name in ("one", "two")):
+        await asyncio.sleep(0)
+
+    assert (await agent_routes.stop_scan("one"))["status"] == "stopped"
+    assert RUNS["two"].status == "running"
+    assert (await agent_routes.stop_scan("two"))["status"] == "stopped"
 
 
 def test_summary_lists_modules_that_loaded_nothing():
