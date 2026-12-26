@@ -16,7 +16,7 @@ agentic_security server
 
 Open `http://127.0.0.1:8718` in a web browser.
 
-> **NOTE:** The `agentic_security` command without a subcommand does not start the server. It shows the help text.
+> **NOTE:** The `agentic_security` command without a subcommand also starts the server. To show the help text, run `agentic_security --help`.
 
 ## Do a scan from the command line
 
