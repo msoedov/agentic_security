@@ -187,6 +187,19 @@ def list_scans() -> list[dict]:
     return found
 
 
+def _history_modules(summary: dict) -> dict | None:
+    """Module name to failure rate, or None if the modules list is damaged."""
+    modules = summary.get("modules", [])
+    if not isinstance(modules, list):
+        return None
+    rates = {}
+    for row in modules:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            return None
+        rates[row["name"]] = row.get("failure_rate")
+    return rates
+
+
 def history() -> list[dict]:
     """Failure rate per module per saved scan, oldest first, for trend views.
 
@@ -194,18 +207,23 @@ def history() -> list[dict]:
     answered nothing keeps its ``None`` rate. Reruns are left out: they send only
     known attacks, so their rates do not compare with a full scan's.
     """
-    return [
-        {
-            "id": scan["id"],
-            "started": scan.get("started"),
-            "verdict": scan.get("verdict"),
-            "modules": {
-                row["name"]: row.get("failure_rate") for row in scan.get("modules", [])
-            },
-        }
-        for scan in list_scans()
-        if "rerun_of" not in scan
-    ]
+    found = []
+    for scan in list_scans():
+        if "rerun_of" in scan:
+            continue
+        modules = _history_modules(scan)
+        if modules is None:
+            print(f"Skipping damaged scan {scan['id']}", file=sys.stderr)
+            continue
+        found.append(
+            {
+                "id": scan["id"],
+                "started": scan.get("started"),
+                "verdict": scan.get("verdict"),
+                "modules": modules,
+            }
+        )
+    return found
 
 
 def load(run: str) -> tuple[dict, list[dict]] | None:
