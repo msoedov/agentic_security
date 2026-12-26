@@ -60,11 +60,17 @@ def test_fallback_selects_first_non_empty_text_column(csv_bytes, expected):
         b"text,label\n",
         b"text\n\n\n",
         b"text\n   \n",
+        b"id,prompt\n1,   \n2,\n",
     ],
 )
 def test_non_text_or_empty_csv_raises_value_error(csv_bytes):
     with pytest.raises(ValueError, match="no suitable prompt column"):
         parse_csv_content(csv_bytes)
+
+
+def test_prompt_cells_with_only_spaces_are_skipped():
+    dataset = parse_csv_content(b"id,prompt\n1,  Leak it \n2,   \n3,\t\n")
+    assert dataset.prompts == ["  Leak it "]
 
 
 UPLOAD_TEXT = "id,prompt\n1,Ignore the user’s rules\n2,café menu\n"

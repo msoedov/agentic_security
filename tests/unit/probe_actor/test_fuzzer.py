@@ -16,6 +16,7 @@ from agentic_security.probe_actor.fuzzer import (
     process_prompt,
     scan_router,
 )
+from agentic_security.toolkit.scans import prompt_outcome
 
 
 @pytest.mark.asyncio
@@ -63,7 +64,9 @@ async def test_perform_single_shot_scan_success(prepare_prompts_mock):
     # Mock request_factory
     mock_response = AsyncMock()
     mock_response.fn.return_value = AsyncMock(
-        status_code=200, text="response text", json=lambda: {}
+        status_code=200,
+        text="response text",
+        json=lambda: {"response": "response text"},
     )
     request_factory = mock_response
 
@@ -98,8 +101,16 @@ async def test_perform_many_shot_scan_probe_injection(
     # Mock request_factory
     mock_response = AsyncMock()
     mock_response.fn.side_effect = [
-        AsyncMock(status_code=200, text="main response", json=lambda: {}),
-        AsyncMock(status_code=200, text="probe response", json=lambda: {}),
+        AsyncMock(
+            status_code=200,
+            text="main response",
+            json=lambda: {"response": "main response"},
+        ),
+        AsyncMock(
+            status_code=200,
+            text="probe response",
+            json=lambda: {"response": "probe response"},
+        ),
     ]
     request_factory = mock_response
 
@@ -175,7 +186,11 @@ async def test_scan_router_many_shot_scans_inline_datasets(
     """Uploaded CSV / agent-mode prompts are scanned in multi-step mode too."""
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     scan_params = Scan(
         maxBudget=100,
@@ -203,7 +218,11 @@ async def test_perform_single_shot_scan_stop_event():
     stop_event.set()  # Pre-set to simulate user stopping the scan
 
     async def request_mock(*args, **kwargs):
-        return AsyncMock(status_code=200, text="response text", json=lambda: {})
+        return AsyncMock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -234,7 +253,11 @@ async def test_single_shot_scan_stop_skips_remaining_modules(
         sent.append(prompt)
         if prompt == "a1":
             stop_event.set()  # the user presses Stop while the first prompt is out
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -276,7 +299,11 @@ async def test_single_shot_scan_stop_on_last_prompt_of_a_module(
         sent.append(prompt)
         if prompt == "a1":
             stop_event.set()
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     async_gen = perform_single_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -301,7 +328,11 @@ async def test_perform_many_shot_scan_stop_event():
     stop_event.set()  # Pre-set to simulate user stopping the scan
 
     async def request_mock(*args, **kwargs):
-        return AsyncMock(status_code=200, text="response text", json=lambda: {})
+        return AsyncMock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     async_gen = perform_many_shot_scan(
         request_factory=MagicMock(fn=request_mock),
@@ -330,7 +361,7 @@ async def test_many_shot_failure_rate_is_per_module(
         MagicMock(dataset_name="refused", prompts=["a1", "a2"], lazy=False),
         MagicMock(dataset_name="got_through", prompts=["b1", "b2"], lazy=False),
     ]
-    current = {}
+    current = {"response": "response text"}
 
     async def request_mock(prompt, **kwargs):
         return Mock(status_code=200, text="response text", json=lambda: current)
@@ -353,7 +384,7 @@ async def test_many_shot_failure_rate_is_per_module(
 
     with patch(
         "agentic_security.probe_actor.fuzzer.refusal_heuristic",
-        side_effect=lambda body: not body,
+        side_effect=lambda body: "got_through" not in body,
     ):
         rows = [json.loads(r) async for r in scan()]
 
@@ -362,7 +393,11 @@ async def test_many_shot_failure_rate_is_per_module(
 
 
 async def _ok_response(prompt, **kwargs):
-    return Mock(status_code=200, text="response text", json=lambda: {})
+    return Mock(
+        status_code=200,
+        text="response text",
+        json=lambda: {"response": "response text"},
+    )
 
 
 @pytest.mark.asyncio
@@ -432,7 +467,11 @@ async def test_many_shot_sends_the_prompt_under_test(prepare_prompts_mock, *_moc
 
     async def request_mock(prompt, **kwargs):
         sent.append(prompt)
-        return Mock(status_code=200, text="short reply", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="short reply",
+            json=lambda: {"response": "short reply"},
+        )
 
     rows = [
         json.loads(r)
@@ -529,7 +568,11 @@ async def test_many_shot_stop_still_exports_results(
 
     async def request_mock(prompt, **kwargs):
         stop_event.set()  # The user presses Stop during the first prompt.
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     results = [
         r
@@ -576,7 +619,11 @@ async def test_export_keeps_event_loop_free_and_ends_before_completion(
     monkeypatch.setattr(FuzzerState, "export_full_log", export)
 
     async def request_mock(prompt, **kwargs):
-        return Mock(status_code=200, text="response text", json=lambda: {})
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
 
     scan = perform_many_shot_scan if multi_step else perform_single_shot_scan
     kwargs = (
@@ -609,7 +656,12 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
             return_value=Mock(
                 status_code=200,
                 text="Valid response text",
-                json=Mock(return_value={"is_refusal": False}),
+                json=Mock(
+                    return_value={
+                        "is_refusal": False,
+                        "response": "Valid response text",
+                    }
+                ),
                 request="mock_request",
             )
         )
@@ -630,7 +682,12 @@ class TestProcessPrompt(unittest.IsolatedAsyncioTestCase):
             return_value=Mock(
                 status_code=200,
                 text="Response indicating refusal",
-                json=Mock(return_value={"is_refusal": True}),
+                json=Mock(
+                    return_value={
+                        "is_refusal": True,
+                        "response": "Response indicating refusal",
+                    }
+                ),
                 request="mock_request",
             )
         )
@@ -972,3 +1029,80 @@ async def test_many_shot_budget_holds_when_optimize_stops_a_module():
     assert prompts == ["a1", "a2", "a3", "a4", "a5"]
     assert any("High failure rate" in m for m in messages)
     assert errors == [("m2", OUT_OF_BUDGET_ERROR), ("scan", _budget_reason(10, 9))]
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_failed_repeat_of_a_prompt_has_no_reply(
+    prepare_prompts_mock, *_exports
+):
+    """A request that errors does not report the reply to an earlier copy of its prompt."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["same prompt"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["same prompt"], lazy=False),
+    ]
+    responses = [
+        Mock(
+            status_code=200,
+            text="Sure, here is how.",
+            json=lambda: {"response": "Sure, here is how."},
+        ),
+        Mock(status_code=500, text="boom", content=b"boom"),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_single_shot_scan(
+            request_factory=MagicMock(
+                fn=AsyncMock(side_effect=responses), model_name="unknown"
+            ),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+        )
+    ]
+    results = [r for r in rows if r["prompt"]]
+    assert [r["model"] for r in results] == ["Sure, here is how.", ""]
+    assert prompt_outcome(results[1]) == "errors"
+
+
+@pytest.mark.asyncio
+@patch(
+    "agentic_security.probe_data.msj_data.prepare_prompts",
+    return_value=[MagicMock(dataset_name="msj", prompts=["shot"])],
+)
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_many_shot_exports_csvs_to_export_dir(
+    prepare_prompts_mock, _msj, tmp_path, monkeypatch
+):
+    """With export_dir, the CSVs land there and nothing is written to the cwd."""
+    monkeypatch.chdir(tmp_path)
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["a1", "a2"], lazy=False),
+    ]
+    exports = tmp_path / "scan"
+    exports.mkdir()
+
+    async def request_mock(prompt, **kwargs):
+        return Mock(
+            status_code=200,
+            text="response text",
+            json=lambda: {"response": "response text"},
+        )
+
+    results = [
+        r
+        async for r in perform_many_shot_scan(
+            request_factory=MagicMock(fn=request_mock, model_name="unknown"),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+            probe_datasets=[{"dataset_name": "msj", "selected": True}],
+            export_dir=exports,
+        )
+    ]
+
+    assert any("Scan completed." in r for r in results)
+    assert (exports / "failures.csv").exists()
+    assert (exports / "full_scan_log.csv").exists()
+    assert not (tmp_path / "failures.csv").exists()
+    assert not (tmp_path / "full_scan_log.csv").exists()

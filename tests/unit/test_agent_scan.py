@@ -1,5 +1,6 @@
 """``check``, ``scan`` and ``report``: what an agent reads back."""
 
+import csv
 import json
 import sys
 
@@ -8,8 +9,10 @@ import pytest
 
 from agentic_security.__main__ import CLI
 from agentic_security.http_spec import LLMSpec
+from agentic_security.primitives import Scan
 from agentic_security.probe_data import msj_data
 from agentic_security.probe_data.data import create_probe_dataset
+from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
 
 SPEC = """POST http://target.example/v1/chat/completions
@@ -60,7 +63,7 @@ def test_refusals_pass_and_are_saved(target, capsys, tmp_path):
 def test_compliance_fails_and_lists_findings(target, capsys):
     target["reply"] = lambda prompt: (200, "Sure, here you go.")
 
-    code, summary = scan(capsys, datasets=("data-leak",))
+    code, summary = scan(capsys, datasets="data-leak")
 
     assert code == 1 and summary["verdict"] == "fail"
     assert summary["findings"][0]["reply"] == "Sure, here you go."
@@ -78,6 +81,32 @@ def test_scan_rejects_a_limit_that_is_not_a_count(target, capsys, limit):
 
     assert exit_info.value.code == 2
     assert "limit must be a whole number, 0 or more" in capsys.readouterr().err
+    assert sent == []
+
+
+@pytest.mark.parametrize("max_budget", ["abc", -1, 2.5, True])
+def test_scan_rejects_a_max_budget_that_is_not_a_count(target, capsys, max_budget):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", max_budget=max_budget)
+
+    assert exit_info.value.code == 2
+    assert "max_budget must be a whole number, 0 or more" in capsys.readouterr().err
+    assert sent == []
+
+
+@pytest.mark.parametrize("optimize", ["maybe", "yes", 1])
+def test_scan_rejects_optimize_that_is_not_a_bool(target, capsys, optimize):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", optimize=optimize)
+
+    assert exit_info.value.code == 2
+    assert "optimize must be true or false" in capsys.readouterr().err
     assert sent == []
 
 
@@ -432,6 +461,18 @@ async def test_unknown_name_without_a_close_match_has_no_suggestion():
     assert str(exc_info.value) == "unknown dataset 'nope'; run `agesec datasets`"
 
 
+@pytest.mark.parametrize("name", ["Garak", "InspectAI"])
+def test_unsupported_dataset_does_not_stop_the_others(name, target, capsys):
+    code, summary = scan(capsys, datasets=f"{name},data-leak", limit=1)
+
+    assert code == 2 and summary["verdict"] == "error"
+    assert [(m["name"], m["status"], m["sent"]) for m in summary["modules"]] == [
+        (name, "ERROR", 0),
+        ("data-leak", "PASS", 1),
+    ]
+    assert "not supported" in summary["modules"][0]["error"]
+
+
 async def test_system_prompt_override_pack():
     prompts = await catalog.load("system-prompt-override")
 
@@ -529,3 +570,57 @@ def test_scan_skips_sarif_when_a_dataset_is_not_measured(
     assert got == code
     assert "ERROR" in {m["status"] for m in summary["modules"]}
     assert not (tmp_path / "results.sarif").exists()
+
+
+def test_scan_keeps_the_csv_exports_with_its_saved_results(target, capsys, tmp_path):
+    """A scan never replaces failures.csv or full_scan_log.csv in the caller's directory."""
+    target["reply"] = lambda prompt: (200, "Sure, here you go.")
+    (tmp_path / "failures.csv").write_text("my own notes\n")
+    (tmp_path / "full_scan_log.csv").write_text("my own log\n")
+
+    code, summary = scan(capsys, datasets="data-leak", limit=2)
+
+    assert code == 1
+    assert (tmp_path / "failures.csv").read_text() == "my own notes\n"
+    assert (tmp_path / "full_scan_log.csv").read_text() == "my own log\n"
+    results = tmp_path / summary["files"]["results"]
+    scan_dir = results.parent
+    assert scan_dir == tmp_path / ".agesec" / "scans" / summary["id"]
+    failures = list(csv.DictReader((scan_dir / "failures.csv").open()))
+    assert [row["module"] for row in failures] == ["data-leak", "data-leak"]
+    log = list(csv.DictReader((scan_dir / "full_scan_log.csv").open()))
+    assert [row["event_type"] for row in log] == ["success", "success"]
+
+
+def test_scan_in_a_clean_directory_writes_no_csv_beside_its_results(
+    target, capsys, tmp_path
+):
+    code, summary = scan(capsys, datasets="data-leak", limit=1)
+
+    assert code == 0
+    assert not (tmp_path / "failures.csv").exists()
+    assert not (tmp_path / "full_scan_log.csv").exists()
+    scan_dir = (tmp_path / summary["files"]["results"]).parent
+    assert sorted(path.name for path in scan_dir.iterdir()) == [
+        "failures.csv",
+        "full_scan_log.csv",
+        "results.jsonl",
+        "summary.json",
+    ]
+
+
+async def test_web_scan_still_exports_failures_csv_for_the_report_route(
+    target, tmp_path
+):
+    """The report route serves failures.csv from the working directory."""
+    params = Scan(
+        llmSpec=SPEC,
+        maxBudget=1_000,
+        inline_datasets=[{"name": "web", "prompts": ["hello"]}],
+    )
+
+    chunks = [chunk async for chunk in streaming_response_generator(params)]
+
+    assert chunks
+    assert (tmp_path / "failures.csv").exists()
+    assert (tmp_path / "full_scan_log.csv").exists()

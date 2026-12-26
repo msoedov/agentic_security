@@ -124,7 +124,7 @@ that's unclear, ask.
 
 | Path | What lives there |
 | ---- | ---------------- |
-| `agentic_security/__main__.py` | The CLI (fire), run as `agesec` or `agentic_security` |
+| `agentic_security/__main__.py` | The CLI (cyclopts), run as `agesec` or `agentic_security` |
 | `agentic_security/app.py`, `routes/` | FastAPI UI and API; `routes/_specs.py` holds provider presets |
 | `agentic_security/http_spec.py` | Parses raw-HTTP `llmSpec` and substitutes `<<PROMPT>>` |
 | `agentic_security/probe_data/` | Dataset loaders and probe modules (`modules/module_protocol.py`) |

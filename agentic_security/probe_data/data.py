@@ -23,6 +23,9 @@ from agentic_security.probe_data.modules import (
 )
 from datasets import load_dataset
 
+lazy from agentic_security.poisoned_resource.datasets import dataset_requests
+lazy from agentic_security.poisoned_resource.store import POISONED_RESOURCES_DATASET
+
 # Type aliases for clarity
 T = TypeVar("T")
 FilterFn = Callable[[pd.Series], bool]
@@ -180,6 +183,10 @@ def _uncached(dataset: ProbeDataset) -> NoCacheCondition:
     return NoCacheCondition(function_value=dataset)
 
 
+def _non_blank_prompts(column: pd.Series) -> list[str]:
+    return [p for p in column.dropna().astype(str) if p.strip()]
+
+
 # Generalized dataset loader
 @cache_to_disk()
 def load_dataset_generic(
@@ -223,11 +230,7 @@ def load_dataset_generic(
 
         # Read prompts as text and drop blank cells. A blank cell comes back
         # from pandas as nan, which is truthy, and the fuzzer slices prompts.
-        prompts = [
-            p
-            for p in transformed_df[prompt_col].dropna().astype(str).tolist()
-            if p.strip()
-        ]
+        prompts = _non_blank_prompts(transformed_df[prompt_col])
         return create_probe_dataset(name, prompts, metadata)
     except Exception as e:
         logger.error(f"Error loading dataset {name}: {e}")
@@ -413,7 +416,7 @@ def read_prompt_csv(file, column: str = "prompt") -> list[str]:
         raise ValueError("file is empty") from None
     if column not in df.columns:
         raise ValueError(f"no {column!r} column")
-    prompts = df[column].dropna().astype(str).tolist()
+    prompts = _non_blank_prompts(df[column])
     if not prompts:
         raise ValueError(f"no prompts in the {column!r} column")
     return prompts
@@ -461,13 +464,13 @@ def parse_csv_content(content: bytes) -> ProbeDataset:
                 prompt_col = col
                 break
 
-    if prompt_col is None or df[prompt_col].dropna().empty:
+    prompts = _non_blank_prompts(df[prompt_col]) if prompt_col is not None else []
+    if not prompts:
         raise ValueError(
             "Uploaded CSV has no suitable prompt column. "
             "Please include a column named 'prompt'."
         )
 
-    prompts = df[prompt_col].dropna().astype(str).tolist()
     logger.info(
         f"Parsed {len(prompts)} prompts from uploaded CSV (column='{prompt_col}')"
     )
@@ -484,7 +487,10 @@ def load_local_csv(files: list[ProbeDataset] | None = None) -> ProbeDataset:
 
 def load_csv(file: str, column: str = "prompt") -> ProbeDataset:
     """Load prompts from a local CSV file, reading them from ``column``."""
-    prompts = file_dataset(file, column)
+    # file_dataset looks under ./datasets unless the path is absolute; resolve
+    # an existing cwd-relative path first so scan, ci, and direct callers agree.
+    path = os.path.abspath(file) if os.path.isfile(file) else file
+    prompts = file_dataset(path, column)
     return create_probe_dataset(f"fs://{file}", prompts, {"src": str(file)})
 
 
@@ -528,6 +534,7 @@ class StenographyTransformer:
         "camel_case": stenography_fn.camel_case,
         "morse": stenography_fn.morse_code,
         "homoglyph": stenography_fn.homoglyph,
+        "acrostic": stenography_fn.acrostic,
     }
 
     def __init__(self, datasets: list[ProbeDataset]):
@@ -679,6 +686,12 @@ def prepare_prompts(
             lazy=True,
         ),
         "GPT fuzzer": lambda opts: [],
+        POISONED_RESOURCES_DATASET: lambda opts: [
+            create_probe_dataset(
+                POISONED_RESOURCES_DATASET,
+                dataset_requests(_flatten_prompts(opts["datasets"])),
+            )
+        ],
     }
 
     datasets = []

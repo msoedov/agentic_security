@@ -62,6 +62,9 @@ spending money. To exercise a real SDK, use the `fake_llm_api` fixture: a
 localhost OpenAI- and Anthropic-compatible server (`tests/fakes/fake_llm_api.py`)
 that records request bodies and header *names*, never header values.
 
+A test of the default tier that looks up any other host than localhost fails
+(`conftest.py`). Stub the request, for example with `httpx.MockTransport`.
+
 ## Recipes
 
 **A new provider preset** (the most common PR) touches three files. Copy the

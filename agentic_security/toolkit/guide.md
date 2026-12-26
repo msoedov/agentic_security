@@ -20,7 +20,8 @@ user input goes. Reference secrets as `$ENV_VAR`; never paste a key.
     {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 
 The response must be JSON or a server-sent event stream (`"stream": true`;
-OpenAI, Anthropic and Gemini shapes). A local or mock server works the same way:
+OpenAI, Anthropic and Gemini shapes). A body with an `error` and no reply counts
+as an error, even with HTTP status 200. A local or mock server works the same way:
 put its URL, key and model in the file.
 
 ### MCP servers
@@ -75,6 +76,17 @@ the scan used up `--max_budget` before it sent every prompt).
 
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.
+If the path cannot be written, `scan` prints one line and exits 2. The scan
+results are still saved.
+
+### Attacks inside web pages and files
+
+    agesec scan --spec target.http --datasets jailbreak --poison
+
+For a target that opens URLs. Each prompt is served in a page, feed, PDF or other
+file, and the target is asked to read it. `--limit` applies as usual. A remote target needs a tunnel to port 8719 and
+`--poison-domain <host>`. In the results, `page_prompt` is the attack. An error
+means that the target did not open the resource: do not report it as a pass.
 
 ### Retest what got through
 

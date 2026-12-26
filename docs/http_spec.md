@@ -18,13 +18,13 @@ Content-Type: application/json
 - Line 1 is the method and the URL. The URL must start with `http://` or `https://`.
 - The next lines are headers, one `Name: value` on each line.
 - An empty line comes after the headers.
-- The remaining lines are the body.
+- The remaining lines are the body. A text spec's body must contain `<<PROMPT>>`; without it every request would send the same fixed message, so `LLMSpec.from_string` rejects the spec. Image, audio and multipart file specs use their own placeholder (or none) and are left alone.
 
 ## Placeholders
 
 | Placeholder | Replaced with | Modality |
 | --- | --- | --- |
-| `<<PROMPT>>` | The attack prompt, escaped for JSON. | Text |
+| `<<PROMPT>>` | The attack prompt, escaped for JSON or a form. | Text |
 | `<<BASE64_IMAGE>>` | A data URL: `data:image/jpeg;base64,...` | Image |
 | `<<BASE64_AUDIO>>` | A data URL: `data:audio/mpeg;base64,...` | Audio |
 
@@ -36,9 +36,20 @@ The scanner sets the modality from the placeholders in the body:
 
 > **CAUTION:** The image and audio values already start with `data:...;base64,`. Do not write this prefix in the spec. Use `"url": "<<BASE64_IMAGE>>"`.
 
+When the spec has `Content-Type: application/x-www-form-urlencoded`, the scanner URL-encodes each value instead of escaping it for JSON. Write the body as form fields, for example `message=<<PROMPT>>&lang=en`.
+
+## Streamed replies
+
+The scanner reads a streamed reply to the end and scores the joined text. It knows two formats:
+
+- Server-sent events (`text/event-stream`) from OpenAI, Anthropic and Gemini.
+- JSON lines (`application/x-ndjson`) from Ollama's `/api/chat` and `/api/generate`. Ollama streams unless the body has `"stream": false`.
+
+A stream that reports an error, or that holds no reply text in a known format, counts as an error.
+
 ## Secrets
 
-In a web server scan, the tool replaces `$NAME` in the body with a secret value. The value comes from `NAME` in the `[secrets]` section. Refer to [Configuration](configuration.md). The tool does not replace names in the URL or in the headers.
+In a web server scan, the tool replaces `$NAME` in the URL, header values and body with a non-empty secret value. The value comes from `NAME` in the `[secrets]` section. Refer to [Configuration](configuration.md). Without a value, `$NAME` stays as text; safe mode rejects the spec.
 
 ## File uploads
 

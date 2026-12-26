@@ -15,6 +15,10 @@ KEEP_ENV = {
     "TMPDIR",
     "TERM",
     "DISK_CACHE_DIR",
+    # Windows: sockets and TLS need the first, the home directory the second.
+    # os.environ has upper-case names there.
+    "SYSTEMROOT",
+    "USERPROFILE",
 }
 
 

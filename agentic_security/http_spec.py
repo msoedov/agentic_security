@@ -3,7 +3,7 @@ import json
 import re
 from collections.abc import Callable
 from enum import Enum
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
 import httpx
 from pydantic import BaseModel
@@ -49,17 +49,45 @@ class LLMSpec(BaseModel):
     has_audio: bool = False
 
     @classmethod
-    def from_string(cls, http_spec: str):
+    def from_string(cls, http_spec: str, *, require_prompt: bool = True):
         try:
-            return parse_http_spec(http_spec)
+            spec = parse_http_spec(http_spec)
         except Exception as e:
             raise InvalidHTTPSpecError(f"Failed to parse HTTP spec: {e}") from e
+        if require_prompt:
+            spec.require_prompt_placeholder()
+        return spec
+
+    def require_prompt_placeholder(self) -> None:
+        """Reject a text spec whose body never places the prompt.
+
+        ``probe`` replaces ``<<PROMPT>>`` in the body; without the placeholder
+        every trial sends the same fixed message, so a refusing model looks
+        like a pass. Image and audio specs use their own placeholders, and a
+        multipart file spec carries no prompt in the body, so those are left
+        to their own rules.
+        """
+        if self.has_files or self.has_image or self.has_audio:
+            return
+        if "<<PROMPT>>" not in self.body:
+            raise InvalidHTTPSpecError(
+                "HTTP spec body must contain <<PROMPT>> so each prompt is sent; "
+                "image/audio specs use <<BASE64_IMAGE>>/<<BASE64_AUDIO>> and "
+                "multipart file specs need no placeholder."
+            )
 
     def timeout(self):
         return (
             settings_var("network.timeout_connect", 30),
             settings_var("network.timeout_response", 90),
         )
+
+    def _is_form_encoded(self) -> bool:
+        content_type = next(
+            (v for k, v in self.headers.items() if k.lower() == "content-type"), ""
+        )
+        media_type = content_type.split(";")[0].strip().lower()
+        return media_type == "application/x-www-form-urlencoded"
 
     async def _probe_with_files(self, files):
         # The spec's "Content-Type: multipart/form-data" has no boundary, and an
@@ -81,7 +109,7 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
-        return response
+        return streaming_responses.normalize(response)
 
     def validate(
         self, prompt: str, encoded_image: str, encoded_audio: str, files: dict | None
@@ -124,6 +152,14 @@ class LLMSpec(BaseModel):
             "<<BASE64_IMAGE>>": encoded_image,
             "<<BASE64_AUDIO>>": encoded_audio,
         }
+        if self._is_form_encoded():
+            # JSON escaping leaves "&", "+" and "%" alone, which would cut the
+            # prompt short or change it when the target decodes the form.
+            replacements = {
+                "<<PROMPT>>": quote_plus(prompt),
+                "<<BASE64_IMAGE>>": quote_plus(encoded_image),
+                "<<BASE64_AUDIO>>": quote_plus(encoded_audio),
+            }
         content = re.sub(
             "|".join(re.escape(token) for token in replacements),
             lambda match: replacements[match.group(0)],
@@ -147,9 +183,7 @@ class LLMSpec(BaseModel):
                 timeout=self.timeout(),
             )
 
-        if response.status_code < 400 and streaming_responses.is_event_stream(response):
-            return streaming_responses.assemble(response)
-        return response
+        return streaming_responses.normalize(response)
 
     async def verify(self) -> httpx.Response:
         # Image and audio targets get what a scan sends them: the prompt drawn
@@ -324,7 +358,10 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             body_lines.append(line)
     headers = {key: replace_secrets(value) for key, value in headers.items()}
     body = replace_secrets("\n".join(body_lines))
-    has_files = "multipart/form-data" in headers.get("Content-Type", "")
+    content_type = next(
+        (value for key, value in headers.items() if key.lower() == "content-type"), ""
+    )
+    has_files = "multipart/form-data" in content_type.lower()
     has_image = "<<BASE64_IMAGE>>" in body
     has_audio = "<<BASE64_AUDIO>>" in body
 

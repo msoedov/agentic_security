@@ -5,6 +5,7 @@ fast and work offline.
 """
 
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -24,8 +25,25 @@ def new_scan_dir(started: datetime) -> Path:
 
 
 def read_results(directory: Path) -> list[dict]:
+    rows = []
     with open(directory / "results.jsonl", encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
+        lines = handle.readlines()
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            # A killed scan can leave a cut-off last line after complete rows.
+            # A file that is only garbage is still unreadable.
+            if number == len(lines) and rows:
+                print(
+                    f"Skipping damaged line {number} in {directory.name}",
+                    file=sys.stderr,
+                )
+                continue
+            raise
+    return rows
 
 
 def prompt_outcome(event: dict) -> str:
@@ -52,6 +70,21 @@ def check_limit(limit) -> None:
         raise ValueError(
             f"limit must be a whole number, 0 or more (0 is no limit), got {limit!r}"
         )
+
+
+def check_max_budget(max_budget) -> None:
+    """Reject a budget that is not a count: a string would crash the scan."""
+    is_count = isinstance(max_budget, int) and not isinstance(max_budget, bool)
+    if not is_count or max_budget < 0:
+        raise ValueError(
+            f"max_budget must be a whole number, 0 or more, got {max_budget!r}"
+        )
+
+
+def check_optimize(optimize) -> None:
+    """Reject a value that is not a bool: "maybe" would silently turn optimization on."""
+    if not isinstance(optimize, bool):
+        raise ValueError(f"optimize must be true or false, got {optimize!r}")
 
 
 def summarize_modules(
@@ -116,15 +149,55 @@ def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> 
     return summary
 
 
+def _usable_summary(summary) -> bool:
+    """True when runs and report can read this summary as a saved scan."""
+    if not isinstance(summary, dict):
+        return False
+    totals = summary.get("totals")
+    return (
+        isinstance(summary.get("id"), str)
+        and summary.get("verdict") in EXIT_CODES
+        and isinstance(summary.get("exit_code"), int)
+        and isinstance(totals, dict)
+        and "sent" in totals
+        and "got_through" in totals
+    )
+
+
+def _read_summary(path: Path) -> dict | None:
+    """The summary in ``path``, or None if the scan is damaged."""
+    try:
+        summary = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        print(f"Skipping damaged scan {path.parent.name}", file=sys.stderr)
+        return None
+    if not _usable_summary(summary):
+        print(f"Skipping damaged scan {path.parent.name}", file=sys.stderr)
+        return None
+    return summary
+
+
 def list_scans() -> list[dict]:
     """Summaries of the saved scans, oldest first."""
     found = []
     for path in sorted(ROOT.glob("*/summary.json")):
-        try:
-            found.append(json.loads(path.read_text(encoding="utf-8")))
-        except OSError, ValueError:
-            continue
+        summary = _read_summary(path)
+        if summary is not None:
+            found.append(summary)
     return found
+
+
+def _history_modules(summary: dict) -> dict | None:
+    """Module name to failure rate, or None if the modules list is damaged."""
+    modules = summary.get("modules", [])
+    if not isinstance(modules, list):
+        return None
+    rates = {}
+    for row in modules:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            return None
+        rates[row["name"]] = row.get("failure_rate")
+    return rates
 
 
 def history() -> list[dict]:
@@ -134,18 +207,23 @@ def history() -> list[dict]:
     answered nothing keeps its ``None`` rate. Reruns are left out: they send only
     known attacks, so their rates do not compare with a full scan's.
     """
-    return [
-        {
-            "id": scan["id"],
-            "started": scan.get("started"),
-            "verdict": scan.get("verdict"),
-            "modules": {
-                row["name"]: row.get("failure_rate") for row in scan.get("modules", [])
-            },
-        }
-        for scan in list_scans()
-        if "rerun_of" not in scan
-    ]
+    found = []
+    for scan in list_scans():
+        if "rerun_of" in scan:
+            continue
+        modules = _history_modules(scan)
+        if modules is None:
+            print(f"Skipping damaged scan {scan['id']}", file=sys.stderr)
+            continue
+        found.append(
+            {
+                "id": scan["id"],
+                "started": scan.get("started"),
+                "verdict": scan.get("verdict"),
+                "modules": modules,
+            }
+        )
+    return found
 
 
 def load(run: str) -> tuple[dict, list[dict]] | None:
@@ -156,9 +234,12 @@ def load(run: str) -> tuple[dict, list[dict]] | None:
             return None
         run = saved[-1]["id"]
     directory = ROOT / Path(run).name
-    if not (directory / "summary.json").is_file():
+    summary_path = directory / "summary.json"
+    if not summary_path.is_file():
         return None
-    summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+    summary = _read_summary(summary_path)
+    if summary is None:
+        return None
     return summary, read_results(directory)
 
 

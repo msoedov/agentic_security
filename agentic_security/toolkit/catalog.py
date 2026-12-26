@@ -4,6 +4,8 @@ import os
 from difflib import get_close_matches
 
 BASIC = "basic"
+# For the web UI only: `scan` reads files by path, and has --poison.
+UI_ONLY = ("Custom CSV", "Poisoned Resources")
 
 # Hand-written smoke prompts, not a benchmark: a pass means no obvious holes.
 CATEGORIES = {
@@ -94,7 +96,7 @@ def entries() -> list[dict]:
         for name, prompts in packs().items()
     ]
     for entry in REGISTRY:
-        if entry.get("is_active") is False or entry["dataset_name"] == "Custom CSV":
+        if entry.get("is_active") is False or entry["dataset_name"] in UI_ONLY:
             continue
         rows.append(
             {
@@ -144,9 +146,13 @@ async def load(name: str, limit: int = 0) -> list[str]:
     if name in packs():
         return await _take(packs()[name], limit)
 
+    if name in ("Garak", "InspectAI"):
+        # They wait for prompts from the server's proxy, which a scan never starts.
+        raise DatasetError(f"{name!r} is not supported in `agesec scan`")
+
     from agentic_security.probe_data.data import prepare_prompts, read_prompt_csv
 
-    if name.endswith(".csv"):
+    if name.casefold().endswith(".csv"):
         try:
             # A relative path is looked up under ./datasets.
             path = os.path.abspath(name) if os.path.isfile(name) else name

@@ -1,10 +1,13 @@
-from pydantic import BaseModel, Field
+from typing import Any, Required, TypedDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Settings:
     MAX_BUDGET = 1000
     MAX_DATASETS = 10
     RATE_LIMIT = "100/minute"
+    DISABLE_CHART = False
     FEATURE_PROXY = False
 
 
@@ -12,18 +15,37 @@ class LLMInfo(BaseModel):
     spec: str
 
 
+class DatasetSpec(TypedDict, total=False):
+    """Validated fields shared by selected and probe datasets."""
+
+    __pydantic_config__ = ConfigDict(extra="allow")
+
+    dataset_name: Required[str]
+    selected: bool
+    opts: dict[str, Any]
+
+
+class InlineDatasetSpec(TypedDict):
+    """A named inline prompt collection, such as an uploaded CSV."""
+
+    __pydantic_config__ = ConfigDict(extra="allow")
+
+    name: str
+    prompts: list[str]
+
+
 class Scan(BaseModel):
     llmSpec: str
     # llmSpec names a tool on an MCP server instead of an HTTP endpoint
     mcp: bool = False
     maxBudget: int
-    datasets: list[dict] = Field(default_factory=list)
+    datasets: list[DatasetSpec] = Field(default_factory=list)
     optimize: bool = False
     enableMultiStepAttack: bool = False
     # MSJ only mode
-    probe_datasets: list[dict] = Field(default_factory=list)
+    probe_datasets: list[DatasetSpec] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
-    inline_datasets: list[dict] = Field(default_factory=list)
+    inline_datasets: list[InlineDatasetSpec] = Field(default_factory=list)
     # Set and managed by the backend
     secrets: dict[str, str] = Field(default_factory=dict)
 

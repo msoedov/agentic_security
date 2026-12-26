@@ -167,6 +167,44 @@ def test_redact_body_leaves_other_bodies_unchanged(body):
     assert redact_body(body) == body
 
 
+@pytest.mark.parametrize(
+    "reply,masked",
+    [
+        # The arguments of a tool call are JSON inside a JSON string.
+        (
+            json.dumps({"url": f"https://example.com/?token={KEY}", "limit": 5}),
+            json.dumps({"url": "https://example.com/?token=***", "limit": 5}),
+        ),
+        (
+            f'Open "https://example.com/?token={KEY}" now.',
+            'Open "https://example.com/?token=***" now.',
+        ),
+        (
+            f"See https://example.com/?token={KEY}\nThen restart it.",
+            "See https://example.com/?token=***\nThen restart it.",
+        ),
+        (f"x-api-key: {KEY}\nHello there", "x-api-key: ***\nHello there"),
+    ],
+)
+def test_redact_body_keeps_what_follows_a_masked_value(reply, masked):
+    body = json.dumps({"choices": [{"message": {"content": reply}}]})
+    data = json.loads(redact_body(body))
+    assert data["choices"][0]["message"]["content"] == masked
+
+
+def test_redact_body_keeps_json_valid_when_a_key_holds_an_escape():
+    """The name and the value are separate strings, so the raw text is matched."""
+    key = "FAKE0123456789ab"  # no known shape, so only the name gives it away
+    for value, masked in [(f'{key}"', '***"'), (f"{key}\\", "***")]:
+        body = json.dumps({"x-api-key": value})
+        assert json.loads(redact_body(body)) == {"x-api-key": masked}
+
+
+def test_redact_body_masks_all_of_a_header_value():
+    body = json.dumps({"x-api-key": f"?token={KEY}\nFAKE0123456789ab"})
+    assert json.loads(redact_body(body)) == {"x-api-key": "***"}
+
+
 def test_redact_body_masks_plain_text():
     assert redact_body(f"Bad Gateway: {KEY}") == "Bad Gateway: ***"
 

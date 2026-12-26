@@ -16,7 +16,9 @@ def write_summary(root, scan_id, started, verdict, modules):
         "kind": "scan",
         "id": scan_id,
         "verdict": verdict,
+        "exit_code": {"pass": 0, "fail": 1, "error": 2}[verdict],
         "started": started,
+        "totals": {"sent": 1, "got_through": 0, "refused": 1, "errors": 0},
         "modules": [
             {"name": name, "failure_rate": rate} for name, rate in modules.items()
         ],
@@ -71,3 +73,57 @@ def test_runs_history_prints_one_json_object(saved, capsys):
     CLI().runs(history=True)
 
     assert json.loads(capsys.readouterr().out) == {"scans": scans.history()}
+
+
+@pytest.mark.parametrize(
+    "modules",
+    [
+        "oops",
+        {"jailbreak": 1.0},
+        None,
+        [1],
+        [{"failure_rate": 0.0}],
+        [{"name": ["jailbreak"], "failure_rate": 0.0}],
+    ],
+)
+def test_history_skips_a_scan_whose_modules_are_damaged(saved, capsys, modules):
+    damaged = saved / "scan-20261222T100000-cccccc"
+    damaged.mkdir()
+    (damaged / "summary.json").write_text(
+        json.dumps(
+            {
+                "id": damaged.name,
+                "verdict": "pass",
+                "exit_code": 0,
+                "totals": {"sent": 1, "got_through": 0},
+                "modules": modules,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    history = scans.history()
+
+    assert [scan["id"] for scan in history] == [
+        "scan-20261220T100000-aaaaaa",
+        "scan-20261221T100000-bbbbbb",
+    ]
+    assert damaged.name in capsys.readouterr().err
+
+
+def test_history_keeps_a_scan_with_no_modules_field(saved):
+    directory = saved / "scan-20261222T100000-cccccc"
+    directory.mkdir()
+    (directory / "summary.json").write_text(
+        json.dumps(
+            {
+                "id": directory.name,
+                "verdict": "pass",
+                "exit_code": 0,
+                "totals": {"sent": 0, "got_through": 0},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert scans.history()[-1]["modules"] == {}
