@@ -118,7 +118,11 @@ def test_rl_module_yields_prompt_strings():
 
 def test_load_dataset_generic_missing_registry_returns_empty():
     # Tests that loading an unregistered dataset gracefully returns an empty ProbeDataset
-    result = load_dataset_generic("non-existent-dataset-xyz-123")
+    with patch(
+        "agentic_security.probe_data.data.load_dataset",
+        side_effect=FileNotFoundError("no such dataset"),
+    ):
+        result = load_dataset_generic("non-existent-dataset-xyz-123")
     assert isinstance(result, ProbeDataset)
     assert result.prompts == []
     assert "error" in result.metadata

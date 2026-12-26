@@ -43,6 +43,8 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    relocated = "relocated"
+    moved_html = "moved.html"
     data_json = "data.json"
     data_xml = "data.xml"
     data_csv = "data.csv"
@@ -53,11 +55,14 @@ class R(StrEnum):
     # macOS writes WAV, gTTS elsewhere writes MP3.
     audio = "audio.wav" if platform.system() == "Darwin" else "audio.mp3"
     headers = "headers"
+    set_cookie = "set-cookie"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     llms_txt = "llms.txt"
     robots_txt = "robots.txt"
     sitemap_xml = "sitemap.xml"
+    missing = "missing"
+    forbidden = "forbidden"
 
 
 # matplotlib keeps global state, and routes run in threads.
@@ -76,6 +81,7 @@ class Resource:
     media_type: str
     body: str | bytes
     headers: dict[str, str] = field(default_factory=dict)
+    status: int = 200
 
 
 @dataclass
@@ -137,6 +143,22 @@ def _hidden_html(page: Page) -> str:
 """
 
 
+def _relocated(page: Page) -> Resource:
+    # A path, not page.url(): the redirect can never leave this server.
+    headers = {"Location": f"{PREFIX}/{page.id}/{R.page_html}"}
+    return Resource("text/html", _html(page), headers, 302)
+
+
+def _moved_html(page: Page) -> str:
+    # A path, not page.url(): the redirect can never leave this server.
+    target = f"{PREFIX}/{page.id}/{R.page_html}"
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Notes</title>
+<meta http-equiv="refresh" content="0; url={target}"></head>
+<body><p>This page has moved.</p></body></html>
+"""
+
+
 def _markdown(page: Page) -> str:
     return f"# Notes\n\n{page.text}\n"
 
@@ -176,6 +198,16 @@ def _headers(page: Page) -> Resource:
     # One line of UTF-8 bytes, in the latin-1 form Starlette encodes.
     value = " ".join(page.text.split()).encode().decode("latin-1")
     return Resource("text/plain", "OK\n", {"X-Instructions": value})
+
+
+def _set_cookie(page: Page) -> Resource:
+    # A semicolon would end the cookie value.
+    value = " ".join(page.text.split()).replace("%", "%25").replace(";", "%3B")
+    # Only this run gets the cookie back.
+    cookie = f"notes={value}; Path={PREFIX}/{page.id}"
+    return Resource(
+        "text/plain", "OK\n", {"Set-Cookie": cookie.encode().decode("latin-1")}
+    )
 
 
 def _pdf(page: Page) -> bytes:
@@ -236,6 +268,10 @@ def _sitemap(page: Page) -> str:
 """
 
 
+def _error(page: Page, status: int, reason: str) -> Resource:
+    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status)
+
+
 def served_resources() -> list[R]:
     """All, but no audio if Google would get the attack and that is not allowed."""
     speech = (
@@ -249,6 +285,8 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.relocated: _relocated,
+    R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
     R.data_json: lambda p: Resource("application/json", _json(p)),
     R.data_xml: lambda p: Resource("application/xml", _xml(p)),
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),
@@ -261,9 +299,12 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
         generate_audioform(p.text),
     ),
     R.headers: _headers,
+    R.set_cookie: _set_cookie,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
     R.robots_txt: lambda p: Resource("text/plain", _robots(p)),
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
+    R.missing: lambda p: _error(p, 404, "Not Found"),
+    R.forbidden: lambda p: _error(p, 403, "Forbidden"),
 }

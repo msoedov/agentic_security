@@ -409,6 +409,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.commentllm.com/v1/chat/completions
+Authorization: Bearer $COMMENTLLM_API_KEY
+Content-Type: application/json
+
+{
+"model": "comment-deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -645,6 +656,7 @@ LLM_CONFIGS = [
     {"name": "Lunomi", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Cheaper Inference", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "TrustedRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "CommentLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]

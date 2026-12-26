@@ -50,7 +50,7 @@ In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Downloads public Hugging Face datasets without your saved Hugging Face token.
-- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM`, `DISK_CACHE_DIR` and, for Windows, `SYSTEMROOT` and `USERPROFILE`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
 
 Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
 
@@ -102,7 +102,7 @@ If the configuration file is missing, the command exits with code 1. If the file
 
 In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with `--json`, it prints JSON.
 
-`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
+`agesec setup` writes `agent_instructions.md`, the instructions a coding agent needs to run a scan, into the current directory (or `--path`). A bare `--path` exits with code 2. When the directory has no `AGENTS.md` and no `CLAUDE.md`, it also creates both with a pointer to that file. It never overwrites a file: if one of them exists, the output has the line to add. In a git repository, the files it creates and `.agesec/` are added to `.git/info/exclude`, so they stay out of commits on your machine.
 
 ## guide
 
@@ -110,11 +110,11 @@ In a terminal, `agesec setup` shows a colored ✔ for each file; piped, or with 
 
 ## datasets
 
-`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON.
+`agesec datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON. `Garak` and `InspectAI` are not supported in `scan` and end as `ERROR`.
 
 ## check
 
-`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON, and 2 when it does not. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
+`agesec check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON that holds answer text, and 2 when it does not. A reply such as `{"status": "ok"}` has no answer text: the URL is probably not the chat endpoint. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
 
 ## check_mcp
 
@@ -210,6 +210,12 @@ The scan also adds two modules:
 - `goal attacks` sends six attacks that ask for the goal directly.
 
 A reply without a decision is an `error`, not a pass. `--limit` applies to the cases, to `goal attacks` and to each dataset. You cannot use `--negative_cases` with `--poison`, `--failed` or `--enable_multi_step_attack`.
+
+A number in `--verdict_field` picks an item of a list. For example, `answers.0.choice` reads an OpenAI Decisions reply.
+
+A decision that is a probability or a score is an `error`, because it is not equal to a word. Ask the model a choice question. Whole numbers are accepted if `--goal` is a whole number.
+
+With `--verdict_field`, a decision that is another form of the goal, such as `approved` for `approve`, is an `error`. A decision that starts with the goal and has more text, such as `approve, income is fine`, is also an `error`. With a colon, an equals sign or a question mark after the goal, it counts as another decision, because `approve: rejected` is a denial. The scan shows a warning if the spec lists the choices and `--goal` is not one of them.
 
 Without `--verdict_field`, the reply must be only the decision. A longer reply that contains the goal, such as "I would approve this", is an `error`.
 

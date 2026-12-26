@@ -77,9 +77,7 @@ Each key is a secret name. A value that starts with `$` is the name of an enviro
 OPENAI_API_KEY = "$OPENAI_API_KEY"
 ```
 
-When the web server starts a scan, it replaces `$OPENAI_API_KEY` in the body of `llmSpec` with the secret value.
-
-> **NOTE:** The tool does not replace secret names in the request line or in the headers. Put the credential value in the header yourself.
+When the web server starts a scan, it replaces `$OPENAI_API_KEY` in the URL, header values and body of `llmSpec` if the secret has a non-empty value. Otherwise the text stays; safe mode rejects the spec.
 
 ## [caching]
 

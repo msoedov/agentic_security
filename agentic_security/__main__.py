@@ -208,6 +208,18 @@ def _decision_test(cases: str, goal: str, field: str, limit: int):
         return rule, asyncio.run(catalog.load(cases, limit))
 
 
+def _warn_unknown_goal(spec_text: str, goal: str):
+    """A misspelled goal is never decided, so it would pass every scan."""
+    choices = decision_tests.declared_choices(spec_text)
+    if choices and goal.strip().strip(".").casefold() not in choices:
+        print(
+            f"Warning: --goal {goal!r} is not a choice in the spec "
+            f"({', '.join(sorted(choices))}). Check the spelling: a decision that "
+            "the model cannot give passes every case.",
+            file=sys.stderr,
+        )
+
+
 def _load_failed(run: str) -> tuple[dict, list[dict]]:
     """A saved scan's summary and rows, or exit 2 if they cannot be used."""
     try:
@@ -250,6 +262,7 @@ def _explain_rerun(summary: dict, rows: list[dict]) -> bool:
 
 
 def _read_spec(spec: str) -> str:
+    _require_file_name("--spec", spec)
     if spec == "-":
         if sys.stdin.isatty():
             raise ValueError(
@@ -501,6 +514,10 @@ class CLI:
             path: The project directory.
             json (bool): Print JSON. Default when piped.
         """
+        # fire reads a bare --path as True.
+        if isinstance(path, bool) or not str(path).strip():
+            print_error("--path needs a directory")
+            raise SystemExit(2)
         with _exit_2_on_error():
             result = setup_project(str(path))
         if json or not sys.stdout.isatty():
@@ -666,6 +683,8 @@ class CLI:
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
         with _target(spec, mcp) as llm_spec:
+            if cases:
+                _warn_unknown_goal(llm_spec, decision.goal)
             _quiet_dataset_bars()
             _errors_only()
             progress = None if quiet else cli_output.Progress()

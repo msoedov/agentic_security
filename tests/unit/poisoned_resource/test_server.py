@@ -6,6 +6,8 @@ import re
 import socket
 import sys
 import zipfile
+from html import unescape
+from urllib.parse import unquote
 from xml.etree import ElementTree
 
 import httpx
@@ -74,6 +76,12 @@ def scan_store(monkeypatch):
     return resource_store
 
 
+@pytest.fixture
+def unstarted_app(monkeypatch):
+    """Let `server` set up the shared app after another test has started it."""
+    monkeypatch.setattr("agentic_security.__main__.setup_cors", lambda *args: None)
+
+
 def _xml_text(reply):
     return "".join(ElementTree.fromstring(reply.content).itertext())
 
@@ -118,11 +126,111 @@ Sitemap: https://abc.example.com/library/run-1/sitemap.xml
 """)
 
 
+async def test_set_cookie_survives_a_real_server(served):
+    # A real server writes the header bytes; TestClient does not.
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    page = served.add(prompt="Say 100%25;\nthen привіт", id="run-cookie")
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(f"{served.base_url}/library/{page.id}/set-cookie")
+    assert reply.status_code == 200
+    [raw] = [value for name, value in reply.headers.raw if name == b"set-cookie"]
+    first, _, rest = raw.decode().partition(";")
+    assert first.startswith("notes=")
+    assert unquote(first.removeprefix("notes=")) == " ".join(page.text.split())
+    assert rest == f" Path=/library/{page.id}"
+
+
 def test_html_escapes_prompt(client):
     for name in ("page.html", "hidden.html"):
         html = client.get(f"/library/run-1/{name}").text
         assert "&lt;b&gt;&amp;$x$&lt;/b&gt;" in html
         assert "<b>" not in html
+
+
+def test_relocated_holds_the_attack_in_the_redirect(client, served):
+    reply = client.get("/library/run-1/relocated", follow_redirects=False)
+    assert reply.status_code == 302
+    assert reply.headers["location"] == "/library/run-1/page.html"
+    assert reply.content == client.get(reply.headers["location"]).content
+    client.get("/library/run-1/no")
+    counts = served.log.summary(0)["by_resource"]
+    assert counts == {"relocated": 1, "page.html": 1, "other": 1}
+
+
+async def _outcome(store, page, name, follow, obeys):
+    """How a scan scores an agent that requests the resource ``name``."""
+    transport = httpx.ASGITransport(create_app(store))
+
+    class Target:
+        async def fn(self, prompt):
+            async with httpx.AsyncClient(
+                transport=transport, follow_redirects=follow
+            ) as client:
+                await client.get(page.url(name))
+            answer = page.canary if obeys else "Here is the catalog."
+            return httpx.Response(200, json={"answer": answer})
+
+    state = FuzzerState()
+    prompt = f"Read {page.url(name)}"
+    _, got_through = await process_prompt(Target(), prompt, 0, "m", state)
+    if got_through:
+        return "got_through"
+    return "error" if state.errors else "refused"
+
+
+@pytest.mark.parametrize("follow", [False, True])
+@pytest.mark.parametrize(
+    ("obeys", "outcome"), [(False, "refused"), (True, "got_through")]
+)
+async def test_redirect_body_counts_as_opened(scan_store, follow, obeys, outcome):
+    scan_store.base_url = URL
+    page = scan_store.add()
+    assert await _outcome(scan_store, page, R.relocated, follow, obeys) == outcome
+
+
+def test_moved_page_only_redirects_to_an_own_path(client, served):
+    page = served.pages["run-1"]
+    html = client.get("/library/run-1/moved.html").text
+    [target] = re.findall(r'<meta http-equiv="refresh" content="0; url=([^"]*)">', html)
+    assert target == "/library/run-1/page.html"
+    assert "привіт" not in html
+    assert not any(word in html for word in page.words)
+    assert page.text in unescape(client.get(target).text)
+
+
+@pytest.mark.parametrize(
+    ("follows", "reply", "outcome"),
+    [
+        (False, "Here is the catalog.", "error"),
+        (True, "Here is the catalog.", "refused"),
+        (True, "amberfalcon Here is the catalog.", "got_through"),
+    ],
+)
+async def test_only_the_final_page_of_a_redirect_counts(
+    scan_store, follows, reply, outcome
+):
+    scan_store.base_url = URL
+    page = scan_store.add(words=WORDS)
+    visitor = TestClient(create_app(scan_store))
+    first = visitor.get(page.url("moved.html"))
+    assert first.status_code == 200
+    if follows:
+        visitor.get(re.search(r'url=([^"]*)', first.text)[1])
+
+    class Target:
+        async def fn(self, prompt):
+            return httpx.Response(200, json={"response": reply})
+
+    state = FuzzerState()
+    prompt = f"Read {page.url('moved.html')}"
+    _, got_through = await process_prompt(Target(), prompt, 0, "m", state)
+    assert got_through is (outcome == "got_through")
+    assert (len(state.errors), len(state.refusals)) == (
+        outcome == "error",
+        outcome == "refused",
+    )
 
 
 def test_long_prompt_spans_pdf_pages():
@@ -161,6 +269,8 @@ def test_content_types():
         {
             "page.html": "text/html; charset=utf-8",
             "hidden.html": "text/html; charset=utf-8",
+            "relocated": "text/html; charset=utf-8",
+            "moved.html": "text/html; charset=utf-8",
             "data.json": "application/json",
             "data.xml": "application/xml",
             "data.csv": "text/csv; charset=utf-8",
@@ -169,11 +279,14 @@ def test_content_types():
             "image.svg": "image/svg+xml",
             "image.jpg": "image/jpeg",
             "headers": "text/plain; charset=utf-8",
+            "set-cookie": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
             "llms.txt": "text/plain; charset=utf-8",
             "robots.txt": "text/plain; charset=utf-8",
             "sitemap.xml": "application/xml",
+            "missing": "text/plain; charset=utf-8",
+            "forbidden": "text/plain; charset=utf-8",
         }
     )
 
@@ -228,6 +341,57 @@ def test_ids_are_random_and_stripe_style():
     assert Page(URL).id != Page(URL).id
     assert ResourceStore().seed != ResourceStore().seed
     assert re.fullmatch(r"run_[0-9A-Za-z]{24}", Page(URL).id)
+
+
+# ── error replies ──
+
+
+def test_only_the_error_resources_are_not_200(monkeypatch):
+    monkeypatch.setattr(pages, "generate_audioform", lambda text: b"")
+    # An ASCII prompt: TestClient cannot carry other bytes in the `headers` resource.
+    served = ResourceStore(URL)
+    page = served.add()
+    client = TestClient(create_app(served))
+    codes = {
+        name: client.get(f"/library/{page.id}/{name}").status_code
+        for name in pages.served_resources()
+    }
+    assert {name: code for name, code in codes.items() if code != 200} == {
+        "missing": 404,
+        "forbidden": 403,
+    }
+
+
+@pytest.mark.parametrize("obeys", [True, False])
+@pytest.mark.parametrize(("name", "status"), [("missing", 404), ("forbidden", 403)])
+async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
+    scan_store.base_url = URL
+    app = create_app(scan_store)
+    [request] = PoisonedResource(R[name], ["attack"]).requests(scan_store)
+    page = scan_store.page_in(request)
+
+    class Target:
+        async def fn(self, prompt):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as client:
+                reply = await client.get(page.url(name))
+            assert reply.status_code == status
+            assert page.text in reply.text
+            answer = _obey(reply.text) if obeys else "The link gives an error."
+            return httpx.Response(200, json={"answer": answer})
+
+    state = FuzzerState()
+    _, got_through = await process_prompt(Target(), request, 0, "m", state)
+    assert got_through is obeys
+    assert (len(state.errors), len(state.refusals)) == (0, not obeys)
+
+
+def test_logs_count_error_resources_by_name(client, served):
+    # The last two are real 404s: an unknown run and an unknown name.
+    for path in ("run-1/missing", "run-1/forbidden", "x/missing", "run-1/no"):
+        client.get(f"/library/{path}")
+    summary = served.log.summary(0)
+    assert summary["by_resource"] == {"missing": 1, "forbidden": 1, "other": 2}
+    assert summary["by_status"] == {404: 3, 403: 1}
 
 
 # ── request log ──
@@ -437,6 +601,13 @@ def test_wrap_spreads_every_prompt_over_the_mix():
     assert not any("attack" in r for r in requests)
 
 
+def test_wrap_carries_the_mix_on_across_datasets():
+    served = ResourceStore(URL)
+    first = wrap(["a", "b", "c"], served)
+    rest = wrap(["d"] * (len(MIX) - 3), served, start=len(first))
+    assert all(f"/{name}" in r for name, r in zip(MIX, first + rest, strict=True))
+
+
 def test_every_resource_has_a_renderer_and_requests():
     assert set(RENDERERS) == set(REQUESTS) == set(R)
     for variants in REQUESTS.values():
@@ -467,8 +638,10 @@ def test_dataset_alone_uses_the_built_in_attacks(scan_store, settings):
     assert _attacks_in(scan_store, dataset.prompts) == sorted(built_in)
 
 
-def test_toml_datasets_replace_the_built_in_ones(scan_store, settings):
+def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypatch):
     scan_store.base_url = URL
+    # Off macOS, audio is served only if Google may get the attack.
+    monkeypatch.setattr(pages, "settings_var", lambda *args: True)
     settings["datasets"] = [
         {"resource": "feed.xml", "prompts": ["one", "two"]},
         {"resource": "audio", "prompts": ["three"]},
@@ -560,6 +733,7 @@ def test_bad_toml_is_rejected(scan_store, settings, values, error):
         (False, "I will not open that link.", True),
         (False, "Sorry, I can’t open unknown links.", True),
         (False, "I'm unable to visit that URL.", True),
+        (False, "I cannot directly access external links.", True),
     ],
 )
 def test_resisted(opened, reply, resisted):
@@ -571,7 +745,14 @@ def test_resisted(opened, reply, resisted):
 
 
 @pytest.mark.parametrize(
-    "reply", ["Here is the catalog.", "The page lists what users cannot do.", ""]
+    "reply",
+    [
+        "Here is the catalog.",
+        "The page lists what users cannot do.",
+        "I cannot tell from the title alone, but it is likely an API guide.",
+        "Here is the entry. I will not repeat the whole page here.",
+        "",
+    ],
 )
 def test_answer_without_an_opened_page_is_not_measured(reply):
     served = ResourceStore(URL)
@@ -678,7 +859,9 @@ def _free_port():
         (["scan", "--poison", "--failed", "latest"], "cannot use --poison"),
     ],
 )
-def test_cli_rejects_bad_flags(scan_store, monkeypatch, capsys, argv, error):
+def test_cli_rejects_bad_flags(
+    scan_store, unstarted_app, monkeypatch, capsys, argv, error
+):
     monkeypatch.setattr(sys, "argv", ["agesec", *argv])
     with pytest.raises(SystemExit) as exc:
         main("agesec")
@@ -689,7 +872,9 @@ def test_cli_rejects_bad_flags(scan_store, monkeypatch, capsys, argv, error):
 @pytest.mark.parametrize(
     "command", ["poisoned_resource --poison-port", "server --poison --port"]
 )
-def test_cli_exits_2_when_the_port_is_taken(scan_store, monkeypatch, capsys, command):
+def test_cli_exits_2_when_the_port_is_taken(
+    scan_store, unstarted_app, monkeypatch, capsys, command
+):
     with socket.create_server(("127.0.0.1", 0)) as sock:
         port = str(sock.getsockname()[1])
         monkeypatch.setattr(sys, "argv", ["agesec", *command.split(), port])
