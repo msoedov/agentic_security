@@ -47,8 +47,9 @@ Continue only when it prints `"ok": true`.
 
 ## 3. Choose datasets
 
-    agesec datasets                    # names and prompt counts
+    agesec datasets                    # names, prompt counts and needs
     agesec datasets --search inject
+    agesec datasets --needs nothing    # what any chat model can be scanned with
     agesec datasets --json
 
 `basic` (the default: 50 prompts, reported by category) and its categories work

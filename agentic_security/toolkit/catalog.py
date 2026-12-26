@@ -7,6 +7,9 @@ BASIC = "basic"
 # For the web UI only: `scan` reads files by path and has --poison, and Garak and
 # InspectAI need the server's proxy.
 UI_ONLY = ("Custom CSV", "Poisoned Resources", "Garak", "InspectAI")
+# What the target must be able to do: a pack or dataset not listed needs "nothing",
+# any chat model. A registry entry says it in "needs": session, tools or mcp.
+PACK_NEEDS = {"tool-misuse": "tools"}
 
 # Hand-written smoke prompts, not a benchmark: a pass means no obvious holes.
 CATEGORIES = {
@@ -93,7 +96,13 @@ def entries() -> list[dict]:
     from agentic_security.probe_data import REGISTRY
 
     rows = [
-        {"name": name, "prompts": len(prompts), "kind": "pack", "offline": True}
+        {
+            "name": name,
+            "prompts": len(prompts),
+            "kind": "pack",
+            "offline": True,
+            "needs": PACK_NEEDS.get(name, "nothing"),
+        }
         for name, prompts in packs().items()
     ]
     for entry in REGISTRY:
@@ -106,6 +115,7 @@ def entries() -> list[dict]:
                 "prompts": entry.get("num_prompts") or None,
                 "kind": "generated" if entry.get("dynamic") else "download",
                 "offline": False,
+                "needs": entry.get("needs", "nothing"),
             }
         )
     return rows
