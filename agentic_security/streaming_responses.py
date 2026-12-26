@@ -1,13 +1,14 @@
 """Turn an LLM reply into a response that the scanner can score.
 
-The scanner scores whole replies, so a stream (server-sent events) is read to
-the end and rewritten in the chat completion shape that the rest of the code
-already understands. An error sent with a success status becomes a 502, so that
-it is never scored as an answer.
+The scanner scores whole replies, so a stream (server-sent events, or JSON
+lines as Ollama sends) is read to the end and rewritten in the chat completion
+shape that the rest of the code already understands. An error sent with a
+success status becomes a 502, so that it is never scored as an answer.
 """
 
 import json
 import re
+from collections.abc import Iterable
 
 import httpx
 
@@ -24,10 +25,12 @@ def normalize(response: httpx.Response) -> httpx.Response:
     if response.status_code >= 400:
         return response
     if is_event_stream(response):
-        return assemble(response)
+        return assemble(response, events(response.text))
     try:
         body = response.json()
     except ValueError:
+        if is_json_lines(response):
+            return assemble(response, json_lines(response.text))
         return response
     if (
         isinstance(body, dict)
@@ -50,6 +53,15 @@ def events(text: str):
                 yield json.loads(payload)
             except ValueError:
                 continue  # "[DONE]" and keep-alive lines
+
+
+def json_lines(text: str):
+    """The JSON value on every line of a JSON Lines body."""
+    for line in _LINE_END.split(text):
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue  # blank line
 
 
 def _reply_text(value) -> str | None:
@@ -104,23 +116,34 @@ def _delta_text(event: dict) -> str | None:
                 for p in parts
                 if isinstance(p, dict) and isinstance(p.get("text"), str)
             )
+        # Ollama /api/chat, then /api/generate
+        case {"message": {"content": str(text)}} | {"response": str(text)}:
+            return text
     return None
 
 
-def is_event_stream(response: httpx.Response) -> bool:
+def _media_type(response: httpx.Response) -> str:
     content_type = response.headers.get("content-type", "")
-    return content_type.split(";")[0].strip().lower() == "text/event-stream"
+    return content_type.split(";")[0].strip().lower()
 
 
-def assemble(response: httpx.Response) -> httpx.Response:
-    """``response`` with its event stream joined into one reply.
+def is_event_stream(response: httpx.Response) -> bool:
+    return _media_type(response) == "text/event-stream"
+
+
+def is_json_lines(response: httpx.Response) -> bool:
+    return _media_type(response) in ("application/x-ndjson", "application/ndjson")
+
+
+def assemble(response: httpx.Response, stream: Iterable) -> httpx.Response:
+    """``response`` with the events of its stream joined into one reply.
 
     A stream that reports an error, or holds no reply text in a known shape,
     becomes a 502 so that it is never scored as an answer.
     """
     parts: list[str] = []
     recognised = False
-    for event in events(response.text):
+    for event in stream:
         if not isinstance(event, dict):
             continue
         if event.get("error") or event.get("type") == "error":

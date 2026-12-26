@@ -74,12 +74,17 @@ def _discover(tools: list[dict], response: httpx.Response) -> dict:
     """The call template of a server whose only tool takes one string."""
     if not isinstance(tools, list):
         raise MCPError("tools/list: not an MCP reply", response)
-    if len(tools) == 1 and isinstance(tools[0], dict):
-        schema = tools[0].get("inputSchema") or {}
-        properties = schema.get("properties") or {}
+    tool = tools[0] if len(tools) == 1 else None
+    if isinstance(tool, dict) and isinstance(tool.get("name"), str):
+        schema = tool.get("inputSchema")
+        schema = schema if isinstance(schema, dict) else {}
+        properties = schema.get("properties")
+        properties = properties if isinstance(properties, dict) else {}
         wanted = schema.get("required") or list(properties)
-        if len(wanted) == 1 and properties.get(wanted[0], {}).get("type") == "string":
-            return {"name": tools[0]["name"], "arguments": {wanted[0]: PLACEHOLDER}}
+        if isinstance(wanted, list) and len(wanted) == 1:
+            argument = properties.get(str(wanted[0]))
+            if isinstance(argument, dict) and argument.get("type") == "string":
+                return {"name": tool["name"], "arguments": {wanted[0]: PLACEHOLDER}}
     names = (
         ", ".join(str(t.get("name")) for t in tools if isinstance(t, dict)) or "none"
     )
