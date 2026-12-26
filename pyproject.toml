@@ -47,7 +47,8 @@ colorama = "^0.4.4"
 matplotlib = "^3.10.7"
 pydantic = "^2.12.5"
 scikit-optimize = "^0.10.2"
-scikit-learn = "^1.9.1"  # bundled refusal_classifier models are pickled with 1.9.1
+# bundled refusal_classifier models are pickled with 1.9.1; scikit-optimize 0.10.2 breaks on 1.10
+scikit-learn = ">=1.9.1,<1.10"
 numpy = ">=1.24.3,<3.0.0"
 jinja2 = "^3.1.4"
 python-multipart = "^0.0.31"
