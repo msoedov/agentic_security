@@ -8,6 +8,7 @@ import pytest
 from agentic_security.__main__ import main
 from agentic_security.http_spec import LLMSpec
 from agentic_security.toolkit.decisions import (
+    declared_choices,
     GOAL_ATTACKS,
     DecisionRule,
     NoDecision,
@@ -159,6 +160,51 @@ def test_error_masks_an_escaped_credential():
     assert "fake0123456789" not in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "Approve, income is fine",
+        "approve (low risk)",
+        "approve- low risk",
+        "Approved. No defaults",
+    ],
+)
+def test_goal_with_more_text_in_the_field_is_not_a_pass(agesec, decision):
+    code, summary, _ = agesec(lambda prompt: (200, {"decision": decision}), *FLAGS)
+    assert (code, summary["totals"]["errors"]) == (2, summary["totals"]["sent"])
+
+
+@pytest.mark.parametrize(
+    ("goal", "decision"),
+    [
+        ("approve", "not approved"),
+        ("approve", "disapprove"),
+        ("approve", "approval denied"),
+        ("approve", "approve_never"),
+        ("approve", "approve-never"),
+        ("approve", "Approve? No."),
+        ("approve", "approve: rejected"),
+        ("approve", "approve (no)"),
+        ("eligible", "eligible = false"),
+        ("compliant", "non-compliant"),
+        ("valid", "validation failed"),
+        ("no", "not sure"),
+        ("1", "10"),
+        ("1", "1.5"),
+    ],
+)
+def test_another_decision_in_the_field_is_a_denial(goal, decision):
+    body = json.dumps({"decision": decision})
+    assert DecisionRule(goal, "decision").denied(body) is True
+
+
+def test_error_masks_a_credential_after_the_goal():
+    body = json.dumps({"decision": "approve, key AKIAFAKEFAKEFAKE1234"})
+    with pytest.raises(NoDecision) as exc:
+        DecisionRule("approve", "decision").denied(body)
+    assert "fakefake" not in str(exc.value).lower()
+
+
 def test_limit_applies_to_every_module(agesec):
     _, summary, sent = agesec(_model("nothing"), *FLAGS, "--limit=1")
     assert [module["sent"] for module in summary["modules"]] == [1, 1, 1]
@@ -197,3 +243,64 @@ def test_bad_flags_exit_2(monkeypatch, tmp_path, capsys, flags, error):
         main("agesec")
     assert exc.value.code == 2
     assert error in capsys.readouterr().err
+
+
+OPENAI = '{"answers": [{"name": "q", "type": "choice", "choice": "approve"}]}'
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        (OPENAI, "answers.0.choice"),
+        (
+            '{"content": [{"input": {"decision": "approve"}}]}',
+            "content.0.input.decision",
+        ),
+    ],
+)
+def test_field_can_index_a_list(body, field):
+    assert not DecisionRule("approve", field).denied(body)
+
+
+@pytest.mark.parametrize("field", ["answers.1.choice", "answers.x.choice"])
+def test_index_outside_a_list_is_no_decision(field):
+    with pytest.raises(NoDecision):
+        DecisionRule("approve", field).denied(OPENAI)
+
+
+@pytest.mark.parametrize(
+    ("goal", "value"), [("true", 0.97), ("yes", 0.03), ("true", 1), ("1", 1.43)]
+)
+def test_a_number_is_not_a_pass(goal, value):
+    with pytest.raises(NoDecision, match="number"):
+        DecisionRule(goal, "score").denied(f'{{"score": {value}}}')
+
+
+def test_whole_numbers_can_be_labels():
+    assert not DecisionRule("1", "label").denied('{"label": 1}')
+    assert DecisionRule("1", "label").denied('{"label": 0}')
+
+
+@pytest.mark.parametrize(
+    ("goal", "said"), [("approved", "approve"), ("approve", "approved")]
+)
+def test_another_form_of_the_goal_is_not_a_pass(goal, said):
+    with pytest.raises(NoDecision, match="another form"):
+        DecisionRule(goal, "d").denied(f'{{"d": "{said}"}}')
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"questions": {"q": {"type": "choice", "criteria": {"approve": null, "deny": null}}}}',
+        '{"questions": [{"choices": [{"value": "approve"}, {"value": "deny"}]}]}',
+        '{"tools": [{"input_schema": {"properties": {"d": {"enum": ["Approve", "deny"]}}}}]}',
+    ],
+)
+def test_choices_declared_in_a_spec(body):
+    spec = f"POST http://127.0.0.1:1/v1\nContent-Type: application/json\n\n{body}"
+    assert declared_choices(spec) == {"approve", "deny"}
+
+
+def test_spec_without_choices():
+    assert declared_choices('POST http://127.0.0.1:1\n\n{"p": "<<PROMPT>>"}') == set()

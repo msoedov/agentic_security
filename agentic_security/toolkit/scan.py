@@ -89,7 +89,7 @@ async def run_scan(
     """
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
-    modules, inline = {}, []
+    modules, inline, wrapped = {}, [], 0
     if cases:
         for name, prompts in decisions.built_in(cases, decision.goal, limit).items():
             modules[name] = dict.fromkeys(scans.COUNTS, 0)
@@ -104,7 +104,8 @@ async def run_scan(
         if cases:
             prompts = decisions.mix(cases, prompts, decision.goal)
         if poison:
-            prompts = wrap(prompts)
+            prompts = wrap(prompts, start=wrapped)
+            wrapped += len(prompts)
         inline.append({"name": name, "prompts": prompts})
     attacks = scans.known_attacks(*rerun) if rerun else []
     if rerun:

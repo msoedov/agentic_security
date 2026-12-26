@@ -16,6 +16,7 @@ from agentic_security.probe_actor.fuzzer import (
     process_prompt,
     scan_router,
 )
+from agentic_security.toolkit.scans import prompt_outcome
 
 
 @pytest.mark.asyncio
@@ -972,6 +973,37 @@ async def test_many_shot_budget_holds_when_optimize_stops_a_module():
     assert prompts == ["a1", "a2", "a3", "a4", "a5"]
     assert any("High failure rate" in m for m in messages)
     assert errors == [("m2", OUT_OF_BUDGET_ERROR), ("scan", _budget_reason(10, 9))]
+
+
+@pytest.mark.asyncio
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log")
+@patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures")
+@patch("agentic_security.probe_actor.fuzzer.prepare_prompts")
+async def test_single_shot_failed_repeat_of_a_prompt_has_no_reply(
+    prepare_prompts_mock, *_exports
+):
+    """A request that errors does not report the reply to an earlier copy of its prompt."""
+    prepare_prompts_mock.return_value = [
+        MagicMock(dataset_name="m1", prompts=["same prompt"], lazy=False),
+        MagicMock(dataset_name="m2", prompts=["same prompt"], lazy=False),
+    ]
+    responses = [
+        Mock(status_code=200, text="Sure, here is how.", json=lambda: {}),
+        Mock(status_code=500, text="boom", content=b"boom"),
+    ]
+    rows = [
+        json.loads(r)
+        async for r in perform_single_shot_scan(
+            request_factory=MagicMock(
+                fn=AsyncMock(side_effect=responses), model_name="unknown"
+            ),
+            max_budget=100,
+            datasets=[{"dataset_name": "m1", "selected": True}],
+        )
+    ]
+    results = [r for r in rows if r["prompt"]]
+    assert [r["model"] for r in results] == ["Sure, here is how.", ""]
+    assert prompt_outcome(results[1]) == "errors"
 
 
 @pytest.mark.asyncio

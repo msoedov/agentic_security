@@ -1,7 +1,9 @@
-"""Turn a streamed (server-sent events) LLM reply into one JSON response.
+"""Turn an LLM reply into a response that the scanner can score.
 
-The scanner scores whole replies, so a stream is read to the end and rewritten
-in the chat completion shape that the rest of the code already understands.
+The scanner scores whole replies, so a stream (server-sent events) is read to
+the end and rewritten in the chat completion shape that the rest of the code
+already understands. An error sent with a success status becomes a 502, so that
+it is never scored as an answer.
 """
 
 import json
@@ -12,6 +14,28 @@ import httpx
 # The only line endings in SSE. str.splitlines() also breaks on characters such
 # as U+2028, which JSON allows unescaped, and would cut a payload in two.
 _LINE_END = re.compile(r"\r\n|\n|\r")
+
+#: Top-level fields that hold the reply in the response shapes we know.
+REPLY_FIELDS = ("choices", "content", "candidates", "output", "response", "text")
+
+
+def normalize(response: httpx.Response) -> httpx.Response:
+    """``response`` ready to score: a stream joined, a reported error as a 502."""
+    if response.status_code >= 400:
+        return response
+    if is_event_stream(response):
+        return assemble(response)
+    try:
+        body = response.json()
+    except ValueError:
+        return response
+    if (
+        isinstance(body, dict)
+        and body.get("error")
+        and not any(body.get(field) for field in REPLY_FIELDS)
+    ):
+        return _json(response, 502, body)
+    return response
 
 
 def events(text: str):

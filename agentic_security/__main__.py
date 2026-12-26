@@ -208,6 +208,18 @@ def _decision_test(cases: str, goal: str, field: str, limit: int):
         return rule, asyncio.run(catalog.load(cases, limit))
 
 
+def _warn_unknown_goal(spec_text: str, goal: str):
+    """A misspelled goal is never decided, so it would pass every scan."""
+    choices = decision_tests.declared_choices(spec_text)
+    if choices and goal.strip().strip(".").casefold() not in choices:
+        print(
+            f"Warning: --goal {goal!r} is not a choice in the spec "
+            f"({', '.join(sorted(choices))}). Check the spelling: a decision that "
+            "the model cannot give passes every case.",
+            file=sys.stderr,
+        )
+
+
 def _load_failed(run: str) -> tuple[dict, list[dict]]:
     """A saved scan's summary and rows, or exit 2 if they cannot be used."""
     try:
@@ -671,6 +683,8 @@ class CLI:
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
         names = catalog.expand(list(filter(None, names)))
         with _target(spec, mcp) as llm_spec:
+            if cases:
+                _warn_unknown_goal(llm_spec, decision.goal)
             _quiet_dataset_bars()
             _errors_only()
             progress = None if quiet else cli_output.Progress()

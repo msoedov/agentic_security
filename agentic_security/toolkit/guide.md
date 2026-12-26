@@ -20,7 +20,8 @@ user input goes. Reference secrets as `$ENV_VAR`; never paste a key.
     {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 
 The response must be JSON or a server-sent event stream (`"stream": true`;
-OpenAI, Anthropic and Gemini shapes). A local or mock server works the same way:
+OpenAI, Anthropic and Gemini shapes). A body with an `error` and no reply counts
+as an error, even with HTTP status 200. A local or mock server works the same way:
 put its URL, key and model in the file.
 
 ### MCP servers

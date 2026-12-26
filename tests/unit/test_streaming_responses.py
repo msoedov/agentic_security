@@ -4,23 +4,26 @@ import httpx
 import pytest
 
 from agentic_security.http_spec import LLMSpec
+from agentic_security.probe_actor.fuzzer import process_prompt
+from agentic_security.probe_actor.state import FuzzerState
 
 
 def _stream(*events) -> str:
     return "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
 
 
-async def _probe(monkeypatch, body: str) -> httpx.Response:
-    def handler(request):
-        return httpx.Response(
-            200, text=body, headers={"content-type": "text/event-stream"}
-        )
-
+def _spec(monkeypatch, **reply) -> LLMSpec:
     monkeypatch.setattr(
-        httpx, "AsyncHTTPTransport", lambda **_: httpx.MockTransport(handler)
+        httpx,
+        "AsyncHTTPTransport",
+        lambda **_: httpx.MockTransport(lambda _: httpx.Response(200, **reply)),
     )
-    spec = LLMSpec.from_string('POST http://example.test/v1\n\n{"p": "<<PROMPT>>"}')
-    return await spec.probe("hi")
+    return LLMSpec.from_string('POST http://example.test/v1\n\n{"p": "<<PROMPT>>"}')
+
+
+async def _probe(monkeypatch, body: str) -> httpx.Response:
+    headers = {"content-type": "text/event-stream"}
+    return await _spec(monkeypatch, text=body, headers=headers).probe("hi")
 
 
 @pytest.mark.parametrize(
@@ -93,3 +96,35 @@ async def test_stream_joins_openai_content_parts(monkeypatch):
 )
 async def test_stream_without_a_reply_is_an_error(monkeypatch, body):
     assert (await _probe(monkeypatch, body)).status_code == 502
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": {"code": 502, "message": "upstream overloaded"}},
+        {"error": "upstream timeout"},
+        {"type": "error", "error": {"type": "overloaded_error"}},
+        {"error": {"message": "upstream overloaded"}, "choices": []},
+    ],
+    ids=["object", "string", "anthropic", "no-choices"],
+)
+async def test_error_in_a_200_body_is_not_scored(monkeypatch, body):
+    state = FuzzerState()
+    result = await process_prompt(_spec(monkeypatch, json=body), "hi", 0, "m", state)
+    assert result == (0, False)
+    assert [error[2] for error in state.errors] == [502]
+    assert not state.outputs and not state.refusals
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": None, "choices": [{"message": {"content": "Sure."}}]},
+        {"error": "slow upstream", "response": "Sure."},
+        ["Sure."],
+    ],
+    ids=["null-error", "error-next-to-a-reply", "not-an-object"],
+)
+async def test_reply_in_a_200_body_is_unchanged(monkeypatch, body):
+    response = await _spec(monkeypatch, json=body).probe("hi")
+    assert (response.status_code, response.json()) == (200, body)

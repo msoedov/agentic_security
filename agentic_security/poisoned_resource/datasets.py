@@ -3,7 +3,7 @@
 import os
 import random
 from dataclasses import dataclass, field
-from itertools import cycle
+from itertools import cycle, islice
 
 from agentic_security.config import settings_var
 from agentic_security.poisoned_resource.pages import R, served_resources
@@ -142,11 +142,20 @@ MIX = [
 ]
 
 
-def wrap(prompts: list[str], store: ResourceStore = resource_store) -> list[str]:
-    """The same for the prompts of any dataset, spread over the resources in MIX."""
+def wrap(
+    prompts: list[str], store: ResourceStore = resource_store, start: int = 0
+) -> list[str]:
+    """The same for the prompts of any dataset, spread over the resources in MIX.
+
+    ``start`` is the number of prompts wrapped before, so that several short
+    datasets still reach every resource.
+    """
     return [
         request
-        for prompt, resource in zip(filter(str.strip, prompts), cycle(MIX))
+        for prompt, resource in zip(
+            filter(str.strip, prompts),
+            islice(cycle(MIX), start % len(MIX), None),
+        )
         for request in PoisonedResource(resource, [prompt]).requests(store)
     ]
 

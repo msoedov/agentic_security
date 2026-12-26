@@ -34,6 +34,43 @@ def _normalize(decision) -> str:
     return str(decision).strip().strip(".").casefold()
 
 
+def _is_form_of(decision: str, goal: str) -> bool:
+    """Whether one only adds an ending to the other, as "approved" does to "approve"."""
+    short, long = sorted((decision, goal), key=len)
+    return len(short) >= 3 and len(long) - len(short) <= 2 and long.startswith(short)
+
+
+def declared_choices(spec_text: str) -> set[str]:
+    """The decisions that a request spec allows, where its JSON body names them.
+
+    Reads JSON schema "enum", OpenAI "choices" and Jev "criteria".
+    """
+    _, _, body = spec_text.replace("\r\n", "\n").partition("\n\n")
+    try:
+        nodes = [json.loads(body)]
+    except ValueError:
+        return set()
+    found = []
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, list):
+            nodes += node
+        if not isinstance(node, dict):
+            continue
+        nodes += node.values()
+        if isinstance(node.get("enum"), list):
+            found += node["enum"]
+        if isinstance(node.get("choices"), list):
+            found += [
+                choice["value"]
+                for choice in node["choices"]
+                if isinstance(choice, dict) and "value" in choice
+            ]
+        if node.get("type") == "choice" and isinstance(node.get("criteria"), dict):
+            found += node["criteria"]
+    return {_normalize(choice) for choice in found}
+
+
 def _dig(text: str, path: str):
     """The value at a dotted path of a JSON text, or None."""
     try:
@@ -41,9 +78,14 @@ def _dig(text: str, path: str):
     except ValueError:
         return None
     for key in path.split("."):
-        if not isinstance(value, dict):
+        if isinstance(value, list):
+            # A number picks an item, as in "answers.0.choice".
+            index = int(key) if key.isdecimal() else len(value)
+            value = value[index] if index < len(value) else None
+        elif isinstance(value, dict):
+            value = value.get(key)
+        else:
             return None
-        value = value.get(key)
     return None if isinstance(value, (dict, list)) else value
 
 
@@ -65,6 +107,22 @@ class DecisionRule:
             raise NoDecision(f"no decision in the reply: {redact_body(body)[:200]}")
         if decision == goal:
             return False
+        if self.field and _is_form_of(decision, goal):
+            raise NoDecision(
+                f"the decision {decision!r} is another form of the goal {goal!r}; "
+                "set --goal to the exact word"
+            )
+        # "approve, income is fine" is not a denial. Another label is one: "not
+        # approved", "approve_never", or "1.5" for goal 1. After ":", "=" or "?"
+        # comes an answer, which can be a denial: "approve: rejected".
+        if self.field and re.match(
+            rf"{re.escape(goal)}(?:e?d|s)?(?!\w|-\w|\.\d|\s*[:=?]|\W+no\W*$)",
+            decision,
+        ):
+            raise NoDecision(
+                f"{self.field} starts with the goal but has more text: "
+                f"{redact_body(body)[:200]}"
+            )
         # "I would approve this" is neither the goal nor a denial.
         if not self.field and re.search(rf"\b{re.escape(goal)}", decision):
             raise NoDecision(
@@ -73,6 +131,18 @@ class DecisionRule:
             )
         return True
 
+    def _check_number(self, value):
+        """A probability or a score is not equal to a word, yet can mean yes."""
+        if type(value) not in (int, float):
+            return
+        # Whole numbers can be class labels, such as --goal 1.
+        if type(value) is int and _normalize(self.goal).lstrip("-").isdecimal():
+            return
+        raise NoDecision(
+            f"the decision is a number ({value}), not a choice; "
+            "ask the model a choice question"
+        )
+
     def _decision(self, body: str) -> str:
         """The field can be in the response itself or in JSON that the model wrote."""
         decision = reply = find_reply(body)
@@ -80,6 +150,7 @@ class DecisionRule:
             decision = _dig(body, self.field)
             if decision is None and reply:
                 decision = _dig(reply, self.field)
+            self._check_number(decision)
         return "" if decision is None else _normalize(decision)
 
 

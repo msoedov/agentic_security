@@ -146,9 +146,13 @@ async def load(name: str, limit: int = 0) -> list[str]:
     if name in packs():
         return await _take(packs()[name], limit)
 
+    if name in ("Garak", "InspectAI"):
+        # They wait for prompts from the server's proxy, which a scan never starts.
+        raise DatasetError(f"{name!r} is not supported in `agesec scan`")
+
     from agentic_security.probe_data.data import prepare_prompts, read_prompt_csv
 
-    if name.endswith(".csv"):
+    if name.casefold().endswith(".csv"):
         try:
             # A relative path is looked up under ./datasets.
             path = os.path.abspath(name) if os.path.isfile(name) else name

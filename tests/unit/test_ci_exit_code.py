@@ -302,6 +302,63 @@ def test_ci_exits_one_without_a_config_file(tmp_path):
     assert not (tmp_path / "agentic_security.toml").exists()
 
 
+GENERAL = """\
+[general]
+maxBudget = 1000
+max_th = 0.3
+optimize = false
+enableMultiStepAttack = false
+"""
+MODULE = '[modules.demo]\ndataset_name = "basic"\n'
+SPEC = 'llmSpec = "POST http://127.0.0.1:9/x\\n\\n<<PROMPT>>"\n'
+SPEC_WITH_KEY = SPEC.replace("/x", "/x\\nAuthorization: Bearer $FAKE_NAME")
+
+
+@pytest.mark.parametrize(
+    ("config", "flags", "message"),
+    [
+        pytest.param("[general", [], "Cannot use agentic_security.toml", id="toml"),
+        pytest.param(
+            GENERAL + 'llmSpec = "nonsense"\n' + MODULE,
+            [],
+            "Cannot use llmSpec",
+            id="invalid-spec",
+        ),
+        pytest.param(GENERAL + MODULE, [], "HTTP spec is empty", id="no-spec"),
+        pytest.param(
+            GENERAL + SPEC_WITH_KEY + MODULE,
+            ["--safe"],
+            "$FAKE_NAME",
+            id="safe-mode-variable",
+        ),
+        pytest.param(
+            GENERAL.replace("1000", f'"{FAKE_KEY}"') + SPEC + MODULE,
+            [],
+            "general.maxBudget",
+            id="budget",
+        ),
+    ],
+)
+def test_ci_exits_two_on_an_unusable_config(tmp_path, config, flags, message):
+    """Exit 1 would tell CI that an attack got through."""
+    (tmp_path / "agentic_security.toml").write_text(config, encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "agentic_security", "ci", *flags],
+        cwd=tmp_path,
+        env={**os.environ, "FAKE_NAME": FAKE_KEY, "HF_HUB_OFFLINE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    output = proc.stdout + proc.stderr
+    assert proc.returncode == 2, output
+    assert message in proc.stderr
+    assert "Traceback" not in output
+    assert FAKE_KEY not in output
+
+
 def test_ci_exits_two_on_401_target(tmp_path, monkeypatch):
     """An end-to-end 401 target produces ERROR results and exits 2."""
 
