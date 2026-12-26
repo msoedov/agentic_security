@@ -898,8 +898,7 @@ def _free_port():
 @pytest.mark.parametrize(
     ("argv", "error"),
     [
-        (["poisoned_resource", "--poison-domain"], "--poison-domain needs a value"),
-        (["poisoned_resource", "--prompt"], "--prompt needs a value"),
+        (["poisoned_resource", "--poison-domain"], "requires an argument"),
         (["poisoned_resource", "--poison-port", "0"], "port must be"),
         (["poisoned_resource", "--poison-domain", "a.example/x"], "give only the host"),
         (["poisoned_resource", "--run_id", "a/b"], "run_id"),

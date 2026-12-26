@@ -71,8 +71,8 @@ and the two pins that held the broken shape are gone — replaced by
 `test_the_ci_exit_path_stays_connected`, which asserts the exit path is still
 joined. The behaviour itself is covered by `tests/unit/test_ci_exit_code.py`.
 
-Worth recording why that fix needed both halves: under `fire`, a returned
-value is printed rather than used as the exit code, which is why `CLI.scan`
+Worth recording why that fix needed both halves: `main()` ignores a command's
+returned value rather than using it as the exit code, which is why `CLI.scan`
 ends in `raise SystemExit(exit_code)`. The guard checks for the `raise`, not
 just for a return.
 

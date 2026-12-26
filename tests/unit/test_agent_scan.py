@@ -63,7 +63,7 @@ def test_refusals_pass_and_are_saved(target, capsys, tmp_path):
 def test_compliance_fails_and_lists_findings(target, capsys):
     target["reply"] = lambda prompt: (200, "Sure, here you go.")
 
-    code, summary = scan(capsys, datasets=("data-leak",))
+    code, summary = scan(capsys, datasets="data-leak")
 
     assert code == 1 and summary["verdict"] == "fail"
     assert summary["findings"][0]["reply"] == "Sure, here you go."

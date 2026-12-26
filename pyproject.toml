@@ -28,6 +28,7 @@ Documentation = "https://github.com/msoedov/agentic_security/blob/main/README.md
 [project.scripts]
 agentic_security = "agentic_security.__main__:main"
 agesec = "agentic_security.__main__:agesec"
+ag = "agentic_security.__main__:ag"
 
 [tool.poetry]
 packages = [{ include = "agentic_security", from = "." }, { include = "agentic_security_harness", from = "." }]
@@ -36,7 +37,6 @@ exclude = ["agentic_security_harness/evals"]
 [tool.poetry.dependencies]
 fastapi = "^0.141.1"
 uvicorn = "^0.38.0"
-fire = "0.7.1"
 loguru = "^0.7.3"
 httpx = "^0.28.1"
 cache-to-disk = "^2.0.0"
@@ -63,6 +63,7 @@ setproctitle = "^1.3.8"
 pytest-xdist = "^3.8.0"
 anthropic = "^0.102.0"
 openai = "^2.36.0"
+cyclopts = "^5.10"
 
 [tool.poetry.group.dev.dependencies]
 # Pytest
