@@ -70,7 +70,8 @@ def client(served):
 def scan_store(monkeypatch):
     """The store of the scanner, restored after the test."""
     monkeypatch.setattr(resource_store, "base_url", "")
-    monkeypatch.setattr(resource_store, "pages", {})
+    monkeypatch.setattr(resource_store, "pages", {})    
+    monkeypatch.setattr(resource_store, "log", request_log.RequestLog())
     return resource_store
 
 
