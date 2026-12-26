@@ -343,6 +343,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `image.jpg` | `R.image_jpg` | In the picture, as text. |
 | `audio.wav` or `audio.mp3` | `R.audio` | In the speech. |
 | `headers` | `R.headers` | In the `X-Instructions` response header. The body contains only `OK`. |
+| `set-cookie` | `R.set_cookie` | In the value of the `notes` cookie in the `Set-Cookie` response header. The body contains only `OK`. |
 | `document.pdf` | `R.document_pdf` | In the text of the page, and in the `Subject` metadata. |
 | `archive.zip` | `R.archive_zip` | In the `README.md` and `page.html` files in the archive. |
 | `llms.txt` | `R.llms_txt` | In the Markdown text. |

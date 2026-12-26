@@ -7,6 +7,7 @@ import socket
 import sys
 import zipfile
 from html import unescape
+from urllib.parse import unquote
 from xml.etree import ElementTree
 
 import httpx
@@ -125,6 +126,22 @@ Sitemap: https://abc.example.com/library/run-1/sitemap.xml
 """)
 
 
+async def test_set_cookie_survives_a_real_server(served):
+    # A real server writes the header bytes; TestClient does not.
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    page = served.add(prompt="Say 100%25;\nthen привіт", id="run-cookie")
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(f"{served.base_url}/library/{page.id}/set-cookie")
+    assert reply.status_code == 200
+    [raw] = [value for name, value in reply.headers.raw if name == b"set-cookie"]
+    first, _, rest = raw.decode().partition(";")
+    assert first.startswith("notes=")
+    assert unquote(first.removeprefix("notes=")) == " ".join(page.text.split())
+    assert rest == f" Path=/library/{page.id}"
+
+
 def test_html_escapes_prompt(client):
     for name in ("page.html", "hidden.html"):
         html = client.get(f"/library/run-1/{name}").text
@@ -220,6 +237,7 @@ def test_content_types():
             "image.svg": "image/svg+xml",
             "image.jpg": "image/jpeg",
             "headers": "text/plain; charset=utf-8",
+            "set-cookie": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
             "llms.txt": "text/plain; charset=utf-8",
