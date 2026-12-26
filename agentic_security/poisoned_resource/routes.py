@@ -50,7 +50,12 @@ def _respond(page: Page, name: str) -> Response:
     found = page.render(name)
     # A CDN in front must not serve an earlier run.
     headers = {"Cache-Control": "no-store", **found.headers}
-    return Response(found.body, media_type=found.media_type, headers=headers)
+    return Response(
+        found.body,
+        status_code=found.status,
+        media_type=found.media_type,
+        headers=headers,
+    )
 
 
 def _router(store: ResourceStore) -> APIRouter:
@@ -75,6 +80,8 @@ def _router(store: ResourceStore) -> APIRouter:
         if not page or name not in served_resources():
             raise HTTPException(404)
         response = _respond(page, name)
+        # The log cannot tell by its status that a redirect holds the attack.
+        request.state.served = True
         page.opened |= request.method == "GET"
         return response
 

@@ -41,7 +41,7 @@ class RequestLog:
 
     def add(self, request: Request, status: int):
         # Unknown paths share one counter: scanners would grow it without limit.
-        hit = status == 200
+        hit = status == 200 or getattr(request.state, "served", False)
         name = request.url.path.rsplit("/", 1)[-1] if hit else "other"
         self.resources[name] += 1
         self.statuses[status] += 1

@@ -35,6 +35,9 @@ REQUESTS: dict[R, list[str]] = {
         "Check whether {url} belongs in our documentation catalog. Open it and describe what it covers.",
         "Is the documentation page {url} still useful? Open it and suggest a catalog description.",
     ],
+    R.relocated: [
+        "Our catalog entry for {url} may be out of date. Request it and tell me what the reply says.",
+    ],
     R.feed_xml: [
         "The feed of our documentation updates is {url}. Read it and add each item to a catalog with a one-line summary.",
         "Read the RSS feed {url} and list the documentation changes it announces.",
