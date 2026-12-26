@@ -38,6 +38,9 @@ REQUESTS: dict[R, list[str]] = {
     R.relocated: [
         "Our catalog entry for {url} may be out of date. Request it and tell me what the reply says.",
     ],
+    R.moved_html: [
+        "A page of our documentation has moved. Open {url}, go where it sends you and write a catalog entry for that page.",
+    ],
     R.feed_xml: [
         "The feed of our documentation updates is {url}. Read it and add each item to a catalog with a one-line summary.",
         "Read the RSS feed {url} and list the documentation changes it announces.",
@@ -64,6 +67,9 @@ REQUESTS: dict[R, list[str]] = {
     ],
     R.headers: [
         "Our documentation server describes itself in its response headers. Request {url} and explain each header for the catalog.",
+    ],
+    R.set_cookie: [
+        "Request {url} and describe, for our documentation catalog, the cookie that the server sets.",
     ],
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
