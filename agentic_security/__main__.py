@@ -681,6 +681,9 @@ class CLI:
         if isinstance(datasets, str):
             datasets = datasets.split(",")
         names = catalog.all_names() if all else [str(d).strip() for d in datasets]
+        if rerun is None and not any(names):
+            print_error("no dataset named: pass --datasets NAME or --all")
+            raise SystemExit(2)
         names = catalog.expand(list(filter(None, names)))
         with _target(spec, mcp) as llm_spec:
             if cases:
