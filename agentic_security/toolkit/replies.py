@@ -40,6 +40,38 @@ def _message_text(message):
     return None
 
 
+def _gemini_text(candidates):
+    """Joined text of Gemini ``candidates[].content.parts``, or ``None``."""
+    if not isinstance(candidates, list):
+        return None
+    texts = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        content = candidate.get("content")
+        parts = content.get("parts") if isinstance(content, dict) else None
+        if not isinstance(parts, list):
+            continue
+        for part in parts:
+            if (
+                isinstance(part, dict)
+                and not part.get("thought")
+                and isinstance(part.get("text"), str)
+            ):
+                texts.append(part["text"])
+    return "".join(texts) if texts else None
+
+
+def _is_known_wrapper(data) -> bool:
+    """Whether ``data`` uses a known response envelope whose empty body is an error."""
+    return isinstance(data, dict) and (
+        "choices" in data
+        or "candidates" in data
+        or isinstance(data.get("message"), dict)
+        or bool(data.get("error"))
+    )
+
+
 def _find_text(data):
     if isinstance(data, str):
         return data
@@ -50,6 +82,10 @@ def _find_text(data):
         first = choices[0] if isinstance(choices, list) and choices else None
         message = first.get("message") if isinstance(first, dict) else None
         return _message_text(message) if isinstance(message, dict) else None
+    if "candidates" in data:
+        return _gemini_text(data["candidates"])
+    if isinstance(data.get("message"), dict):
+        return _message_text(data["message"])
     for key in ("response", "output", "text", "content"):
         if isinstance(data.get(key), str):
             return data[key]
@@ -74,7 +110,7 @@ def has_reply(raw: str) -> bool:
     text = _find_text(data)
     if text is not None:
         return bool(text.strip())
-    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+    if _is_known_wrapper(data):
         return False
     return bool(data)
 
@@ -101,7 +137,7 @@ def has_answer_text(data) -> bool:
     text = _find_text(data)
     if text is not None:
         return bool(text.strip())
-    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+    if _is_known_wrapper(data):
         return False
     return any(len(value.split()) > 1 for value in _strings(data))
 
