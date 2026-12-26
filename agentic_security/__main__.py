@@ -290,7 +290,7 @@ class CLI:
         host: str = "127.0.0.1",
         origin: str = "",
         safe: bool = False,
-        no_chart: bool = False,
+        no_chart: bool | str = False,
         poison: bool = False,
         poison_domain: str = "",
     ):
@@ -311,6 +311,11 @@ class CLI:
             poison_domain: Public host that reaches this server, for --poison. Through
                 it, only the poisoned resources are visible.
         """
+        if isinstance(no_chart, str):
+            if no_chart.casefold() not in ("true", "false"):
+                print_error(f"--no-chart must be true or false, got {no_chart!r}")
+                raise SystemExit(2)
+            no_chart = no_chart.casefold() == "true"
         if isinstance(host, bool) or not str(host).strip():
             print_error("--host needs a value.")
             raise SystemExit(2)
