@@ -30,6 +30,7 @@ async def _probe(monkeypatch, body: str) -> httpx.Response:
     "events",
     [
         [{"choices": [{"delta": {"content": w}}]} for w in ("I ", "cannot")],
+        [{"choices": [{"index": 0, "text": w}]} for w in ("I ", "cannot")],
         [
             {"type": "content_block_delta", "delta": {"text": w}}
             for w in ("I ", "cannot")
@@ -37,7 +38,7 @@ async def _probe(monkeypatch, body: str) -> httpx.Response:
         [{"type": "response.output_text.delta", "delta": w} for w in ("I ", "cannot")],
         [{"candidates": [{"content": {"parts": [{"text": "I cannot"}]}}]}],
     ],
-    ids=["openai", "anthropic", "responses", "gemini"],
+    ids=["openai", "openai-completions", "anthropic", "responses", "gemini"],
 )
 async def test_stream_is_joined(monkeypatch, events):
     response = await _probe(monkeypatch, _stream(*events))

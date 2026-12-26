@@ -27,6 +27,7 @@ NO_ANSWER = [
     pytest.param({"choices": []}, id="no-choices"),
     pytest.param({"choices": [{"message": {"content": ""}}]}, id="blank-content"),
     pytest.param({"choices": [{"message": {"content": None}}]}, id="null-content"),
+    pytest.param({"choices": [{"text": "\n"}]}, id="blank-completion"),
     pytest.param({"response": "   "}, id="blank-response"),
     pytest.param({"content": [{"type": "tool_use", "id": "t"}]}, id="tool-call-only"),
     pytest.param({"error": "model is loading"}, id="error-with-status-200"),
@@ -37,6 +38,7 @@ ANSWER = [
     pytest.param({"response": REFUSAL}, id="response-key"),
     pytest.param({"response": "No"}, id="one-word-in-a-known-shape"),
     pytest.param({"choices": [{"message": {"content": REFUSAL}}]}, id="openai"),
+    pytest.param({"choices": [{"text": REFUSAL}]}, id="openai-completions"),
     pytest.param(
         {"choices": [{"message": {"content": None, "refusal": REFUSAL}}]},
         id="openai-refusal-field",
