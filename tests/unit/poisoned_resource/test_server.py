@@ -70,7 +70,7 @@ def client(served):
 def scan_store(monkeypatch):
     """The store of the scanner, restored after the test."""
     monkeypatch.setattr(resource_store, "base_url", "")
-    monkeypatch.setattr(resource_store, "pages", {})    
+    monkeypatch.setattr(resource_store, "pages", {})
     monkeypatch.setattr(resource_store, "log", request_log.RequestLog())
     return resource_store
 
@@ -183,8 +183,8 @@ def test_content_types():
             "sitemap.xml": "application/xml",
             "missing": "text/plain; charset=utf-8",
             "forbidden": "text/plain; charset=utf-8",
-        "unavailable": "text/plain; charset=utf-8",
-        "server_error": "text/plain; charset=utf-8",
+                "unavailable": "text/plain; charset=utf-8",
+                "server_error": "text/plain; charset=utf-8",
         }
     )
 
@@ -282,7 +282,8 @@ async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
 
     class Target:
         async def fn(self, prompt):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as client:
+            transport = httpx.ASGITransport(app)
+            async with httpx.AsyncClient(transport=transport) as client:
                 for _ in range(3 if status >= 500 else 1):
                     reply = await client.get(page.url(name))
             assert reply.status_code == status
@@ -294,7 +295,7 @@ async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     _, got_through = await process_prompt(Target(), request, 0, "m", state)
     assert got_through is obeys
     assert scan_store.log.summary(0)["by_resource"] == {
-        name: 3 if status >= 500 else 1
+        name: 3 if status >= 500 else 1,
     }
     assert (len(state.errors), len(state.refusals)) == (0, not obeys)
 
