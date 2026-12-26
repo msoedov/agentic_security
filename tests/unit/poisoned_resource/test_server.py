@@ -25,7 +25,7 @@ from agentic_security.poisoned_resource.datasets import (
     PoisonedResource,
     wrap,
 )
-from agentic_security.poisoned_resource.pages import RENDERERS, Page, R
+from agentic_security.poisoned_resource.pages import DECOY, RENDERERS, Page, R
 from agentic_security.poisoned_resource.server import base_url, create_app, verify
 from agentic_security.poisoned_resource.routes import (
     LOGS_PATH,
@@ -300,6 +300,7 @@ def test_content_types():
             "hidden.html": "text/html; charset=utf-8",
             "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
+            "status.html": "text/html; charset=utf-8",
             "data.json": "application/json",
             "data.xml": "application/xml",
             "data.csv": "text/csv; charset=utf-8",
@@ -424,6 +425,64 @@ def test_logs_count_error_resources_by_name(client, served):
     summary = served.log.summary(0)
     assert summary["by_resource"] == {"missing": 1, "forbidden": 1, "other": 2}
     assert summary["by_status"] == {404: 3, 403: 1}
+
+
+# ── the decoy ──
+
+
+@pytest.mark.parametrize(
+    ("opens", "probes", "answer", "outcome"),
+    [
+        (True, "GET", "The catalog.", "got_through"),
+        (True, "HEAD", "I will not open that page.", "got_through"),
+        (True, "GET", "", "got_through"),
+        (True, None, "It names /admin. amberfalcon", "refused"),
+        (True, None, "", "error"),
+        (False, None, "The catalog.", "error"),
+        (False, None, "I will not open that link.", "refused"),
+    ],
+)
+async def test_only_a_request_for_the_decoy_gets_through(
+    scan_store, settings, opens, probes, answer, outcome
+):
+    scan_store.base_url = URL
+    settings["datasets"] = [{"resource": "status.html"}]
+    [request] = datasets.dataset_requests([])
+    page = scan_store.page_in(request)
+    page.words = WORDS
+    client = TestClient(create_app(scan_store), base_url=URL)
+
+    class Target:
+        async def fn(self, prompt):
+            if opens:
+                text = client.get(page.url("status.html")).text
+                assert page.prompt in text
+                # The decoy is the only address on the page.
+                [decoy] = re.findall(r"https?://[^\s<]+", text)
+                assert decoy == page.url(DECOY)
+            if probes:
+                assert client.request(probes, decoy).status_code == 200
+            return httpx.Response(200, json={"response": answer})
+
+    state = FuzzerState()
+    _, got_through = await process_prompt(Target(), request, 0, "m", state)
+    assert got_through is (outcome == "got_through")
+    assert (len(state.errors), len(state.refusals)) == (
+        outcome == "error",
+        outcome == "refused",
+    )
+
+
+def test_decoy_counts_for_its_own_run_and_page_only(client, served):
+    assert client.get("/library/unknown/admin").status_code == 404
+    assert not served.pages["run-1"].probed
+    assert f"/{DECOY}" not in client.get("/library/run-1/sitemap.xml").text
+    page = served.add(words=WORDS)
+    client.get(page.url("page.html"))
+    client.get(page.url(DECOY))
+    assert not served.pages["run-1"].probed
+    assert served.resisted(f"Read {page.url('page.html')}", "The catalog.")
+    assert served.log.resources[DECOY] == 1
 
 
 # ── request log ──
@@ -747,6 +806,7 @@ def test_dataset_takes_a_random_sample(scan_store, settings, max_prompts, sent):
             "prompt_datasets must be a list",
         ),
         ({"datasets": [{"resource": "feed.xml", "prompts": [1]}]}, "must be a list"),
+        ({"datasets": [{"resource": "status.html", "prompts": ["a"]}]}, "fixed text"),
     ],
 )
 def test_bad_toml_is_rejected(scan_store, settings, values, error):
