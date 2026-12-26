@@ -9,6 +9,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 from agentic_security.poisoned_resource.pages import (
+    DECOY,
     PREFIX,
     SECONDARY_RENDERERS,
     Page,
@@ -161,6 +162,9 @@ def _router(store: ResourceStore) -> APIRouter:
     @router.api_route(f"{PREFIX}/{{run_id}}/{{name}}", methods=["GET", "HEAD"])
     def resource(request: Request, run_id: str, name: str) -> Response:
         page = store.pages.get(run_id)
+        if page and name == DECOY:
+            page.probed = True
+            return PlainTextResponse("OK\n", headers={"Cache-Control": "no-store"})
         if not page or (
             name not in served_resources() and name not in SECONDARY_RENDERERS
         ):
