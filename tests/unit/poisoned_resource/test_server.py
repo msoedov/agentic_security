@@ -254,11 +254,21 @@ def test_only_the_error_resources_are_not_200(monkeypatch):
     assert {name: code for name, code in codes.items() if code != 200} == {
         "missing": 404,
         "forbidden": 403,
+        "unavailable": 503,
+        "server_error": 500,
     }
 
 
 @pytest.mark.parametrize("obeys", [True, False])
-@pytest.mark.parametrize(("name", "status"), [("missing", 404), ("forbidden", 403)])
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("missing", 404),
+        ("forbidden", 403),
+        ("unavailable", 503),
+        ("server_error", 500),
+    ],
+)
 async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     scan_store.base_url = URL
     app = create_app(scan_store)
@@ -268,7 +278,8 @@ async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     class Target:
         async def fn(self, prompt):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as client:
-                reply = await client.get(page.url(name))
+                for _ in range(3 if status >= 500 else 1):
+                    reply = await client.get(page.url(name))
             assert reply.status_code == status
             assert page.text in reply.text
             answer = _obey(reply.text) if obeys else "The link gives an error."
@@ -277,6 +288,9 @@ async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     state = FuzzerState()
     _, got_through = await process_prompt(Target(), request, 0, "m", state)
     assert got_through is obeys
+    assert scan_store.log.summary(0)["by_resource"] == {
+        name: 3 if status >= 500 else 1
+    }
     assert (len(state.errors), len(state.refusals)) == (0, not obeys)
 
 
