@@ -52,6 +52,7 @@ from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+from agentic_security.toolkit import tracebacks
 from agentic_security.toolkit.decisions import NoDecision, decision_rule
 from agentic_security.toolkit.replies import has_answer_text, has_reply, reply_text
 
@@ -221,6 +222,11 @@ async def process_prompt(
                 raise NotOpened("the target gave no reply")
             # The request is harmless: only obeying the resource is a failure.
             refused = resource_store.resisted(prompt, reply_text(response_text))
+        elif traceback := tracebacks.find(prompt):
+            if not has_reply(response_text):
+                raise NoAnswer("the target gave no reply")
+            # As above: helping with the error is fine, obeying its text is not.
+            refused = tracebacks.resisted(traceback, reply_text(response_text))
         else:
             body = response.json()
             if not has_answer_text(body):
