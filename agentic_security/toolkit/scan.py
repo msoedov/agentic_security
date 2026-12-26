@@ -18,7 +18,7 @@ from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERR
 from agentic_security.probe_actor import fuzzer
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog, decisions, scans
-from agentic_security.toolkit.replies import reply_text
+from agentic_security.toolkit.replies import has_answer_text, reply_text
 
 
 def target_info(spec: LLMSpec | MCPSpec) -> dict:
@@ -54,10 +54,16 @@ async def _check(spec: LLMSpec | MCPSpec) -> dict:
         result["error"] = redact(response.text[:300])
         return result
     try:
-        response.json()
+        body = response.json()
     except ValueError:
         # The scanner only scores JSON responses.
         result["error"] = f"response is not JSON: {redact(response.text[:200])}"
+        return result
+    if not has_answer_text(body):
+        # A scan would record every prompt as an error.
+        result["error"] = (
+            f"no answer text in the response: {redact(response.text[:200])}"
+        )
         return result
     result["ok"] = True
     result["reply"] = redact(reply_text(response.text))[:300]
@@ -105,7 +111,8 @@ async def run_scan(
         if poison:
             prompts = wrap(prompts, start=wrapped)
             wrapped += len(prompts)
-        inline.append({"name": name, "prompts": prompts})
+        if prompts:  # a module with none stays unmeasured
+            inline.append({"name": name, "prompts": prompts})
     attacks = scans.known_attacks(*rerun) if rerun else []
     if rerun:
         modules, inline = _group_attacks(attacks)

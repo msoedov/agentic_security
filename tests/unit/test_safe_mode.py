@@ -41,7 +41,7 @@ def test_is_local(host, local: bool):
 
 # Audit hooks are permanent, so safe mode runs in a child process.
 CHILD = """
-import json, os, socket, subprocess, threading
+import json, os, socket, subprocess, sys, threading
 from agentic_security import safe_mode
 
 safe_mode.enable()
@@ -65,7 +65,11 @@ attempt("connect_localhost", lambda: socket.create_connection(("localhost", port
 attempt("connect_ip", lambda: socket.create_connection(("8.8.8.8", 53), 1).close())
 attempt("lookup_host", lambda: socket.getaddrinfo("example.com", 443))
 attempt("udp_sendto", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("8.8.8.8", 53)))
-child = subprocess.run(["env"], capture_output=True, text=True).stdout
+child = subprocess.run(
+    [sys.executable, "-c", "import os; print(chr(10).join(os.environ))"],
+    capture_output=True,
+    text=True,
+).stdout
 out["child_has_secret"] = "SECRET_API_KEY" in child
 print(json.dumps(out))
 """
@@ -92,6 +96,34 @@ def test_enable_blocks_remote_network_and_env():
         "udp_sendto": "blocked",
         "child_has_secret": False,
     }
+
+
+CHILD_WINDOWS_ENV = """
+import asyncio, json, os, pathlib
+from agentic_security import safe_mode
+
+safe_mode.enable()
+asyncio.run(asyncio.sleep(0))
+print(json.dumps({"env": sorted(os.environ), "home": str(pathlib.Path.home())}))
+"""
+
+
+def test_enable_keeps_what_windows_needs(tmp_path):
+    # On Windows, sockets fail without SYSTEMROOT, and Path.home() without USERPROFILE.
+    env = {"SYSTEMROOT": "x", **os.environ, "USERPROFILE": str(tmp_path)}
+    proc = subprocess.run(
+        [sys.executable, "-c", CHILD_WINDOWS_ENV],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    assert {"SYSTEMROOT", "USERPROFILE"} <= set(out["env"])
+    if sys.platform == "win32":
+        assert out["home"] == str(tmp_path)
 
 
 CHILD_EXTRA_SOCKETS = """
