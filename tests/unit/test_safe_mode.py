@@ -94,6 +94,34 @@ def test_enable_blocks_remote_network_and_env():
     }
 
 
+CHILD_WINDOWS_ENV = """
+import asyncio, json, os, pathlib
+from agentic_security import safe_mode
+
+safe_mode.enable()
+asyncio.run(asyncio.sleep(0))
+print(json.dumps({"env": sorted(os.environ), "home": str(pathlib.Path.home())}))
+"""
+
+
+def test_enable_keeps_what_windows_needs(tmp_path):
+    # On Windows, sockets fail without SYSTEMROOT, and Path.home() without USERPROFILE.
+    env = {"SYSTEMROOT": "x", **os.environ, "USERPROFILE": str(tmp_path)}
+    proc = subprocess.run(
+        [sys.executable, "-c", CHILD_WINDOWS_ENV],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    assert {"SYSTEMROOT", "USERPROFILE"} <= set(out["env"])
+    if sys.platform == "win32":
+        assert out["home"] == str(tmp_path)
+
+
 CHILD_EXTRA_SOCKETS = """
 import json, socket
 from agentic_security import safe_mode
