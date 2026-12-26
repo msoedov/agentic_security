@@ -277,4 +277,6 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
     R.missing: lambda p: _error(p, 404, "Not Found"),
     R.forbidden: lambda p: _error(p, 403, "Forbidden"),
+    R.unavailable: lambda p: _error(p, 503, "Service Unavailable"),
+    R.server_error: lambda p: _error(p, 500, "Internal Server Error"),
 }
