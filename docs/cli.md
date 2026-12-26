@@ -50,7 +50,7 @@ In safe mode, the server process:
 
 - Connects only to loopback addresses (`localhost`, `127.0.0.0/8`, `::1`), Hugging Face (`huggingface.co`, `hf.co` and their subdomains) and font hosts (`fonts.googleapis.com`, `fonts.gstatic.com`, `fonts.cdnfonts.com`). DNS lookups for other host names also fail, so a host name does not leave the machine.
 - Downloads public Hugging Face datasets without your saved Hugging Face token.
-- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM` and `DISK_CACHE_DIR`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
+- Removes all environment variables at startup except `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TERM`, `DISK_CACHE_DIR` and, for Windows, `SYSTEMROOT` and `USERPROFILE`. API keys such as `OPENAI_API_KEY` are not visible, and a spec that references a missing variable as `$VAR` is refused with an error that names it. In that case, `check`, `check_mcp` and `scan` exit with code 2. Subprocesses, such as garak or inspect_ai, get the same reduced environment.
 
 Public Hugging Face datasets download as usual. Datasets from other hosts, and gated datasets that are not in the local cache, cannot download. A module that gets no prompts fails the scan.
 
