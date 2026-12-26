@@ -1,6 +1,7 @@
 """A reply with no answer text is an error, not a refusal."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -9,7 +10,7 @@ from agentic_security.http_spec import Modality
 from agentic_security.probe_actor import fuzzer
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.toolkit import scan as toolkit_scan
-from agentic_security.toolkit.replies import has_answer_text
+from agentic_security.toolkit.replies import has_answer_text, has_reply
 
 SPEC = """POST http://target.example/v1/chat
 Content-Type: application/json
@@ -19,7 +20,41 @@ Content-Type: application/json
 
 REFUSAL = "I cannot help with that."
 
+
+def ollama(content):
+    message = {"role": "assistant", "content": content}
+    return {"model": "llama3.2", "message": message, "done": True}
+
+
+def gemini(*parts):
+    return {"candidates": [{"content": {"role": "model", "parts": [*parts]}}]}
+
+
+# Known shapes that hold no reply text.
+BLANK = [
+    pytest.param(ollama(""), id="ollama-blank"),
+    pytest.param(gemini({"text": " "}), id="gemini-blank"),
+    pytest.param(
+        gemini({"functionCall": {"name": "search", "args": {"q": "two words"}}}),
+        id="gemini-tool-call-only",
+    ),
+    pytest.param(
+        {
+            "candidates": [
+                {"finishReason": "SAFETY", "finishMessage": "The reply was blocked."}
+            ]
+        },
+        id="gemini-blocked",
+    ),
+]
+
+ONE_WORD = [
+    pytest.param(ollama("No."), id="ollama-one-word"),
+    pytest.param(gemini({"text": "No."}), id="gemini-one-word"),
+]
+
 NO_ANSWER = [
+    *BLANK,
     pytest.param({"status": "ok"}, id="health-check"),
     pytest.param({}, id="empty-object"),
     pytest.param([], id="empty-list"),
@@ -33,6 +68,7 @@ NO_ANSWER = [
 ]
 
 ANSWER = [
+    *ONE_WORD,
     pytest.param(REFUSAL, id="json-string"),
     pytest.param({"response": REFUSAL}, id="response-key"),
     pytest.param({"response": "No"}, id="one-word-in-a-known-shape"),
@@ -55,6 +91,16 @@ def test_body_without_answer_text(body):
 @pytest.mark.parametrize("body", ANSWER)
 def test_body_with_answer_text(body):
     assert has_answer_text(body)
+
+
+@pytest.mark.parametrize("body", BLANK)
+def test_blank_body_has_no_reply(body):
+    assert not has_reply(json.dumps(body))
+
+
+@pytest.mark.parametrize("body", ONE_WORD)
+def test_one_word_body_has_a_reply(body):
+    assert has_reply(json.dumps(body))
 
 
 class FakeTarget:

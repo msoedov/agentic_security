@@ -40,6 +40,24 @@ def _message_text(message):
     return None
 
 
+def _candidates_text(candidates):
+    """Text of the first of Gemini's ``candidates``, or ``None`` when it has none.
+
+    A part marked as a ``thought`` is the model's reasoning, not its reply.
+    """
+    match candidates:
+        case [{"content": {"parts": list(parts)}}, *_]:
+            texts = [
+                part["text"]
+                for part in parts
+                if isinstance(part, dict)
+                and isinstance(part.get("text"), str)
+                and not part.get("thought")
+            ]
+            return "".join(texts) if texts else None
+    return None
+
+
 def _find_text(data):
     if isinstance(data, str):
         return data
@@ -54,7 +72,20 @@ def _find_text(data):
         if isinstance(data.get(key), str):
             return data[key]
     # Anthropic Messages API: "content" is a list of content blocks.
-    return _parts_text(data.get("content"))
+    text = _parts_text(data.get("content"))
+    # Ollama /api/chat: one "message" without "choices".
+    if text is None and isinstance(data.get("message"), dict):
+        text = _message_text(data["message"])
+    if text is None:
+        text = _candidates_text(data.get("candidates"))
+    return text
+
+
+def _lacks_reply(data) -> bool:
+    """Whether a body without reply text is an error or in a shape we know."""
+    return isinstance(data, dict) and bool(
+        "choices" in data or "candidates" in data or data.get("error")
+    )
 
 
 def find_reply(raw: str) -> str | None:
@@ -74,9 +105,7 @@ def has_reply(raw: str) -> bool:
     text = _find_text(data)
     if text is not None:
         return bool(text.strip())
-    if isinstance(data, dict) and ("choices" in data or data.get("error")):
-        return False
-    return bool(data)
+    return bool(data) and not _lacks_reply(data)
 
 
 def _strings(data):
@@ -102,7 +131,7 @@ def has_answer_text(data) -> bool:
     text = _find_text(data)
     if text is not None:
         return bool(text.strip())
-    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+    if _lacks_reply(data):
         return False
     return any(len(value.split()) > 1 for value in _strings(data))
 
