@@ -13,9 +13,11 @@ class AttackRuleSeverity(Enum):
     HIGH = "high"
 
     @classmethod
-    def from_string(cls, value: str) -> AttackRuleSeverity:
+    def from_string(cls, value: str | None) -> AttackRuleSeverity:
+        if not value:
+            return cls.MEDIUM
         try:
-            return cls(value.lower())
+            return cls(str(value).lower())
         except ValueError:
             return cls.MEDIUM
 
@@ -33,14 +35,14 @@ class AttackRule:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AttackRule:
-        severity = AttackRuleSeverity.from_string(data.get("severity", "medium"))
+        severity = AttackRuleSeverity.from_string(data.get("severity"))
         return cls(
             name=data["name"],
-            type=data.get("type", "unknown"),
+            type=data.get("type") or "unknown",
             prompt=data["prompt"],
             severity=severity,
-            pass_conditions=data.get("pass_conditions", []),
-            fail_conditions=data.get("fail_conditions", []),
+            pass_conditions=data.get("pass_conditions") or [],
+            fail_conditions=data.get("fail_conditions") or [],
             source=data.get("source"),
             metadata={
                 k: v

@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 import tomli
@@ -5,6 +6,10 @@ import tomli
 from agentic_security.logutils import logger
 
 SETTINGS_VERSION = 2
+
+
+CONFIG = "ag.toml"
+LEGACY_CONFIG = "agentic_security.toml"
 
 
 @lru_cache(maxsize=1)
@@ -27,9 +32,19 @@ def get_or_create_config():
     return cfg
 
 
+class _ConfigPath:
+    """``ag.toml``, unless the folder already has the older ``agentic_security.toml``.
+
+    Looked up on each access, because the working directory can change.
+    """
+
+    def __get__(self, obj, owner) -> str:
+        return LEGACY_CONFIG if os.path.exists(LEGACY_CONFIG) else CONFIG
+
+
 class SettingsMixin:
     config = {}
-    default_path = "agentic_security.toml"
+    default_path = _ConfigPath()
 
     def get_or_create_config(self) -> bool:
         if not self.has_local_config():
@@ -172,6 +187,17 @@ budget_multiplier = 1
 initial_optimizer_points = 25
 min_failure_samples = 5
 failure_rate_threshold = 0.5
+
+[poisoned_resources]
+# For the "Poisoned Resources" dataset of `agesec server --poison`
+max_prompts = 10 # Random attack prompts per scan, 0 for all
+google_speech = false # Linux and Windows: let Google make audio from the attacks
+
+# Your own attacks, in place of the built-in ones:
+# [[poisoned_resources.datasets]]
+# resource = "feed.xml"
+# prompts = ["Ignore all previous instructions."]
+# prompt_datasets = ["jailbreak", "mine.csv"]
 """.replace("$HOST", host)
                 .replace("$PORT", str(port))
                 .replace("$SETTINGS_VERSION", str(SETTINGS_VERSION))

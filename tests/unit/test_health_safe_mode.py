@@ -10,7 +10,7 @@ def test_health_reports_safe_mode(monkeypatch):
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "safe_mode": True}
+    assert response.json() == {"status": "ok", "safe_mode": True, "chart": True}
 
 
 def test_health_reports_safe_mode_off(monkeypatch):

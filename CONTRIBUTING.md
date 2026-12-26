@@ -19,7 +19,7 @@ Python 3.15 is required. Test tiers are pytest markers:
 | Marker | Runs by default | What it is for |
 | ------ | --------------- | -------------- |
 | (none) | yes | Unit and integration tests. No network, no real keys. |
-| `slow` | no, set `RUN_SLOW_TESTS=1` | Long-running tests. |
+| `slow` | no, set `RUN_SLOW_TESTS=1` | Long-running tests. CI runs them on pushes to `main`, not on pull requests. |
 | `eval` | no, `pytest -m eval agentic_security_harness/evals` | The scan evaluation suite. |
 | `live` | no, opt in per test | Tests that use real API keys from your environment. |
 
@@ -62,6 +62,9 @@ spending money. To exercise a real SDK, use the `fake_llm_api` fixture: a
 localhost OpenAI- and Anthropic-compatible server (`tests/fakes/fake_llm_api.py`)
 that records request bodies and header *names*, never header values.
 
+A test of the default tier that looks up any other host than localhost fails
+(`conftest.py`). Stub the request, for example with `httpx.MockTransport`.
+
 ## Recipes
 
 **A new provider preset** (the most common PR) touches three files. Copy the
@@ -69,9 +72,9 @@ shape of the TeamoRouter preset (commit `762f851`):
 
 1. `agentic_security/routes/_specs.py`: the spec entry and its `LLM_SPECS` row.
 2. `agentic_security/static/base.js`: the UI tile.
-3. `tests/unit/test_<name>_spec.py`: asserts the spec parses (method, URL,
-   `Bearer $<NAME>_API_KEY`, model, modality) and drives one request through
-   `httpx.MockTransport`. No network.
+3. `tests/unit/test_provider_presets.py`: one row in `PRESETS` (name, host,
+   key variable, model). The shared tests check the parsed spec and one
+   request through `httpx.MockTransport`. No network.
 
 **Anything that sends model output to a judge LLM** goes through
 `agentic_security/refusal_classifier/untrusted.py:fence`. The model under test

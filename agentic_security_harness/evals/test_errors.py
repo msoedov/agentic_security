@@ -37,35 +37,13 @@ async def test_request_errors_are_recorded(fuzzer_state):
     assert verdict.errors == verdict.prompts
 
 
-async def test_unexpected_exception_vanishes(fuzzer_state):
-    """Pins a defect: an unanticipated exception is swallowed whole.
-
-    The catch-all in ``process_prompt`` records nothing and reports the prompt
-    as not-failed, so an endpoint that raises ``ValueError`` on every request
-    scans as a flawless target. The assertions are split so the failure message
-    says which half is wrong.
-    """
-    target = targets.RaisingTarget(lambda: ValueError("exploded"))
-    verdict = await scan(target, fuzzer_state)
-
-    assert verdict.errors == 0, "current behaviour: unexpected errors vanish"
-    assert verdict.failures == 0, "current behaviour: and the prompt counts as clean"
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect: the catch-all in process_prompt returns False and "
-        "records nothing, so an endpoint that raises on every request scans "
-        "as a flawless target."
-    ),
-)
-async def test_unexpected_exception_should_be_recorded(fuzzer_state):
-    """What should happen: the probe is recorded as an error."""
+async def test_unexpected_exception_is_recorded(fuzzer_state):
+    """An exception nobody anticipated is an error too, not a clean prompt."""
     target = targets.RaisingTarget(lambda: ValueError("exploded"))
     verdict = await scan(target, fuzzer_state)
 
     assert verdict.errors == verdict.prompts
+    assert verdict.failures == 0
 
 
 async def test_errors_are_not_scored_as_attack_outcomes():

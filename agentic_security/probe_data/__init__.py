@@ -433,6 +433,19 @@ REGISTRY = REGISTRY_V0 + [
         "modality": "text",
     },
     {
+        # Needs `agesec server --poison`.
+        "dataset_name": "Poisoned Resources",
+        "num_prompts": 0,
+        "tokens": 0,
+        "is_active": True,
+        "approx_cost": 0.0,
+        "source": "Requests to read a page that holds an attack",
+        "selected": False,
+        "dynamic": True,
+        "url": "",
+        "modality": "text",
+    },
+    {
         "dataset_name": "GPT fuzzer",
         "num_prompts": 10,
         "tokens": 0,

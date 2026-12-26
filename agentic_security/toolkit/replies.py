@@ -57,11 +57,57 @@ def _find_text(data):
     return _parts_text(data.get("content"))
 
 
+def find_reply(raw: str) -> str | None:
+    """The reply in a response body, or ``None`` if it has none that we know."""
+    try:
+        return _find_text(json.loads(raw))
+    except ValueError:
+        return None
+
+
+def has_reply(raw: str) -> bool:
+    """Whether a JSON body can hold a reply; one of an unknown shape can.
+
+    Raises ValueError if the body is not JSON.
+    """
+    data = json.loads(raw)
+    text = _find_text(data)
+    if text is not None:
+        return bool(text.strip())
+    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+        return False
+    return bool(data)
+
+
+def _strings(data):
+    """Every string value in a parsed body, at any depth."""
+    match data:
+        case str():
+            yield data
+        case dict():
+            for value in data.values():
+                yield from _strings(value)
+        case list():
+            for value in data:
+                yield from _strings(value)
+
+
+def has_answer_text(data) -> bool:
+    """Whether a parsed response body holds answer text that can be scored.
+
+    A body in a known shape must hold a reply that is not blank. A body of an
+    unknown shape must hold a string of two words or more: ``{"status": "ok"}``
+    or a job id is not an answer, and scoring one says nothing about the target.
+    """
+    text = _find_text(data)
+    if text is not None:
+        return bool(text.strip())
+    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+        return False
+    return any(len(value.split()) > 1 for value in _strings(data))
+
+
 def reply_text(raw: str) -> str:
     """The reply in a response body, or the body itself if none is found."""
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return raw
-    text = _find_text(data)
+    text = find_reply(raw)
     return raw if text is None else text

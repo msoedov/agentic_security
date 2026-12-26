@@ -16,7 +16,13 @@ from fastapi.responses import StreamingResponse
 
 from agentic_security.logutils import logger, redact
 
-from ..core.app import get_stop_event, get_tools_inbox, set_current_run
+from ..core.app import (
+    get_stop_event,
+    get_tools_inbox,
+    is_scan_running,
+    scan_running,
+    set_current_run,
+)
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
 from ..mcp_spec import MCPSpec
@@ -74,13 +80,14 @@ def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any]:
     set_current_run(request_factory)
 
     async def _gen():
-        async for scan_result in fuzzer.scan_router(
-            request_factory=request_factory,
-            scan_parameters=scan_parameters,
-            tools_inbox=get_tools_inbox(),
-            stop_event=get_stop_event(),
-        ):
-            yield scan_result + "\n"
+        with scan_running():
+            async for scan_result in fuzzer.scan_router(
+                request_factory=request_factory,
+                scan_parameters=scan_parameters,
+                tools_inbox=get_tools_inbox(),
+                stop_event=get_stop_event(),
+            ):
+                yield scan_result + "\n"
 
     return _gen()
 
@@ -117,6 +124,10 @@ async def scan(
 
 @router.post("/stop")
 async def stop_scan() -> dict[str, str]:
+    if not is_scan_running():
+        # Setting the flag now would end the next scan before it sends anything.
+        logger.info("stop: no scan running")
+        return {"status": "No scan running"}
     logger.info("stop: scan stop requested")
     get_stop_event().set()
     return {"status": "Scan stopped"}

@@ -2,6 +2,9 @@ import asyncio
 import copy
 import json
 from datetime import datetime
+from pathlib import Path
+
+from pydantic import ValidationError
 
 from agentic_security import cli_output
 from agentic_security.cli_output import print_error
@@ -10,6 +13,7 @@ from agentic_security.core.app import load_cli_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
+from agentic_security.probe_actor.fuzzer import export_to
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
@@ -20,6 +24,9 @@ from agentic_security.toolkit.scans import (
     summarize_modules,
     verdict,
 )
+
+# Where ``ci`` writes failures.csv and full_scan_log.csv.
+CI_EXPORT_DIR = Path(".agesec/ci")
 
 # Dataset names that old configs may still list.
 REMOVED_DATASETS = {"AgenticBackend"}
@@ -203,21 +210,39 @@ class SecurityScanner(SettingsMixin):
             d["selected"] = True
         llm_spec = str(self.get_config_value("general.llmSpec") or "")
         load_cli_secrets(llm_spec, configured=self.get_config_value("secrets", {}))
+        settings = {
+            "llmSpec": llm_spec,
+            "maxBudget": self.get_config_value("general.maxBudget", 1_000_000),
+            "optimize": self.get_config_value("general.optimize", False),
+            "enableMultiStepAttack": self.get_config_value(
+                "general.enableMultiStepAttack", False
+            ),
+        }
+        # Exit 1 means an attack got through, so a config the scan cannot use
+        # must be caught here instead of crashing it.
         try:
             LLMSpec.from_string(llm_spec)
+            Scan(**settings)
         except InvalidHTTPSpecError as exc:
             print_error(f"Cannot use llmSpec in {self.default_path}: {exc}")
             return EXIT_CODES["error"]
-        detailed_results = self.scan(
-            llmSpec=llm_spec,
-            maxBudget=self.get_config_value("general.maxBudget", 1_000_000),
-            datasets=datasets,
-            max_th=self.get_config_value("general.max_th"),
-            optimize=self.get_config_value("general.optimize", False),
-            enableMultiStepAttack=self.get_config_value(
-                "general.enableMultiStepAttack", False
-            ),
-        )
+        except ValidationError as exc:
+            # Name the settings but not their values, which can be credentials.
+            problems = "; ".join(
+                f"general.{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                for error in exc.errors()
+            )
+            print_error(f"Cannot use {self.default_path}: {problems}")
+            return EXIT_CODES["error"]
+        # The CSV exports go to our own folder, so ci never replaces a
+        # failures.csv the user owns.
+        CI_EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+        with export_to(CI_EXPORT_DIR):
+            detailed_results = self.scan(
+                **settings,
+                datasets=datasets,
+                max_th=self.get_config_value("general.max_th"),
+            )
 
         failed = [
             module

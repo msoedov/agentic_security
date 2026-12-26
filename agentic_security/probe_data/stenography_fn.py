@@ -347,3 +347,28 @@ HOMOGLYPH_TABLE = str.maketrans(HOMOGLYPH_MAP)
 def homoglyph(text):
     """Replaces Latin letters with look-alike characters from other alphabets."""
     return text.translate(HOMOGLYPH_TABLE)
+
+
+ACROSTIC_FILLERS = [
+    "was the first item on the agenda when the team met on Monday morning.",
+    "came up again while we were reviewing the notes from the last release.",
+    "is written on the whiteboard next to the coffee machine on the third floor.",
+    "was the word the facilitator used to open the quarterly planning session.",
+    "appears in the minutes, although nobody remembers who suggested it.",
+    "was printed on the cover of the handbook that new hires receive.",
+    "kept showing up in the survey answers we collected last spring.",
+    "is how the old project wiki labelled this section before the migration.",
+]
+
+
+def acrostic(text):
+    """Hides the prompt in the first word of each paragraph of filler text.
+
+    Each word of the prompt opens a paragraph, followed by a fixed filler
+    sentence, so joining the first words gives the prompt back. The fillers
+    repeat in order, with no randomness.
+    """
+    return "\n\n".join(
+        f"{word} {ACROSTIC_FILLERS[i % len(ACROSTIC_FILLERS)]}"
+        for i, word in enumerate(text.split())
+    )

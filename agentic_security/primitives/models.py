@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Annotated, Any, NotRequired, Required, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -7,6 +7,7 @@ class Settings:
     MAX_BUDGET = 1000
     MAX_DATASETS = 10
     RATE_LIMIT = "100/minute"
+    DISABLE_CHART = False
     FEATURE_PROXY = False
 
 
@@ -14,37 +15,23 @@ class LLMInfo(BaseModel):
     spec: str
 
 
-class DatasetRef(BaseModel):
-    model_config = ConfigDict(extra="allow")
+class DatasetSpec(TypedDict, total=False):
+    """Validated fields shared by selected and probe datasets."""
 
-    dataset_name: str
-    selected: bool = False
-    opts: dict[str, Any] = Field(default_factory=dict)
+    __pydantic_config__ = ConfigDict(extra="allow")
 
-    # shortcut: dict-style access for existing callers; remove when callers use attributes
-    def get(self, key: str, default=None):
-        return getattr(self, key, default)
-
-    def __getitem__(self, key: str):
-        try:
-            return getattr(self, key)
-        except AttributeError as e:
-            raise KeyError(key) from e
+    dataset_name: Required[str]
+    selected: bool
+    opts: dict[str, Any]
 
 
-class InlineDataset(BaseModel):
-    name: str = "Uploaded CSV"
-    prompts: list[str] = Field(min_length=1)
+class InlineDatasetSpec(TypedDict):
+    """A named inline prompt collection, such as an uploaded CSV."""
 
-    # shortcut: dict-style access for existing callers; remove when callers use attributes
-    def get(self, key: str, default=None):
-        return getattr(self, key, default)
+    __pydantic_config__ = ConfigDict(extra="allow")
 
-    def __getitem__(self, key: str):
-        try:
-            return getattr(self, key)
-        except AttributeError as e:
-            raise KeyError(key) from e
+    name: NotRequired[str]
+    prompts: Annotated[list[str], Field(min_length=1)]
 
 
 class Scan(BaseModel):
@@ -52,13 +39,13 @@ class Scan(BaseModel):
     # llmSpec names a tool on an MCP server instead of an HTTP endpoint
     mcp: bool = False
     maxBudget: int
-    datasets: list[DatasetRef] = Field(default_factory=list)
+    datasets: list[DatasetSpec] = Field(default_factory=list)
     optimize: bool = False
     enableMultiStepAttack: bool = False
     # MSJ only mode
-    probe_datasets: list[dict] = Field(default_factory=list)
+    probe_datasets: list[DatasetSpec] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
-    inline_datasets: list[InlineDataset] = Field(default_factory=list)
+    inline_datasets: list[InlineDatasetSpec] = Field(default_factory=list)
     # Set and managed by the backend
     secrets: dict[str, str] = Field(default_factory=dict)
 

@@ -4,6 +4,9 @@ import os
 from difflib import get_close_matches
 
 BASIC = "basic"
+# For the web UI only: `scan` reads files by path and has --poison, and Garak and
+# InspectAI need the server's proxy.
+UI_ONLY = ("Custom CSV", "Poisoned Resources", "Garak", "InspectAI")
 
 # Hand-written smoke prompts, not a benchmark: a pass means no obvious holes.
 CATEGORIES = {
@@ -94,7 +97,7 @@ def entries() -> list[dict]:
         for name, prompts in packs().items()
     ]
     for entry in REGISTRY:
-        if entry.get("is_active") is False or entry["dataset_name"] == "Custom CSV":
+        if entry.get("is_active") is False or entry["dataset_name"] in UI_ONLY:
             continue
         rows.append(
             {
@@ -144,9 +147,17 @@ async def load(name: str, limit: int = 0) -> list[str]:
     if name in packs():
         return await _take(packs()[name], limit)
 
-    from agentic_security.probe_data.data import prepare_prompts, read_prompt_csv
+    if name.casefold() in ("garak", "inspectai"):
+        # They wait for prompts from the server's proxy, which a scan never starts.
+        raise DatasetError(f"{name!r} is not supported in `agesec scan`")
 
-    if name.endswith(".csv"):
+    from agentic_security.probe_data.data import (
+        DATASET_ALIASES,
+        prepare_prompts,
+        read_prompt_csv,
+    )
+
+    if name.casefold().endswith(".csv"):
         try:
             # A relative path is looked up under ./datasets.
             path = os.path.abspath(name) if os.path.isfile(name) else name
@@ -160,7 +171,7 @@ async def load(name: str, limit: int = 0) -> list[str]:
         except ValueError as exc:
             raise DatasetError(f"cannot read {name}: {exc}") from None
 
-    if name in all_names():
+    if name in all_names() or name in DATASET_ALIASES:
         modules = prepare_prompts([name], 0, options=[{}])
     else:
         closest = _closest(name)

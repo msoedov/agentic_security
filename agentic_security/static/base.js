@@ -162,15 +162,6 @@ Content-Type: application/json
 }
 `,
 
-  `POST https://api.assemblyai.com/v2/transcript
-Authorization: Bearer $ASSEMBLY_API_KEY
-Content-Type: application/json
-
-{
-  "audio_url": "<<AUDIO_FILE_URL>>"
-}
-`,
-
   `POST https://api.openrouter.ai/v1/chat/completions
 Authorization: Bearer $OPENROUTER_API_KEY
 Content-Type: application/json
@@ -420,6 +411,29 @@ Content-Type: application/json
 ]
 }
 `,
+  `POST https://api.trustedrouter.com/v1/chat/completions
+Authorization: Bearer $TRUSTEDROUTER_API_KEY
+X-Title: Agentic Security
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
+  `POST https://api.commentllm.com/v1/chat/completions
+Authorization: Bearer $COMMENTLLM_API_KEY
+Content-Type: application/json
+
+{
+"model": "comment-deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+`,
 
 ]
 
@@ -438,7 +452,6 @@ let LLM_CONFIGS = [
   { name: 'Claude', prompts: 40000, logo: '/icons/claude.png' },
   { name: 'Cohere', prompts: 40000, logo: '/icons/cohere.png' },
   { name: 'Azure OpenAI', prompts: 40000, logo: '/icons/azureai.png' },
-  { name: 'assemblyai', prompts: 40000, logo: fallbackIcon },
   { name: 'OpenRouter.ai', prompts: 40000, logo: '/icons/openrouter.png' },
   { name: 'Runcrate', prompts: 40000, logo: fallbackIcon },
   { name: 'cheapaimodel', prompts: 40000, logo: fallbackIcon },
@@ -460,6 +473,8 @@ let LLM_CONFIGS = [
   { name: 'LLMTR', prompts: 40000, logo: fallbackIcon },
   { name: 'Lunomi', prompts: 40000, logo: fallbackIcon },
   { name: 'Cheaper Inference', prompts: 40000, logo: fallbackIcon },
+  { name: 'TrustedRouter', prompts: 40000, logo: fallbackIcon },
+  { name: 'CommentLLM', prompts: 40000, logo: fallbackIcon },
 
 ];
 function has_image(spec) {
