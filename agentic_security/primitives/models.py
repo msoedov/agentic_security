@@ -1,4 +1,4 @@
-from typing import Any, Required, TypedDict
+from typing import Annotated, Any, NotRequired, Required, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,8 +30,8 @@ class InlineDatasetSpec(TypedDict):
 
     __pydantic_config__ = ConfigDict(extra="allow")
 
-    name: str
-    prompts: list[str]
+    name: NotRequired[str]
+    prompts: Annotated[list[str], Field(min_length=1)]
 
 
 class Scan(BaseModel):

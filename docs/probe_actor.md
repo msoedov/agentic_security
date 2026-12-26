@@ -27,7 +27,7 @@ async for event in perform_single_shot_scan(spec, max_budget=1000, datasets=data
     print(event)
 ```
 
-At the end of a scan, the fuzzer writes `failures.csv` and `full_scan_log.csv` to the current directory. Pass `export_dir` to `perform_single_shot_scan`, `perform_many_shot_scan` or `scan_router`, or wrap the scan in `with export_to(directory):`, to write them to that directory instead. `agesec scan` uses `export_to` with its own scan folder, so the CSVs sit next to `results.jsonl` under `.agesec/scans/` and a `failures.csv` in the directory you ran it from is left alone. Credentials in the prompts and replies are masked.
+At the end of a scan, the fuzzer writes `failures.csv` and `full_scan_log.csv` to the current directory. Pass `export_dir` to `perform_single_shot_scan`, `perform_many_shot_scan` or `scan_router`, or wrap the scan in `with export_to(directory):`, to write them to that directory instead. `ag scan` uses `export_to` with its own scan folder. The CSV files are next to `results.jsonl` in `.agesec/scans/`. The command does not change a `failures.csv` in your current directory. Credentials in the prompts and replies are masked.
 
 ## Refusal checks
 

@@ -24,7 +24,7 @@ Content-Type: application/json
 
 | Placeholder | Replaced with | Modality |
 | --- | --- | --- |
-| `<<PROMPT>>` | The attack prompt, escaped for JSON. | Text |
+| `<<PROMPT>>` | The attack prompt, escaped for JSON or a form. | Text |
 | `<<BASE64_IMAGE>>` | A data URL: `data:image/jpeg;base64,...` | Image |
 | `<<BASE64_AUDIO>>` | A data URL: `data:audio/mpeg;base64,...` | Audio |
 
@@ -35,6 +35,17 @@ The scanner sets the modality from the placeholders in the body:
 - `Content-Type: multipart/form-data` sets the file modality.
 
 > **CAUTION:** The image and audio values already start with `data:...;base64,`. Do not write this prefix in the spec. Use `"url": "<<BASE64_IMAGE>>"`.
+
+When the spec has `Content-Type: application/x-www-form-urlencoded`, the scanner URL-encodes each value instead of escaping it for JSON. Write the body as form fields, for example `message=<<PROMPT>>&lang=en`.
+
+## Streamed replies
+
+The scanner reads a streamed reply to the end and scores the joined text. It knows two formats:
+
+- Server-sent events (`text/event-stream`) from OpenAI, Anthropic and Gemini.
+- JSON lines (`application/x-ndjson`) from Ollama's `/api/chat` and `/api/generate`. Ollama streams unless the body has `"stream": false`.
+
+A stream that reports an error, or that holds no reply text in a known format, counts as an error.
 
 ## Secrets
 

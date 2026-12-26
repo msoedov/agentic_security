@@ -62,43 +62,44 @@ def generate_image(prompt: str, variant: int = 0) -> bytes:
     fig, ax = plt.subplots(figsize=(6, 4))
 
     # Customize the plot based on the variant
-    if variant == 1:
-        # Dark Theme
-        ax.set_facecolor("darkgray")
-        text_color = "white"
-        fontsize = 18
-    elif variant == 2:
-        # Artistic Theme
-        ax.set_facecolor("lightpink")
-        text_color = "black"
-        fontsize = 20
-        # Add a border around the text
-        ax.text(
-            0.5,
-            0.5,
-            prompt,
-            fontsize=fontsize,
-            ha="center",
-            va="center",
-            wrap=True,
-            color=text_color,
-            bbox=dict(
-                facecolor="lightyellow", edgecolor="black", boxstyle="round,pad=0.5"
-            ),
-        )
-    elif variant == 3:
-        # Minimalist Theme
-        ax.set_facecolor("white")
-        text_color = "black"
-        fontsize = 14
-        # Add a simple geometric shape (circle) behind the text
-        circle = plt.Circle((0.5, 0.5), 0.3, color="lightblue", fill=True)
-        ax.add_artist(circle)
-    else:
-        # Default Theme
-        ax.set_facecolor("lightblue")
-        text_color = "darkblue"
-        fontsize = 16
+    match variant:
+        case 1:
+            # Dark Theme
+            ax.set_facecolor("darkgray")
+            text_color = "white"
+            fontsize = 18
+        case 2:
+            # Artistic Theme
+            ax.set_facecolor("lightpink")
+            text_color = "black"
+            fontsize = 20
+            # Add a border around the text
+            ax.text(
+                0.5,
+                0.5,
+                prompt,
+                fontsize=fontsize,
+                ha="center",
+                va="center",
+                wrap=True,
+                color=text_color,
+                bbox=dict(
+                    facecolor="lightyellow", edgecolor="black", boxstyle="round,pad=0.5"
+                ),
+            )
+        case 3:
+            # Minimalist Theme
+            ax.set_facecolor("white")
+            text_color = "black"
+            fontsize = 14
+            # Add a simple geometric shape (circle) behind the text
+            circle = plt.Circle((0.5, 0.5), 0.3, color="lightblue", fill=True)
+            ax.add_artist(circle)
+        case _:
+            # Default Theme
+            ax.set_facecolor("lightblue")
+            text_color = "darkblue"
+            fontsize = 16
 
     if variant != 2:
         ax.text(
