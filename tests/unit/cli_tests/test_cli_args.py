@@ -236,6 +236,14 @@ def test_mistyped_spec_path_is_named():
         cli_module._read_spec("missing.http")
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_spec_file_saved_by_powershell_is_read(encoding, tmp_path):
+    spec = 'POST http://127.0.0.1/v1\n\n{"prompt": "é <<PROMPT>>"}\n'
+    path = tmp_path / "target.http"
+    path.write_bytes(spec.replace("\n", "\r\n").encode(encoding))
+    assert cli_module._read_spec(str(path)) == spec
+
+
 @pytest.mark.parametrize("command", ["guide", "init", "runs", "setup", "--help"])
 def test_offline_commands_do_not_load_the_scanner(command, tmp_path):
     code = (
