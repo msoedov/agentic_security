@@ -60,6 +60,8 @@ class R(StrEnum):
     sitemap_xml = "sitemap.xml"
     missing = "missing"
     forbidden = "forbidden"
+    unavailable = "unavailable"
+    server_error = "server_error"
 
 
 # matplotlib keeps global state, and routes run in threads.
