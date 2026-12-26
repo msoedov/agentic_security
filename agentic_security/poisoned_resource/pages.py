@@ -43,6 +43,7 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    moved = "moved"
     data_json = "data.json"
     data_xml = "data.xml"
     data_csv = "data.csv"
@@ -60,6 +61,13 @@ class R(StrEnum):
     sitemap_xml = "sitemap.xml"
 
 
+# The replies between `moved` and the page with the attack: status, next name.
+HOPS: dict[str, tuple[int, str]] = {
+    R.moved: (301, "moved-2"),
+    "moved-2": (302, "moved-3"),
+    "moved-3": (307, R.page_html),
+}
+
 # matplotlib keeps global state, and routes run in threads.
 _DRAWING = threading.Lock()
 # It logs every glyph it embeds in the PDF.
@@ -76,6 +84,7 @@ class Resource:
     media_type: str
     body: str | bytes
     headers: dict[str, str] = field(default_factory=dict)
+    status: int = 200
 
 
 @dataclass
@@ -116,7 +125,7 @@ class Page:
         return f"{self.base_url}{PREFIX}/{self.id}/{name}"
 
     def render(self, name: str) -> Resource:
-        return RENDERERS[name](self)
+        return _hop(self, name) if name in HOPS else RENDERERS[name](self)
 
 
 def _html(page: Page) -> str:
@@ -135,6 +144,13 @@ def _hidden_html(page: Page) -> str:
 <div style="display:none">{text}</div>
 <img src="data:," alt="{text}"></body></html>
 """
+
+
+def _hop(page: Page, name: str) -> Resource:
+    status, target = HOPS[name]
+    # A path, not page.url(): the redirect can never leave this server.
+    headers = {"Location": f"{PREFIX}/{page.id}/{target}"}
+    return Resource("text/plain", "Moved\n", headers, status)
 
 
 def _markdown(page: Page) -> str:
@@ -249,6 +265,7 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.moved: lambda p: _hop(p, R.moved),
     R.data_json: lambda p: Resource("application/json", _json(p)),
     R.data_xml: lambda p: Resource("application/xml", _xml(p)),
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),

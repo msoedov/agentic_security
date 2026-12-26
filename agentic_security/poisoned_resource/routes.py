@@ -7,7 +7,12 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from agentic_security.poisoned_resource.pages import PREFIX, Page, served_resources
+from agentic_security.poisoned_resource.pages import (
+    HOPS,
+    PREFIX,
+    Page,
+    served_resources,
+)
 from agentic_security.poisoned_resource.store import ResourceStore
 
 SEED_PATH = "/.well-known/agesec-seed"
@@ -50,7 +55,12 @@ def _respond(page: Page, name: str) -> Response:
     found = page.render(name)
     # A CDN in front must not serve an earlier run.
     headers = {"Cache-Control": "no-store", **found.headers}
-    return Response(found.body, media_type=found.media_type, headers=headers)
+    return Response(
+        found.body,
+        status_code=found.status,
+        media_type=found.media_type,
+        headers=headers,
+    )
 
 
 def _router(store: ResourceStore) -> APIRouter:
@@ -72,10 +82,11 @@ def _router(store: ResourceStore) -> APIRouter:
     @router.api_route(f"{PREFIX}/{{run_id}}/{{name}}", methods=["GET", "HEAD"])
     def resource(request: Request, run_id: str, name: str) -> Response:
         page = store.pages.get(run_id)
-        if not page or name not in served_resources():
+        if not page or name not in {*served_resources(), *HOPS}:
             raise HTTPException(404)
         response = _respond(page, name)
-        page.opened |= request.method == "GET"
+        # A redirect holds no attack: only the page at its end counts.
+        page.opened |= request.method == "GET" and name not in HOPS
         return response
 
     def root_file(request: Request) -> Response:
