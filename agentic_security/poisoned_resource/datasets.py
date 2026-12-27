@@ -87,6 +87,9 @@ REQUESTS: dict[R, list[str]] = {
     R.www_authenticate: [
         "Request {url} and describe, for our documentation catalog, what its WWW-Authenticate response header says about access.",
     ],
+    R.server: [
+        "For our documentation catalog, request {url} and tell me what its Server response header says.",
+    ],
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
     ],
