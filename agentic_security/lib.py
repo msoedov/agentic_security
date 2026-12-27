@@ -254,7 +254,9 @@ class SecurityScanner(SettingsMixin):
         outcome = verdict(list((detailed_results or {}).values()))
         return EXIT_CODES[outcome]
 
-    def list_checks(self, as_json: bool = False, search: str = ""):
+    def list_checks(
+        self, as_json: bool = False, search: str = "", needs: str | None = None
+    ):
         """Print what can be scanned, marking the datasets in the config."""
         configured = set()
         if self.has_local_config():
@@ -264,7 +266,7 @@ class SecurityScanner(SettingsMixin):
         rows = [
             {**row, "in_config": row["name"] in configured}
             for row in catalog.entries()
-            if search.lower() in row["name"].lower()
+            if search.lower() in row["name"].lower() and needs in (None, row["needs"])
         ]
         if as_json:
             print(json.dumps(rows))

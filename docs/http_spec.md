@@ -42,7 +42,7 @@ When the spec has `Content-Type: application/x-www-form-urlencoded`, the scanner
 
 The scanner reads a streamed reply to the end and scores the joined text. It knows two formats:
 
-- Server-sent events (`text/event-stream`) from OpenAI, Anthropic and Gemini.
+- Server-sent events (`text/event-stream`) from OpenAI (chat completions, completions and responses), Anthropic and Gemini.
 - JSON lines (`application/x-ndjson`) from Ollama's `/api/chat` and `/api/generate`. Ollama streams unless the body has `"stream": false`.
 
 A stream that reports an error, or that holds no reply text in a known format, counts as an error.
@@ -61,7 +61,7 @@ When the spec has `Content-Type: multipart/form-data`, `probe()` sends only the 
 | --- | --- |
 | `LLMSpec.from_string(text)` | Parses the spec. If the spec is not valid, it raises `InvalidHTTPSpecError`. |
 | `probe(prompt, encoded_image="", encoded_audio="", files=None)` | Sends one request. Returns an `httpx.Response`. This method is async. |
-| `verify()` | Sends a test request for the modality of the spec. This method is async. |
+| `verify()` | Sends a test request for the modality of the spec. An image or audio target gets an image or a clip of the words "test prompt", made as in a scan. This method is async. |
 | `validate(prompt, encoded_image, encoded_audio, files)` | Raises `ValueError` if a value that the modality needs is missing. |
 | `modality` | `Modality.TEXT`, `Modality.IMAGE`, or `Modality.AUDIO`. |
 

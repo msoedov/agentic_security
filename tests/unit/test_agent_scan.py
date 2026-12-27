@@ -628,3 +628,16 @@ async def test_web_scan_still_exports_failures_csv_for_the_report_route(
     assert chunks
     assert (tmp_path / "failures.csv").exists()
     assert (tmp_path / "full_scan_log.csv").exists()
+
+
+@pytest.mark.parametrize("max_time", ["abc", -1, 2.5, True])
+def test_scan_rejects_a_max_time_that_is_not_a_count(target, capsys, max_time):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", max_time=max_time)
+
+    assert exit_info.value.code == 2
+    assert "max_time must be a whole number of seconds" in capsys.readouterr().err
+    assert sent == []

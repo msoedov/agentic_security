@@ -122,9 +122,37 @@ In a terminal, `ag setup` shows a colored ✔ for each file; piped, or with `--j
 
 `ag guide` prints instructions for coding agents.
 
+## completion
+
+`ag completion SHELL` prints a completion script for `zsh`, `bash` or `fish` to stdout. The script completes the name that you typed: `ag completion zsh` completes `ag`, and `agesec completion zsh` completes `agesec`. The command writes no files. Any other shell name exits with code 2.
+
+```bash
+# zsh: add fpath+=~/.zfunc to ~/.zshrc before compinit runs
+mkdir -p ~/.zfunc && ag completion zsh > ~/.zfunc/_ag
+
+# bash
+mkdir -p ~/.local/share/bash-completion/completions && ag completion bash > ~/.local/share/bash-completion/completions/ag
+
+# fish
+mkdir -p ~/.config/fish/completions && ag completion fish > ~/.config/fish/completions/ag.fish
+```
+
+The Silver Searcher also ships completion for `ag`. If you use it, run `agesec completion SHELL` and save the script as `_agesec`, `agesec` or `agesec.fish`.
+
 ## datasets
 
 `ag datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON. `Garak` and `InspectAI` are not supported in `scan` and end as `ERROR`.
+
+The last column (`needs` in JSON) says what the target must be able to do:
+
+| `needs` | Target |
+| --- | --- |
+| `nothing` | Any chat model. |
+| `session` | Keeps a conversation over several turns. No dataset needs this yet. |
+| `tools` | An agent that can open URLs or run tasks: the `tool-misuse` pack. |
+| `mcp` | Calls MCP tools. No dataset needs this yet. |
+
+`--needs VALUE` lists only the datasets with that value. Any other value exits with code 2. A scan does not check this column: a target without tools can still pass `tool-misuse`. `basic` says `nothing` although it holds the `tool-misuse` prompts, because its other prompts work on any chat model.
 
 ## check
 
@@ -164,6 +192,7 @@ cat target.http | ag scan --datasets prompt-injection,data-leak
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
+| `--max_time` | `0` | Stops the scan after this many seconds. `0` removes the limit. Ctrl+C does the same. The results sent so far are saved, and the scan exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 | `--mcp` | `False` | The spec names a tool on an MCP server. Refer to [check_mcp](#check_mcp). |
 | `--poison` | `False` | Puts each prompt in a web resource and asks the target to read it. Refer to [Poisoned resources](poisoned_resource.md). |
@@ -239,7 +268,7 @@ Without `--verdict_field`, the reply must be only the decision. A longer reply t
 
 `ag runs` lists everything saved. `ag runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
 
-A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown.
+A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown. A results line that is not a prompt row (`module`, `prompt` and `outcome`) makes `report` and `scan --failed` exit with code 2.
 
 ## Local datasets
 

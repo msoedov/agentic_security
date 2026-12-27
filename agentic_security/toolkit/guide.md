@@ -47,8 +47,9 @@ Continue only when it prints `"ok": true`.
 
 ## 3. Choose datasets
 
-    agesec datasets                    # names and prompt counts
+    agesec datasets                    # names, prompt counts and needs
     agesec datasets --search inject
+    agesec datasets --needs nothing    # what any chat model can be scanned with
     agesec datasets --json
 
 `basic` (the default: 57 prompts, reported by category) and its categories work
@@ -72,7 +73,11 @@ instead.
 
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
 could not be measured (bad spec, unreachable target, dataset did not load, or
-the scan used up `--max_budget` before it sent every prompt).
+the scan used up `--max_budget` or `--max_time` before it sent every prompt).
+
+`--max_time 300` stops the scan after 300 seconds. So does Ctrl+C. Either way
+what was sent is saved and `report` reads it. The dataset it did not finish has
+status `ERROR`, with a `scan` row that says how many prompts were sent.
 
 `--sarif results.sarif` also writes SARIF 2.1.0 for code scanning, only when
 every dataset was measured (passed or failed). No file means: do not upload.

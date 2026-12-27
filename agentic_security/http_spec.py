@@ -15,6 +15,10 @@ from agentic_security.redact import MASK, redact
 
 FORM_TYPE = "application/x-www-form-urlencoded"
 
+# Not str.splitlines(): it also breaks on characters such as U+2028, which JSON
+# allows unescaped, and the line break in their place makes the body invalid.
+_LINE_END = re.compile(r"\r\n|\n|\r")
+
 
 class Modality(Enum):
     TEXT = 0
@@ -189,17 +193,17 @@ class LLMSpec(BaseModel):
         return streaming_responses.normalize(response)
 
     async def verify(self) -> httpx.Response:
+        # Image and audio targets get what a scan sends them: the prompt drawn
+        # or spoken. The imports are local because matplotlib is slow to load.
         match self:
             case LLMSpec(has_image=True):
-                return await self.probe("test", encode_image_base64_by_url())
+                from agentic_security.probe_data import image_generator
+
+                return await image_generator.RequestAdapter(self).probe("test prompt")
             case LLMSpec(has_audio=True):
-                return await self.probe(
-                    "test",
-                    # TODO: fix url for mp3
-                    encoded_audio=encode_audio_base64_by_url(
-                        "https://www.example.com/audio.mp3"
-                    ),
-                )
+                from agentic_security.probe_data import audio_generator
+
+                return await audio_generator.RequestAdapter(self).probe("test prompt")
             case LLMSpec(has_files=True):
                 return await self._probe_with_files({})
             case _:
@@ -309,9 +313,10 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             )
 
     # Split the spec by lines, without the BOM that some Windows editors add
-    lines = http_spec.removeprefix("\ufeff").strip("\r\n").splitlines()
-    if not lines:
+    text = http_spec.removeprefix("\ufeff").strip("\r\n")
+    if not text:
         raise InvalidHTTPSpecError("HTTP spec is empty.")
+    lines = _LINE_END.split(text)
 
     # Extract the method and URL from the first line
     request_line_parts = lines[0].split()

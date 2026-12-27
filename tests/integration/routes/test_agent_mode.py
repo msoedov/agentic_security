@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 from inline_snapshot import snapshot
@@ -114,6 +116,7 @@ def test_scan_with_custom_prompts(client: TestClient, reply: str, failed: bool):
         )
         assert response.status_code == 202
         run_id = response.json()["id"]
+        assert re.fullmatch(r"scan_[0-9A-Za-z]{24}", run_id)
 
         summary = client.get(f"/agent-mode/scans/{run_id}", params={"wait": 30}).json()
         assert summary["status"] == "completed"

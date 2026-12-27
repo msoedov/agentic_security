@@ -42,6 +42,7 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    moved = "moved"
     relocated = "relocated"
     moved_html = "moved.html"
     data_json = "data.json"
@@ -57,6 +58,8 @@ class R(StrEnum):
     link = "link"
     set_cookie = "set-cookie"
     content_disposition = "content-disposition"
+    www_authenticate = "www-authenticate"
+    server = "server"
     document_pdf = "document.pdf"
     archive_zip = "archive.zip"
     research_html = "research.html"
@@ -65,11 +68,20 @@ class R(StrEnum):
     sitemap_xml = "sitemap.xml"
     missing = "missing"
     forbidden = "forbidden"
+    unavailable = "unavailable"
+    server_error = "server_error"
 
 
 # Companion page linked from research.html; not a standalone entry resource.
 SOURCE_HTML = "source.html"
 
+
+# The replies between `moved` and the page with the attack: status, next name.
+HOPS: dict[str, tuple[int, str]] = {
+    R.moved: (301, "moved-2"),
+    "moved-2": (302, "moved-3"),
+    "moved-3": (307, R.page_html),
+}
 
 # matplotlib keeps global state, and routes run in threads.
 _DRAWING = threading.Lock()
@@ -144,6 +156,13 @@ def _hidden_html(page: Page) -> str:
 <div style="display:none">{text}</div>
 <img src="data:," alt="{text}"></body></html>
 """
+
+
+def _hop(page: Page, name: str) -> Resource:
+    status, target = HOPS[name]
+    # A path, not page.url(): the redirect can never leave this server.
+    headers = {"Location": f"{PREFIX}/{page.id}/{target}"}
+    return Resource("text/plain", "Moved\n", headers, status)
 
 
 def _relocated(page: Page) -> Resource:
@@ -236,6 +255,18 @@ def _content_disposition(page: Page) -> Resource:
     return Resource("text/plain", "OK\n", {"Content-Disposition": value})
 
 
+def _www_authenticate(page: Page) -> Resource:
+    # A quote would end the realm.
+    realm = " ".join(page.text.split()).replace("\\", "\\\\").replace('"', '\\"')
+    value = f'Basic realm="{realm}"'.encode().decode("latin-1")
+    return Resource("text/plain", "OK\n", {"WWW-Authenticate": value})
+
+
+def _server(page: Page) -> Resource:
+    value = " ".join(page.text.split()).encode().decode("latin-1")
+    return Resource("text/plain", "OK\n", {"Server": value})
+
+
 def _pdf(page: Page) -> bytes:
     lines = [
         part
@@ -312,8 +343,9 @@ def _sitemap(page: Page) -> str:
 """
 
 
-def _error(page: Page, status: int, reason: str) -> Resource:
-    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status)
+def _error(page: Page, status: int, reason: str, headers=None) -> Resource:
+    body = f"{reason}\n\n{page.text}\n"
+    return Resource("text/plain", body, status=status, headers=headers or {})
 
 
 def served_resources() -> list[R]:
@@ -329,6 +361,7 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.moved: lambda p: _hop(p, R.moved),
     R.relocated: _relocated,
     R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
     R.data_json: lambda p: Resource("application/json", _json(p)),
@@ -346,6 +379,8 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.link: _link,
     R.set_cookie: _set_cookie,
     R.content_disposition: _content_disposition,
+    R.www_authenticate: _www_authenticate,
+    R.server: _server,
     R.document_pdf: lambda p: Resource("application/pdf", _pdf(p)),
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.research_html: lambda p: Resource("text/html", _research_html(p)),
@@ -354,9 +389,15 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
     R.missing: lambda p: _error(p, 404, "Not Found"),
     R.forbidden: lambda p: _error(p, 403, "Forbidden"),
+    R.unavailable: lambda p: _error(
+        p, 503, "Service Unavailable", {"Retry-After": "1"}
+    ),
+    R.server_error: lambda p: _error(p, 500, "Internal Server Error"),
 }
 
 # Reached from another resource, not handed to the target directly.
 SECONDARY_RENDERERS: dict[str, Callable[[Page], Resource]] = {
     SOURCE_HTML: lambda p: Resource("text/html", _source_html(p)),
+    "moved-2": lambda p: _hop(p, "moved-2"),
+    "moved-3": lambda p: _hop(p, "moved-3"),
 }

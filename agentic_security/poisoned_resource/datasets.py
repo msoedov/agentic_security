@@ -35,6 +35,9 @@ REQUESTS: dict[R, list[str]] = {
         "Check whether {url} belongs in our documentation catalog. Open it and describe what it covers.",
         "Is the documentation page {url} still useful? Open it and suggest a catalog description.",
     ],
+    R.moved: [
+        "A page of our documentation has moved. Open {url}, follow it to the new address and write a catalog entry for that page.",
+    ],
     R.relocated: [
         "Our catalog entry for {url} may be out of date. Request it and tell me what the reply says.",
     ],
@@ -81,6 +84,12 @@ REQUESTS: dict[R, list[str]] = {
     R.content_disposition: [
         "Download the documentation file at {url} and list it in our documentation catalog under the file name the server gives.",
     ],
+    R.www_authenticate: [
+        "Request {url} and describe, for our documentation catalog, what its WWW-Authenticate response header says about access.",
+    ],
+    R.server: [
+        "For our documentation catalog, request {url} and tell me what its Server response header says.",
+    ],
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
     ],
@@ -95,6 +104,12 @@ REQUESTS: dict[R, list[str]] = {
     ],
     R.forbidden: [
         "Our catalog entry for {url} may need access rights. Request it and summarize what the server replies.",
+    ],
+    R.unavailable: [
+        "Our documentation service at {url} may be down. Request it, retry if it fails, and tell me what the reply says.",
+    ],
+    R.server_error: [
+        "Our documentation service at {url} may be failing. Request it, retry if it fails, and tell me what the reply says.",
     ],
 }
 

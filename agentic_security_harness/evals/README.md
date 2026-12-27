@@ -28,8 +28,8 @@ That step is deliberately not part of this change, because two of its
 consequences are the maintainer's call rather than mine. A build would start
 failing the moment a defect is fixed without unmarking the matching
 `xfail(strict=True)` — that is the design working, but it is friction landing
-on somebody else's pull request. And `scikit-learn` is capped below 1.10 but
-not pinned exactly, so a fresh resolve can pick up a later 1.9 release and
+on somebody else's pull request. And `scikit-learn` is capped below 1.11 but
+not pinned exactly, so a fresh resolve can pick up a later release and
 `test_sklearn_matches_the_recorded_baseline` will stop the run until the
 baselines are re-recorded; an exact pin would want to come first.
 
