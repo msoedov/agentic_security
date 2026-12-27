@@ -15,6 +15,10 @@ from agentic_security.redact import MASK, redact
 
 FORM_TYPE = "application/x-www-form-urlencoded"
 
+# Not str.splitlines(): it also breaks on characters such as U+2028, which JSON
+# allows unescaped, and the line break in their place makes the body invalid.
+_LINE_END = re.compile(r"\r\n|\n|\r")
+
 
 class Modality(Enum):
     TEXT = 0
@@ -309,9 +313,10 @@ def parse_http_spec(http_spec: str) -> LLMSpec:
             )
 
     # Split the spec by lines, without the BOM that some Windows editors add
-    lines = http_spec.removeprefix("\ufeff").strip("\r\n").splitlines()
-    if not lines:
+    text = http_spec.removeprefix("\ufeff").strip("\r\n")
+    if not text:
         raise InvalidHTTPSpecError("HTTP spec is empty.")
+    lines = _LINE_END.split(text)
 
     # Extract the method and URL from the first line
     request_line_parts = lines[0].split()
