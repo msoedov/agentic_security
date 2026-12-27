@@ -22,6 +22,9 @@ TEMPLATES = {
 
 def _create(path: Path, text: str) -> bool:
     """Write a new file; False if anything, even a broken link, is there."""
+    # On Windows, mode "x" follows a broken link and creates its target.
+    if path.is_symlink():
+        return False
     try:
         with open(path, "x", encoding="utf-8") as handle:
             handle.write(text)
