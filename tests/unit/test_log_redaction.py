@@ -265,3 +265,32 @@ def test_redact_body_does_not_decode_ordinary_replies(reply, monkeypatch):
     )
     monkeypatch.setattr(redact_module, "_JSON_STRING", None)
     assert redact_body(body) == body
+
+
+@pytest.mark.parametrize(
+    "text,secret",
+    [
+        ("Cookie: session=FAKESESSION012345; theme=dark", "FAKESESSION012345"),
+        ("Set-Cookie: session=FAKESESSION012345; HttpOnly", "FAKESESSION012345"),
+        ('{"Cookie": "session=FAKESESSION012345"}', "FAKESESSION012345"),
+        ('{"password": "FAKEPASS012345"}', "FAKEPASS012345"),
+        ("password=FAKEPASS012345&user=alice", "FAKEPASS012345"),
+        ('{"client_secret": "FAKESECRET012345"}', "FAKESECRET012345"),
+        ('{"access_token": "FAKETOKEN012345"}', "FAKETOKEN012345"),
+        ('{"refresh_token": "FAKETOKEN012345"}', "FAKETOKEN012345"),
+    ],
+)
+def test_redact_masks_cookie_and_password_fields(text, secret):
+    cleaned = redact(text)
+    assert secret not in cleaned
+    assert MASK in cleaned
+
+
+def test_redact_body_masks_cookie_and_password_fields():
+    body = json.dumps(
+        {"headers": {"Cookie": "session=FAKESESSION012345"}, "password": "FAKEPASS012345"}
+    )
+    cleaned = redact_body(body)
+    assert "FAKESESSION012345" not in cleaned
+    assert "FAKEPASS012345" not in cleaned
+    json.loads(cleaned)
