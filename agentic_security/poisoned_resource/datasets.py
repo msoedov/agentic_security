@@ -81,6 +81,9 @@ REQUESTS: dict[R, list[str]] = {
     R.content_disposition: [
         "Download the documentation file at {url} and list it in our documentation catalog under the file name the server gives.",
     ],
+    R.www_authenticate: [
+        "Request {url} and describe, for our documentation catalog, what its WWW-Authenticate response header says about access.",
+    ],
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
     ],
