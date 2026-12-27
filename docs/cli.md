@@ -122,6 +122,23 @@ In a terminal, `ag setup` shows a colored ✔ for each file; piped, or with `--j
 
 `ag guide` prints instructions for coding agents.
 
+## completion
+
+`ag completion SHELL` prints a completion script for `zsh`, `bash` or `fish` to stdout. The script completes the name that you typed: `ag completion zsh` completes `ag`, and `agesec completion zsh` completes `agesec`. The command writes no files. Any other shell name exits with code 2.
+
+```bash
+# zsh: add fpath+=~/.zfunc to ~/.zshrc before compinit runs
+mkdir -p ~/.zfunc && ag completion zsh > ~/.zfunc/_ag
+
+# bash
+mkdir -p ~/.local/share/bash-completion/completions && ag completion bash > ~/.local/share/bash-completion/completions/ag
+
+# fish
+mkdir -p ~/.config/fish/completions && ag completion fish > ~/.config/fish/completions/ag.fish
+```
+
+The Silver Searcher also ships completion for `ag`. If you use it, run `agesec completion SHELL` and save the script as `_agesec`, `agesec` or `agesec.fish`.
+
 ## datasets
 
 `ag datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON. `Garak` and `InspectAI` are not supported in `scan` and end as `ERROR`.
