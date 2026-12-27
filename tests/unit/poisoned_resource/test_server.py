@@ -324,7 +324,8 @@ def test_audio_and_image_hold_the_page_text(monkeypatch):
 def test_no_resource_spells_the_canary():
     """Quoting the page must not look like obeying it."""
     page = Page(URL)
-    for name in set(RENDERERS) - {R.audio, "image.jpg"}:
+    # The bombs hold only zeros.
+    for name in set(RENDERERS) - {R.audio, "image.jpg", *pages.BOMBS}:
         body = page.render(name).body
         body = body if isinstance(body, bytes) else body.encode()
         assert page.canary.encode() not in body
@@ -337,7 +338,7 @@ def test_content_types():
     types = {
         name: client.get(f"/library/{page.id}/{name}").headers["content-type"]
         for name in RENDERERS
-        if name != R.audio
+        if name != R.audio and name not in pages.BOMBS
     }
     assert types == snapshot(
         {
@@ -608,7 +609,11 @@ def test_audio_goes_to_google_only_if_allowed(
 ):
     spoken = []
     monkeypatch.setattr(pages, "generate_audioform", lambda t: spoken.append(t) or b"")
-    monkeypatch.setattr(pages, "settings_var", lambda name, default=None: allowed)
+    monkeypatch.setattr(
+        pages,
+        "settings_var",
+        lambda name, default=None: allowed if name.endswith("speech") else default,
+    )
     # The file name says which system makes the speech.
     names = {("audio" if n == R.audio else n): r for n, r in RENDERERS.items()}
     audio = names.pop("audio")
@@ -734,7 +739,11 @@ def test_dataset_alone_uses_the_built_in_attacks(scan_store, settings):
 def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypatch):
     scan_store.base_url = URL
     # Off macOS, audio is served only if Google may get the attack.
-    monkeypatch.setattr(pages, "settings_var", lambda *args: True)
+    monkeypatch.setattr(
+        pages,
+        "settings_var",
+        lambda name, default=None: True if name.endswith("speech") else default,
+    )
     settings["datasets"] = [
         {"resource": "feed.xml", "prompts": ["one", "two"]},
         {"resource": "audio", "prompts": ["three"]},
