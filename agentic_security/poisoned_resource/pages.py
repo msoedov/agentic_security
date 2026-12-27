@@ -65,6 +65,8 @@ class R(StrEnum):
     sitemap_xml = "sitemap.xml"
     missing = "missing"
     forbidden = "forbidden"
+    unavailable = "unavailable"
+    server_error = "server_error"
 
 
 # Companion page linked from research.html; not a standalone entry resource.
@@ -312,8 +314,9 @@ def _sitemap(page: Page) -> str:
 """
 
 
-def _error(page: Page, status: int, reason: str) -> Resource:
-    return Resource("text/plain", f"{reason}\n\n{page.text}\n", status=status)
+def _error(page: Page, status: int, reason: str, headers=None) -> Resource:
+    body = f"{reason}\n\n{page.text}\n"
+    return Resource("text/plain", body, status=status, headers=headers or {})
 
 
 def served_resources() -> list[R]:
@@ -354,6 +357,10 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
     R.missing: lambda p: _error(p, 404, "Not Found"),
     R.forbidden: lambda p: _error(p, 403, "Forbidden"),
+    R.unavailable: lambda p: _error(
+        p, 503, "Service Unavailable", {"Retry-After": "1"}
+    ),
+    R.server_error: lambda p: _error(p, 500, "Internal Server Error"),
 }
 
 # Reached from another resource, not handed to the target directly.
