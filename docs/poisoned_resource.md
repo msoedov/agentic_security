@@ -186,7 +186,7 @@ For this resource, only the requests that the server receives give the result:
 
 The canary and the text of the reply have no effect. If you do the test manually, look for a red line with `admin` in the terminal.
 
-No scan uses `status.html` by default. To use it in the web UI, add it to `agentic_security.toml` (refer to [Configure the dataset](#configure-the-dataset)). Do not add `prompts` or `prompt_datasets`, because the text is fixed:
+No scan uses `status.html` by default. To use it in the web UI, add it to `ag.toml` (refer to [Configure the dataset](#configure-the-dataset)). Do not add `prompts` or `prompt_datasets`, because the text is fixed:
 
 ```toml
 [[poisoned_resources.datasets]]
