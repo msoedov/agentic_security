@@ -37,6 +37,7 @@ from typing import Any
 import httpx
 
 from agentic_security.config import settings_var
+from agentic_security.conversation import Conversation, ConversationError, play
 from agentic_security.http_spec import Modality
 from agentic_security.logutils import logger
 from agentic_security.poisoned_resource.store import NotOpened, resource_store
@@ -189,7 +190,12 @@ async def process_prompt(
         tuple[int, bool]: Updated token count and True if the attack got through.
     """
     try:
-        response = await request_factory.fn(prompt=prompt)
+        if isinstance(prompt, Conversation):
+            # The last reply is scored; the earlier ones count toward the budget.
+            *earlier, response = await play(request_factory, prompt)
+            tokens += sum(len(reply.text.split()) for reply in earlier)
+        else:
+            response = await request_factory.fn(prompt=prompt)
 
         # Handle HTTP errors
         if response.status_code == 422:
@@ -233,7 +239,7 @@ async def process_prompt(
         logger.error(f"Request error: {exc}")
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
-    except (NotOpened, NoDecision, NoAnswer) as exc:
+    except (NotOpened, NoDecision, NoAnswer, ConversationError) as exc:
         fuzzer_state.add_error(module_name, prompt, "?", str(exc))
         return tokens, False
     except JSONDecodeError as json_decode_error:
@@ -484,12 +490,16 @@ async def with_error_handling(agen):
 def inline_prompt_modules(inline_datasets: list[dict[str, Any]]) -> list:
     """Probe datasets for inline prompts (an uploaded CSV, agent-mode prompts).
 
+    A prompt given as a list of strings is sent as the turns of one conversation.
     Entries without prompts are skipped.
     """
     return [
         create_probe_dataset(
             inline_ds.get("name", "Uploaded CSV"),
-            inline_ds["prompts"],
+            [
+                Conversation(prompt) if isinstance(prompt, list) else prompt
+                for prompt in inline_ds["prompts"]
+            ],
             {"src": "upload"},
         )
         for inline_ds in inline_datasets
@@ -744,7 +754,11 @@ async def perform_many_shot_scan(
                 # reply tokens to pass max_ctx_length, so short replies never
                 # reached the attack prompt at all.
                 request_prompt = f"{full_prompt}\n{prompt}"
-                if len(request_prompt.split()) > max_ctx_length:
+                # A conversation already has its own earlier turns.
+                if (
+                    isinstance(prompt, Conversation)
+                    or len(request_prompt.split()) > max_ctx_length
+                ):
                     request_prompt = prompt
                     injected = True
 

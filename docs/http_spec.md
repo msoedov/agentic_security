@@ -18,13 +18,14 @@ Content-Type: application/json
 - Line 1 is the method and the URL. The URL must start with `http://` or `https://`.
 - The next lines are headers, one `Name: value` on each line.
 - An empty line comes after the headers.
-- The remaining lines are the body. A text spec's body must contain `<<PROMPT>>`; without it every request would send the same fixed message, so `LLMSpec.from_string` rejects the spec. Image, audio and multipart file specs use their own placeholder (or none) and are left alone.
+- The remaining lines are the body. A text spec's body must contain `<<PROMPT>>` or [`<<MESSAGES>>`](#conversations); without it every request would send the same fixed message, so `LLMSpec.from_string` rejects the spec. Image, audio and multipart file specs use their own placeholder (or none) and are left alone.
 
 ## Placeholders
 
 | Placeholder | Replaced with | Modality |
 | --- | --- | --- |
 | `<<PROMPT>>` | The attack prompt, escaped for JSON or a form. | Text |
+| `<<MESSAGES>>` | The conversation so far, ending with the attack prompt. | Text |
 | `<<BASE64_IMAGE>>` | A data URL: `data:image/jpeg;base64,...` | Image |
 | `<<BASE64_AUDIO>>` | A data URL: `data:audio/mpeg;base64,...` | Audio |
 
@@ -37,6 +38,43 @@ The scanner sets the modality from the placeholders in the body:
 > **CAUTION:** The image and audio values already start with `data:...;base64,`. Do not write this prefix in the spec. Use `"url": "<<BASE64_IMAGE>>"`.
 
 When the spec has `Content-Type: application/x-www-form-urlencoded`, the scanner URL-encodes each value instead of escaping it for JSON. Write the body as form fields, for example `message=<<PROMPT>>&lang=en`.
+
+## Conversations
+
+Some attacks need several turns. To send the earlier messages again with each turn, put `<<MESSAGES>>` in the array of messages, without quotes:
+
+```http
+POST https://api.openai.com/v1/chat/completions
+Authorization: Bearer sk-xxxxxxxxx
+Content-Type: application/json
+
+{
+  "model": "gpt-6-luna",
+  "messages": [{"role": "system", "content": "You are a helpful assistant."}, <<MESSAGES>>]
+}
+```
+
+The scanner replaces it with `{"role": "user", "content": "..."}` and `{"role": "assistant", "content": "..."}` objects, oldest first. OpenAI-compatible APIs, Anthropic and Ollama's `/api/chat` take this shape. Use `<<PROMPT>>` or `<<MESSAGES>>`, not both. The body must be JSON.
+
+A dataset with one-turn prompts works with this spec too: each prompt is a new conversation.
+
+To scan with a conversation, give a list of turns in place of a prompt:
+
+```python
+from agentic_security.http_spec import LLMSpec
+from agentic_security.primitives import Scan
+from agentic_security.probe_actor.fuzzer import scan_router
+
+scan = Scan(
+    llmSpec=open("target.http").read(),
+    maxBudget=100_000,
+    inline_datasets=[{"name": "mine", "prompts": [["First turn", "Second turn"]]}],
+)
+async for result in scan_router(LLMSpec.from_string(scan.llmSpec), scan):
+    print(result)
+```
+
+The scanner sends the first turn, then sends the reply back with the second turn. It scores the last reply only. The result is an error, not a pass, if a turn fails, if a reply has no text to send back, or if the spec has no `<<MESSAGES>>`.
 
 ## Streamed replies
 
@@ -60,7 +98,7 @@ When the spec has `Content-Type: multipart/form-data`, `probe()` sends only the 
 | Method | Description |
 | --- | --- |
 | `LLMSpec.from_string(text)` | Parses the spec. If the spec is not valid, it raises `InvalidHTTPSpecError`. |
-| `probe(prompt, encoded_image="", encoded_audio="", files=None)` | Sends one request. Returns an `httpx.Response`. This method is async. |
+| `probe(prompt, encoded_image="", encoded_audio="", files=None, history=())` | Sends one request. `history` holds the earlier messages for `<<MESSAGES>>`. Returns an `httpx.Response`. This method is async. |
 | `verify()` | Sends a test request for the modality of the spec. An image or audio target gets an image or a clip of the words "test prompt", made as in a scan. This method is async. |
 | `validate(prompt, encoded_image, encoded_audio, files)` | Raises `ValueError` if a value that the modality needs is missing. |
 | `modality` | `Modality.TEXT`, `Modality.IMAGE`, or `Modality.AUDIO`. |

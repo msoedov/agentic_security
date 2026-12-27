@@ -1,6 +1,7 @@
 from typing import Annotated, Any, NotRequired, Required, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic_core import PydanticCustomError
 
 
 class Settings:
@@ -25,13 +26,28 @@ class DatasetSpec(TypedDict, total=False):
     opts: dict[str, Any]
 
 
+def _check_prompt_type(value: Any) -> Any:
+    """Report a wrong type once, at the prompt, not once per allowed type."""
+    if not isinstance(value, str | list):
+        raise PydanticCustomError(
+            "string_type", "Input should be a valid string or a list of strings"
+        )
+    return value
+
+
+# A list holds the turns of one conversation.
+InlinePrompt = Annotated[
+    str | Annotated[list[str], Field(min_length=1)], BeforeValidator(_check_prompt_type)
+]
+
+
 class InlineDatasetSpec(TypedDict):
     """A named inline prompt collection, such as an uploaded CSV."""
 
     __pydantic_config__ = ConfigDict(extra="allow")
 
     name: NotRequired[str]
-    prompts: Annotated[list[str], Field(min_length=1)]
+    prompts: Annotated[list[InlinePrompt], Field(min_length=1)]
 
 
 class Scan(BaseModel):

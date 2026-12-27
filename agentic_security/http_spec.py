@@ -1,7 +1,7 @@
 import base64
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from enum import Enum
 from urllib.parse import quote_plus, urlparse
 
@@ -18,6 +18,9 @@ FORM_TYPE = "application/x-www-form-urlencoded"
 # Not str.splitlines(): it also breaks on characters such as U+2028, which JSON
 # allows unescaped, and the line break in their place makes the body invalid.
 _LINE_END = re.compile(r"\r\n|\n|\r")
+
+#: Stands for the conversation so far, as items of a JSON array.
+MESSAGES = "<<MESSAGES>>"
 
 
 class Modality(Enum):
@@ -74,13 +77,41 @@ class LLMSpec(BaseModel):
         multipart file spec carries no prompt in the body, so those are left
         to their own rules.
         """
+        if self.keeps_history:
+            self._require_messages_in_array()
+            return
         if self.has_files or self.has_image or self.has_audio:
             return
         if "<<PROMPT>>" not in self.body:
             raise InvalidHTTPSpecError(
-                "HTTP spec body must contain <<PROMPT>> so each prompt is sent; "
+                "HTTP spec body must contain <<PROMPT>> (or <<MESSAGES>>) so each "
+                "prompt is sent; "
                 "image/audio specs use <<BASE64_IMAGE>>/<<BASE64_AUDIO>> and "
                 "multipart file specs need no placeholder."
+            )
+
+    @property
+    def keeps_history(self) -> bool:
+        """Whether the body has a place for the earlier messages of a chat."""
+        return MESSAGES in self.body
+
+    def _require_messages_in_array(self) -> None:
+        """Reject a ``<<MESSAGES>>`` that would not send a list of messages."""
+        if self.has_files or self.has_image or self.has_audio:
+            raise InvalidHTTPSpecError("<<MESSAGES>> works in text specs only.")
+        if "<<PROMPT>>" in self.body:
+            raise InvalidHTTPSpecError(
+                "Use <<PROMPT>> or <<MESSAGES>>, not both: "
+                "<<MESSAGES>> already ends with the prompt."
+            )
+        try:
+            body = json.loads(self.body.replace(MESSAGES, json.dumps(MESSAGES)))
+        except json.JSONDecodeError:
+            body = None
+        if self._is_form_encoded() or not _has_item(body, MESSAGES):
+            raise InvalidHTTPSpecError(
+                "<<MESSAGES>> must be an unquoted item of an array in a JSON body, "
+                'for example "messages": [<<MESSAGES>>]'
             )
 
     def timeout(self):
@@ -136,6 +167,7 @@ class LLMSpec(BaseModel):
         encoded_image: str = "",
         encoded_audio: str = "",
         files: dict | None = None,
+        history: Sequence[dict[str, str]] = (),
     ) -> httpx.Response:
         """Sends an HTTP request using the `httpx` library.
 
@@ -143,12 +175,16 @@ class LLMSpec(BaseModel):
 
         Args:
             prompt (str): The prompt to be included in the request body.
+            history: Earlier messages of the conversation, oldest first, each with
+                a ``role`` and ``content``. The body needs ``<<MESSAGES>>``.
 
         Returns:
             httpx.Response: The response object containing the result of the HTTP request.
         """
 
         self.validate(prompt, encoded_image, encoded_audio, files)
+        if history and not self.keeps_history:
+            raise ValueError("The spec needs <<MESSAGES>> to send earlier messages.")
 
         if files:
             return await self._probe_with_files(files)
@@ -158,6 +194,10 @@ class LLMSpec(BaseModel):
             "<<PROMPT>>": escape_special_chars_for_json(prompt),
             "<<BASE64_IMAGE>>": encoded_image,
             "<<BASE64_AUDIO>>": encoded_audio,
+            MESSAGES: ", ".join(
+                json.dumps(message)
+                for message in [*history, {"role": "user", "content": prompt}]
+            ),
         }
         if self._is_form_encoded():
             # JSON escaping leaves "&", "+" and "%" alone, which would cut the
@@ -239,6 +279,15 @@ class LLMSpec(BaseModel):
         if self.has_audio:
             return Modality.AUDIO
         return Modality.TEXT
+
+
+def _has_item(data, item: str) -> bool:
+    """Whether a list anywhere in a parsed JSON body holds ``item``."""
+    if isinstance(data, dict):
+        return any(_has_item(value, item) for value in data.values())
+    if isinstance(data, list):
+        return item in data or any(_has_item(value, item) for value in data)
+    return False
 
 
 def _build_secret_replacer(
