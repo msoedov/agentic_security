@@ -101,7 +101,6 @@ The `init` command writes the keys `enable`, `cache_size`, and `use_disk_cache`.
 | --- | --- | --- |
 | `max_prompt_length` | `2048` | The maximum prompt length in the scan results. The `init` command writes the old spelling `max_prompt_lenght`. The code reads the two names. |
 | `budget_multiplier` | `1` | The multiplier for the token budget. Previously defaulted to `100000000`, which effectively disabled `maxBudget`. |
-| `initial_optimizer_points` | `25` | The random points before the optimizer fits a model. |
 | `min_failure_samples` | `5` | The minimum samples before an early stop. |
 | `failure_rate_threshold` | `0.5` | The failure rate that causes an early stop. |
 

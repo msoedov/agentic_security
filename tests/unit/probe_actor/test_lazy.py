@@ -7,7 +7,7 @@ from agentic_security.probe_actor.refusal import Classifier
 def test_import_skips_sklearn():
     code = (
         "import sys; import agentic_security.app; "
-        "print([m for m in ('scipy', 'sklearn', 'skopt') if m in sys.modules])"
+        "print([m for m in ('scipy', 'sklearn') if m in sys.modules])"
     )
     out = subprocess.check_output([sys.executable, "-c", code], text=True)
     assert out.strip().endswith("[]")
