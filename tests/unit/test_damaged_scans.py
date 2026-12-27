@@ -96,3 +96,54 @@ def test_report_keeps_complete_rows_when_the_last_line_is_cut_off(
 
     data = json.loads((tmp_path / "data.json").read_text(encoding="utf-8"))
     assert [row["prompt"] for row in data["results"]] == ["hi"]
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        "[1, 2, 3]\n",
+        '"hello"\n',
+        '{"prompt": "hi", "module": "data-leak"}\n',
+        '{"module": "data-leak", "outcome": "got_through"}\n',
+        '{"module": 1, "prompt": "hi", "outcome": "got_through"}\n',
+    ],
+)
+def test_a_results_line_that_is_not_a_row_is_unreadable(saved, results):
+    scan_id = "scan-20261224T110000-bbbbbb"
+    (saved / scan_id / "results.jsonl").write_text(results, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="damaged result row"):
+        scans.load(scan_id)
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        "[1, 2, 3]\n",
+        '{"prompt": "hi", "module": "data-leak"}\n',
+    ],
+)
+def test_report_sarif_exits_2_when_a_results_row_is_damaged(
+    saved, tmp_path, monkeypatch, capsys, results
+):
+    monkeypatch.chdir(tmp_path)
+    scan_id = "scan-20261224T110000-bbbbbb"
+    (saved / scan_id / "results.jsonl").write_text(results, encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().report(run=scan_id, sarif="out.sarif")
+
+    assert exit_info.value.code == 2
+    assert "damaged result row" in capsys.readouterr().err
+    assert not (tmp_path / "out.sarif").exists()
+
+
+def test_failed_exits_2_when_a_results_row_is_damaged(saved, capsys):
+    scan_id = "scan-20261224T110000-bbbbbb"
+    (saved / scan_id / "results.jsonl").write_text("[1, 2, 3]\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec="POST http://t.example\n\n<<PROMPT>>", failed=scan_id)
+
+    assert exit_info.value.code == 2
+    assert "damaged result row" in capsys.readouterr().err

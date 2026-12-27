@@ -240,7 +240,7 @@ Without `--verdict_field`, the reply must be only the decision. A longer reply t
 
 `ag runs` lists everything saved. `ag runs --history` prints one JSON object with the failure rate of each module in each saved scan, oldest first, for a trend view over time. It reads only the saved summaries, so it works offline.
 
-A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown.
+A damaged saved scan is skipped, with a warning that names it. The other scans still list and load. A cut-off last line in `results.jsonl` is skipped the same way, and the complete rows are still shown. A results line that is not a prompt row (`module`, `prompt` and `outcome`) makes `report` and `scan --failed` exit with code 2.
 
 ## Local datasets
 

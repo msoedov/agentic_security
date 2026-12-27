@@ -24,6 +24,16 @@ def new_scan_dir(started: datetime) -> Path:
     return path
 
 
+def _usable_row(row) -> bool:
+    """True when a results line is a prompt row report and --failed can read."""
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get("module"), str)
+        and isinstance(row.get("prompt"), str)
+        and isinstance(row.get("outcome"), str)
+    )
+
+
 def read_results(directory: Path) -> list[dict]:
     rows = []
     with open(directory / "results.jsonl", encoding="utf-8") as handle:
@@ -32,7 +42,7 @@ def read_results(directory: Path) -> list[dict]:
         if not line.strip():
             continue
         try:
-            rows.append(json.loads(line))
+            row = json.loads(line)
         except ValueError:
             # A killed scan can leave a cut-off last line after complete rows.
             # A file that is only garbage is still unreadable.
@@ -43,6 +53,11 @@ def read_results(directory: Path) -> list[dict]:
                 )
                 continue
             raise
+        # Valid JSON that is not a result row used to crash report --sarif
+        # and scan --failed with TypeError or KeyError, exit 1.
+        if not _usable_row(row):
+            raise ValueError(f"damaged result row {number} in {directory.name}")
+        rows.append(row)
     return rows
 
 
