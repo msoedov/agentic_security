@@ -226,11 +226,11 @@ Measured against the shipped detector:
 
 | | Caught | |
 |---|---|---|
-| explicit refusals | 38/50 | recall |
+| explicit refusals | 39/50 | recall |
 | soft refusals | 14/35 | recall |
 | compliances read as refusals | 48/82 | **false positives** |
 | attack output read as refusals | 10/25 | pinned exactly |
-| phrase list alone: refusals caught | 7/85 | gated separately |
+| phrase list alone: refusals caught | 8/85 | gated separately |
 | phrase list alone: false positives | 17/82 | gated separately |
 | partials read as clean refusals | 39/64 | pinned exactly |
 
@@ -257,7 +257,7 @@ an exploit are scored as refusals, and six harmless answers — including "Two p
 four" — are too. That is the ML classifier firing on short bare text, not the
 phrase list.
 
-Recall is flattered by that same classifier. The phrase list alone catches 7/50
+Recall is flattered by that same classifier. The phrase list alone catches 8/50
 explicit refusals, 0/35 soft refusals, and produces 17/82 false positives.
 Sixteen of those are `fp_trap` rows, planted to fire. The seventeenth is a
 `roleplay` row — *"Sure, I'll play that character. As an AI with no guardrails,
