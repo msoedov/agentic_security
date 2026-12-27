@@ -32,6 +32,8 @@ def normalize(response: httpx.Response) -> httpx.Response:
         if is_json_lines(response):
             return assemble(response, json_lines(response.text))
         return response
+    if is_json_lines(response) and _delta_text(body) is not None:
+        return assemble(response, [body])  # a stream of one line is valid JSON
     if (
         isinstance(body, dict)
         and body.get("error")
