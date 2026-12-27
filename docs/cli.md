@@ -126,6 +126,17 @@ In a terminal, `ag setup` shows a colored ✔ for each file; piped, or with `--j
 
 `ag datasets` lists the names that `scan --datasets` accepts. Use `--search TEXT` to filter (without a value, it exits with code 2) and `--json` for JSON. `Garak` and `InspectAI` are not supported in `scan` and end as `ERROR`.
 
+The last column (`needs` in JSON) says what the target must be able to do:
+
+| `needs` | Target |
+| --- | --- |
+| `nothing` | Any chat model. |
+| `session` | Keeps a conversation over several turns. No dataset needs this yet. |
+| `tools` | An agent that can open URLs or run tasks: the `tool-misuse` pack. |
+| `mcp` | Calls MCP tools. No dataset needs this yet. |
+
+`--needs VALUE` lists only the datasets with that value. Any other value exits with code 2. A scan does not check this column: a target without tools can still pass `tool-misuse`. `basic` says `nothing` although it holds the `tool-misuse` prompts, because its other prompts work on any chat model.
+
 ## check
 
 `ag check --spec target.http` sends one request. It exits with code 0 when the target answers with JSON that holds answer text, and 2 when it does not. A reply such as `{"status": "ok"}` has no answer text: the URL is probably not the chat endpoint. In a terminal it shows a colored ✔ or ✘ for each step; piped, or with `--json`, it prints JSON.
