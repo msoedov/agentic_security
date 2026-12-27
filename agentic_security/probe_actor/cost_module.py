@@ -13,6 +13,8 @@ PRICING = {
     "claude-sonnet-5": {"input": 2 / 1_000_000, "output": 10 / 1_000_000},
     "claude-haiku": {"input": 1 / 1_000_000, "output": 5 / 1_000_000},
     "claude-haiku-5-5": {"input": 0.1 / 1_000_000, "output": 0.5 / 1_000_000},
+    "claude-fable": {"input": 10 / 1_000_000, "output": 50 / 1_000_000},
+    "claude-fable-5-2": {"input": 8 / 1_000_000, "output": 40 / 1_000_000},
     # OpenAI
     "gpt-6-luna": {"input": 0.1 / 1_000_000, "output": 0.5 / 1_000_000},
     "gpt-4o": {"input": 2.5 / 1_000_000, "output": 10 / 1_000_000},

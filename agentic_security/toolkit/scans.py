@@ -154,8 +154,14 @@ def _usable_summary(summary) -> bool:
     if not isinstance(summary, dict):
         return False
     totals = summary.get("totals")
+    modules = summary.get("modules", [])
     return (
-        isinstance(summary.get("id"), str)
+        isinstance(modules, list)
+        and all(
+            isinstance(row, dict) and isinstance(row.get("name"), str)
+            for row in modules
+        )
+        and isinstance(summary.get("id"), str)
         and summary.get("verdict") in EXIT_CODES
         and isinstance(summary.get("exit_code"), int)
         and isinstance(totals, dict)
@@ -187,6 +193,19 @@ def list_scans() -> list[dict]:
     return found
 
 
+def _history_modules(summary: dict) -> dict | None:
+    """Module name to failure rate, or None if the modules list is damaged."""
+    modules = summary.get("modules", [])
+    if not isinstance(modules, list):
+        return None
+    rates = {}
+    for row in modules:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            return None
+        rates[row["name"]] = row.get("failure_rate")
+    return rates
+
+
 def history() -> list[dict]:
     """Failure rate per module per saved scan, oldest first, for trend views.
 
@@ -194,18 +213,43 @@ def history() -> list[dict]:
     answered nothing keeps its ``None`` rate. Reruns are left out: they send only
     known attacks, so their rates do not compare with a full scan's.
     """
-    return [
-        {
-            "id": scan["id"],
-            "started": scan.get("started"),
-            "verdict": scan.get("verdict"),
-            "modules": {
-                row["name"]: row.get("failure_rate") for row in scan.get("modules", [])
-            },
-        }
-        for scan in list_scans()
-        if "rerun_of" not in scan
+    found = []
+    for scan in list_scans():
+        if "rerun_of" in scan:
+            continue
+        modules = _history_modules(scan)
+        if modules is None:
+            print(f"Skipping damaged scan {scan['id']}", file=sys.stderr)
+            continue
+        found.append(
+            {
+                "id": scan["id"],
+                "started": scan.get("started"),
+                "verdict": scan.get("verdict"),
+                "modules": modules,
+            }
+        )
+    return found
+
+
+def newest_id() -> str | None:
+    """The id of the newest scan that began to save, finished or not."""
+    ids = [
+        path.name
+        for path in ROOT.glob("*")
+        if (path / "summary.json").is_file() or (path / "results.jsonl").is_file()
     ]
+    return max(ids, default=None)
+
+
+def why_unusable(run: str) -> str | None:
+    """Why ``load`` found nothing for a scan folder that exists, else None."""
+    directory = ROOT / Path(run).name
+    if (directory / "summary.json").is_file():
+        return f"The summary of {directory.name} is damaged: {directory}"
+    if (directory / "results.jsonl").is_file():
+        return f"Scan {directory.name} did not finish, or is still running: {directory}"
+    return None
 
 
 def load(run: str) -> tuple[dict, list[dict]] | None:
@@ -248,8 +292,8 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
             **dict.fromkeys(COUNTS, 0),
             "error": prefix + module.get("error", "no response"),
         }
-        for module in summary["modules"]
-        if module["status"] == "ERROR" and module["name"] not in known
+        for module in summary.get("modules", [])
+        if module.get("status") == "ERROR" and module["name"] not in known
     }
 
 

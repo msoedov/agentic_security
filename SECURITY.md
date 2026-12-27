@@ -31,7 +31,7 @@ credentials. The boundaries that matter most:
 - **The local server.** The FastAPI app (`agentic_security` with no
   arguments) and its CORS settings. A web page that can drive a scan or read
   results from another origin is in scope.
-- **Credential handling.** Keys from HTTP specs, `agentic_security.toml` or
+- **Credential handling.** Keys from HTTP specs, `ag.toml` or
   the environment that show up in logs, reports, saved scans or
   requests to hosts other than the target.
 - **Saved scans and reports.** Results that can be forged to report a

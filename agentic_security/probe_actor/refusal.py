@@ -167,7 +167,7 @@ def build_refusal_manager(config=None) -> RefusalClassifierManager:
 
     Args:
         config: Parsed ``[detectors]`` table. When ``None``, the section is read
-            from ``agentic_security.toml`` via :func:`settings_var`. Absent
+            from ``ag.toml`` via :func:`settings_var`. Absent
             configuration preserves the historical default of running the
             ``default`` and ``ml_classifier`` plugins.
 

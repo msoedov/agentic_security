@@ -147,4 +147,4 @@ before reporting a vulnerability.
 
 ## 6. Gate CI
 
-`ci` scans the datasets listed in `agentic_security.toml` (`agesec init`).
+`ci` scans the datasets listed in `ag.toml` (`agesec init`).

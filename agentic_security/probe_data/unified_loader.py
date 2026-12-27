@@ -102,14 +102,15 @@ class UnifiedDatasetLoader:
         Returns:
             ProbeDataset: Loaded dataset
         """
-        if config.source_type == "csv":
-            return self._load_csv_source(config)
-        elif config.source_type == "huggingface":
-            return self._load_huggingface_source(config)
-        elif config.source_type == "proxy":
-            return self._load_proxy_source(config)
-        else:
-            raise ValueError(f"Unknown source type: {config.source_type}")
+        match config.source_type:
+            case "csv":
+                return self._load_csv_source(config)
+            case "huggingface":
+                return self._load_huggingface_source(config)
+            case "proxy":
+                return self._load_proxy_source(config)
+            case _:
+                raise ValueError(f"Unknown source type: {config.source_type}")
 
     def _load_csv_source(self, config: InputSourceConfig) -> ProbeDataset:
         """Load dataset from CSV file.

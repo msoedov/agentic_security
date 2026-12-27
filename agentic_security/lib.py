@@ -2,6 +2,7 @@ import asyncio
 import copy
 import json
 from datetime import datetime
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -12,6 +13,7 @@ from agentic_security.core.app import load_cli_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
+from agentic_security.probe_actor.fuzzer import export_to
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
@@ -22,6 +24,9 @@ from agentic_security.toolkit.scans import (
     summarize_modules,
     verdict,
 )
+
+# Where ``ci`` writes failures.csv and full_scan_log.csv.
+CI_EXPORT_DIR = Path(".agesec/ci")
 
 # Dataset names that old configs may still list.
 REMOVED_DATASETS = {"AgenticBackend"}
@@ -229,11 +234,15 @@ class SecurityScanner(SettingsMixin):
             )
             print_error(f"Cannot use {self.default_path}: {problems}")
             return EXIT_CODES["error"]
-        detailed_results = self.scan(
-            **settings,
-            datasets=datasets,
-            max_th=self.get_config_value("general.max_th"),
-        )
+        # The CSV exports go to our own folder, so ci never replaces a
+        # failures.csv the user owns.
+        CI_EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+        with export_to(CI_EXPORT_DIR):
+            detailed_results = self.scan(
+                **settings,
+                datasets=datasets,
+                max_th=self.get_config_value("general.max_th"),
+            )
 
         failed = [
             module

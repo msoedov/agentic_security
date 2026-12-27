@@ -28,8 +28,8 @@ That step is deliberately not part of this change, because two of its
 consequences are the maintainer's call rather than mine. A build would start
 failing the moment a defect is fixed without unmarking the matching
 `xfail(strict=True)` — that is the design working, but it is friction landing
-on somebody else's pull request. And `scikit-learn` is pinned with a caret, so
-a fresh resolve can pick up 1.10 and
+on somebody else's pull request. And `scikit-learn` is capped below 1.10 but
+not pinned exactly, so a fresh resolve can pick up a later 1.9 release and
 `test_sklearn_matches_the_recorded_baseline` will stop the run until the
 baselines are re-recorded; an exact pin would want to come first.
 
@@ -71,8 +71,8 @@ and the two pins that held the broken shape are gone — replaced by
 `test_the_ci_exit_path_stays_connected`, which asserts the exit path is still
 joined. The behaviour itself is covered by `tests/unit/test_ci_exit_code.py`.
 
-Worth recording why that fix needed both halves: under `fire`, a returned
-value is printed rather than used as the exit code, which is why `CLI.scan`
+Worth recording why that fix needed both halves: `main()` ignores a command's
+returned value rather than using it as the exit code, which is why `CLI.scan`
 ends in `raise SystemExit(exit_code)`. The guard checks for the `raise`, not
 just for a return.
 

@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import subprocess
 import sys
 from importlib.metadata import PackageNotFoundError, version
@@ -67,7 +68,7 @@ def test_failing_scan_reports_error_level_without_replies():
 def test_errored_scan_is_not_successful(tmp_path):
     summary, rows = _summary({"m": _counts(1, 0, 0, 1)}, [_row("m", "p", "error")])
     path = write_sarif(str(tmp_path / "r.sarif"), summary, rows)
-    run = json.loads(open(path, encoding="utf-8").read())["runs"][0]
+    run = json.loads(Path(path).read_text(encoding="utf-8"))["runs"][0]
     assert run["invocations"][0]["executionSuccessful"] is False
 
 

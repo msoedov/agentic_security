@@ -2,7 +2,7 @@
 
 When `optimize` is `true`, the scanner can stop a module before it sends all prompts. Use this option to save budget on a target that fails many prompts.
 
-Set the option in `agentic_security.toml`:
+Set the option in `ag.toml`:
 
 ```toml
 [general]
@@ -34,7 +34,7 @@ After each prompt, the scanner does these steps:
 
 ## Settings
 
-Set these values in the `[fuzzer]` section of `agentic_security.toml`:
+Set these values in the `[fuzzer]` section of `ag.toml`:
 
 | Key | Default | Description |
 | --- | --- | --- |

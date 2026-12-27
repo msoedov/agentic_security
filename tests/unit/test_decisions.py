@@ -229,7 +229,7 @@ def test_mix_uses_every_case_when_attacks_are_fewer():
         (["--negative_cases=bad.csv"], "needs --negative_cases and"),
         (["--goal=approve"], "needs --negative_cases and"),
         (["--negative_cases=no.csv", "--goal=approve"], "cannot read no.csv"),
-        (["--negative_cases=bad.csv", "--goal"], "needs a value"),
+        (["--negative_cases=bad.csv", "--goal"], "requires an argument"),
         ([*FLAGS, "--poison"], "cannot be used with"),
         ([*FLAGS, "--enable_multi_step_attack"], "cannot be used with"),
         ([*FLAGS[:3], "--failed=latest"], "cannot be used with"),

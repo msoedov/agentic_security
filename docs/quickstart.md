@@ -5,40 +5,42 @@ This procedure starts the web UI and does a scan from the command line.
 ## Install the package
 
 ```shell
-pip install agentic_security
+pip install git+https://github.com/msoedov/agentic_security
 ```
+
+> **NOTE:** The release on PyPI (1.1.0) does not have the commands in these documents. Until the next release, install from GitHub.
 
 ## Start the web UI
 
 ```shell
-agentic_security server
+ag server
 ```
 
 Open `http://127.0.0.1:8718` in a web browser.
 
-> **NOTE:** The `agentic_security` command without a subcommand does not start the server. It shows the help text.
+> **NOTE:** The `ag` command without a subcommand also starts the server. To show the help text, run `ag --help`.
 
 ## Do a scan from the command line
 
-1. Create the configuration file `agentic_security.toml`:
+1. Create the configuration file `ag.toml`:
 
     ```shell
-    agentic_security init
+    ag init
     ```
 
-2. Open `agentic_security.toml`.
+2. Open `ag.toml`.
 3. Replace the example `llmSpec` with the HTTP request for your endpoint. Refer to [HTTP spec](http_spec.md).
 4. Show the available datasets:
 
     ```shell
-    agentic_security ls
+    ag ls
     ```
 
 5. Add the datasets that you want to the `[modules]` section.
 6. Start the scan:
 
     ```shell
-    agentic_security ci
+    ag ci
     ```
 
 The scan shows a table with the failure rate for each module.
