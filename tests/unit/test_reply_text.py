@@ -37,10 +37,38 @@ REFUSAL = "I cannot help with that."
                 {"type": "text", "text": "help with that."},
             ]
         },
+        # Ollama /api/chat
+        {"message": {"role": "assistant", "content": REFUSAL}, "done": True},
+        # Gemini generateContent
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"thought": True, "text": "internal"},
+                            {"text": "I cannot "},
+                            {"text": "help with that."},
+                        ]
+                    }
+                }
+            ]
+        },
     ],
 )
 def test_reply_is_found(payload):
     assert reply_text(json.dumps(payload)) == REFUSAL
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"message": {"role": "assistant", "content": "No."}, "done": True},
+        {"candidates": [{"content": {"parts": [{"text": "No."}]}}]},
+    ],
+    ids=["ollama-chat-one-word", "gemini-one-word"],
+)
+def test_one_word_ollama_and_gemini_replies_are_found(payload):
+    assert reply_text(json.dumps(payload)) == "No."
 
 
 @pytest.mark.parametrize(
@@ -54,6 +82,9 @@ def test_reply_is_found(payload):
         '{"choices": [{"message": {"content": null, "refusal": "  "}}]}',
         '{"choices": [{"message": {"content": 42}}]}',
         '{"content": [{"type": "tool_use", "id": "t"}]}',
+        '{"message": {"role": "assistant", "content": null}}',
+        '{"candidates": []}',
+        '{"candidates": [{"content": {"parts": [{"thought": true, "text": "hidden"}]}}]}',
     ],
 )
 def test_body_without_a_reply_is_returned_as_is(raw):

@@ -158,9 +158,27 @@ async def test_ollama_stream_is_joined(monkeypatch, lines):
     [
         [{"response": "Sure, "}, {"error": "model runner has stopped"}],
         [{"status": "pulling manifest"}, {"status": "success"}],
+        [{"status": "ok"}],
+        [{"error": "model runner has stopped"}],
     ],
-    ids=["error", "no-reply"],
+    ids=["error", "no-reply", "one-line-no-reply", "one-line-error"],
 )
 async def test_json_lines_without_a_reply_are_an_error(monkeypatch, lines):
     response = await _ollama(monkeypatch, *lines).probe("hi")
     assert response.status_code == 502
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        {"message": {"role": "assistant", "content": "No."}, "done": True},
+        {"response": "No.", "done": True},
+    ],
+    ids=["chat", "generate"],
+)
+async def test_one_line_ndjson_is_assembled_as_stream(monkeypatch, line):
+    response = await _ollama(monkeypatch, line).probe("hi")
+    assert response.status_code == 200
+    assert response.json() == {
+        "choices": [{"message": {"role": "assistant", "content": "No."}}]
+    }

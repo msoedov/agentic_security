@@ -26,11 +26,11 @@ def normalize(response: httpx.Response) -> httpx.Response:
         return response
     if is_event_stream(response):
         return assemble(response, events(response.text))
+    if is_json_lines(response):
+        return assemble(response, json_lines(response.text))
     try:
         body = response.json()
     except ValueError:
-        if is_json_lines(response):
-            return assemble(response, json_lines(response.text))
         return response
     if (
         isinstance(body, dict)
