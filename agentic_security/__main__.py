@@ -1,4 +1,5 @@
 import asyncio
+import codecs
 import contextlib
 import json as json_lib
 import logging
@@ -322,7 +323,10 @@ def _read_spec(spec: str) -> str:
             )
         return sys.stdin.read()
     if os.path.isfile(spec):
-        with open(spec, encoding="utf-8") as handle:
+        # Windows PowerShell saves UTF-16 by default.
+        with open(spec, "rb") as handle:
+            utf16 = handle.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+        with open(spec, encoding="utf-16" if utf16 else "utf-8") as handle:
             return handle.read()
     if len(spec.split()) == 1:
         raise ValueError(f"Spec file not found: {spec} (looked in {os.getcwd()})")
