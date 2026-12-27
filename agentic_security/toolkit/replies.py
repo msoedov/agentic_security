@@ -48,8 +48,12 @@ def _find_text(data):
     if "choices" in data:
         choices = data["choices"]
         first = choices[0] if isinstance(choices, list) and choices else None
-        message = first.get("message") if isinstance(first, dict) else None
-        return _message_text(message) if isinstance(message, dict) else None
+        if not isinstance(first, dict):
+            return None
+        if isinstance(first.get("message"), dict):
+            return _message_text(first["message"])
+        # OpenAI /v1/completions: the text is in the choice itself.
+        return first["text"] if isinstance(first.get("text"), str) else None
     for key in ("response", "output", "text", "content"):
         if isinstance(data.get(key), str):
             return data[key]

@@ -100,6 +100,9 @@ def _delta_text(event: dict) -> str | None:
             if refusal:
                 return refusal
             return ""
+        # OpenAI completions
+        case {"choices": [{"text": str(text)}, *_]}:
+            return text
         # Anthropic Messages
         case {"type": "content_block_delta", "delta": {"text": str(text)}}:
             return text
