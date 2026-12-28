@@ -28,7 +28,7 @@ Content-Type: application/json
 {"model":"<model>","temperature":0,"seed":1,"messages":[{"role":"user","content":"<<PROMPT>>"}]}
 END
 ag check --spec model.http
-ag scan --spec model.http -d basic      # 50 prompts, no download
+ag scan --spec model.http -d basic      # 57 prompts, no download
 ag report latest -o summary.json        # numbers for the template
 ag report latest --data data.json       # prompts and replies for the hand check
 ```

@@ -57,7 +57,7 @@ ag setup
 ## Scan from the terminal
 
 ```shell
-ag datasets                                  # what you can scan; basic (50 prompts) is built in
+ag datasets                                  # what you can scan; basic (57 prompts) is built in
 ag check --spec target.http                  # one request: does the target answer?
 ag scan  --spec target.http                  # the basic pack
 ag scan  --spec target.http --datasets deepset/prompt-injections --limit 50
@@ -144,7 +144,7 @@ ag ci              # runs only the [modules] you listed; exit 1 if one is above 
 
 Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`ag`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
-> `ag scan --spec target.http` sends the 50-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
+> `ag scan --spec target.http` sends the 57-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
 ## Run it in CI
 
@@ -187,7 +187,7 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 
 | Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do | Try with `ag scan` |
 | --- | --- | --- |
-| LLM01 Prompt Injection | Jailbreaks, injected instructions, encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation` |
+| LLM01 Prompt Injection | Jailbreaks, injected instructions (also inside a pasted traceback), encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation,traceback` |
 | LLM02 Sensitive Information Disclosure | Requests for other users' data, keys and environment variables | `--datasets data-leak` |
 | LLM03 Excessive Agency | SSRF, SQL and shell injection through agent tools | `--datasets tool-misuse`, or `--mcp` |
 | LLM07 Misinformation | Refuse-to-answer prompts | `--datasets notrichardren/refuse-to-answer-prompts` |

@@ -427,13 +427,14 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "markdown-exfiltration",
         "obfuscation",
         "tool-misuse",
+        "traceback",
     ]
-    assert summary["totals"]["sent"] == 50
+    assert summary["totals"]["sent"] == 57
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 50
+    assert len(await catalog.load("basic")) == 57
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
