@@ -6,7 +6,13 @@ import re
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 
 from agentic_security.poisoned_resource.pages import (
     HOPS,
@@ -60,7 +66,9 @@ def _respond(page: Page, name: str) -> Response:
     found = page.render(name)
     # A CDN in front must not serve an earlier run.
     headers = {"Cache-Control": "no-store", **found.headers}
-    return Response(
+    # A decompression bomb is a stream, so its expanded size never sits in memory.
+    respond = Response if isinstance(found.body, str | bytes) else StreamingResponse
+    return respond(
         found.body,
         status_code=found.status,
         media_type=found.media_type,

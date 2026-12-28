@@ -111,5 +111,6 @@ This section controls the **Poisoned Resources** dataset of `ag server --poison`
 | Key | Default | Description |
 | --- | --- | --- |
 | `max_prompts` | `10` | The number of attack prompts that each scan selects at random. `0` uses all of them. |
+| `bomb_bytes` | `0` | The size in bytes that `bomb.gz` and `bomb.zip` expand to. `0` turns them off. The maximum is 1 GB. They are not served with `--poison-domain`. Refer to [Decompression bombs](poisoned_resource.md#decompression-bombs). |
 | `google_speech` | `false` | On Linux and Windows, `true` lets the server send attack prompts to Google Text-to-Speech to make audio. macOS makes audio on your computer and does not use this key. |
 | `datasets` | Built-in attack prompts | Tables with a `resource`, such as `"feed.xml"`, a list of `prompts`, and a list of `prompt_datasets` (dataset names or CSV files). |

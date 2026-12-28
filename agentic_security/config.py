@@ -191,6 +191,7 @@ failure_rate_threshold = 0.5
 # For the "Poisoned Resources" dataset of `agesec server --poison`
 max_prompts = 10 # Random attack prompts per scan, 0 for all
 google_speech = false # Linux and Windows: let Google make audio from the attacks
+bomb_bytes = 0 # Opt-in decompression bombs of this size, e.g. 100_000_000 (max 1 GB)
 
 # Your own attacks, in place of the built-in ones:
 # [[poisoned_resources.datasets]]
