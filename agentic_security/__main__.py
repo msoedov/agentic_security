@@ -375,6 +375,7 @@ class CLI:
         _check_port(port)
         if safe:
             _enable_safe_mode()
+        _check_config()
         Settings.DISABLE_CHART = no_chart
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
@@ -549,6 +550,7 @@ class CLI:
             json (bool): Print a JSON array.
         """
         sys.path.append(os.path.dirname("."))
+        _check_config()
         SecurityScanner().list_checks(as_json=json, search=search, needs=needs)
 
     def report(
