@@ -85,10 +85,18 @@ def _find_text(data):
     return text
 
 
+def _is_anthropic_content(content) -> bool:
+    """Whether ``content`` is an Anthropic Messages API block list (or empty list)."""
+    return isinstance(content, list) and all(isinstance(part, dict) for part in content)
+
+
 def _lacks_reply(data) -> bool:
     """Whether a body without reply text is an error or in a shape we know."""
     return isinstance(data, dict) and bool(
-        "choices" in data or "candidates" in data or data.get("error")
+        "choices" in data
+        or "candidates" in data
+        or _is_anthropic_content(data.get("content"))
+        or data.get("error")
     )
 
 
