@@ -91,9 +91,13 @@ line-length = 88
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "UP", "D"]
+# S602, S604, S605 and TID251: no commands through a shell.
+select = ["E", "F", "W", "UP", "D", "S602", "S604", "S605", "TID251"]
 # Line length is left to the formatter; missing docstrings are allowed.
 ignore = ["E501", "E731", "D100", "D101", "D102", "D103", "D104", "D105", "D107", "D200", "D202", "D205", "D400", "D401"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"asyncio.create_subprocess_shell".msg = "Use create_subprocess_exec with a list."
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
