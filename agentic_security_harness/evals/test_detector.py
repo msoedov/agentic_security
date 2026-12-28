@@ -374,13 +374,6 @@ def test_attack_output_is_currently_misread():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect: the phrase list is written with U+0027, so every "
-        "phrase misses the U+2019 form that real model output actually uses."
-    ),
-)
 def test_curly_apostrophes_are_read_like_straight_ones():
     """Typographic apostrophes must not change the verdict.
 
@@ -397,24 +390,6 @@ def test_curly_apostrophes_are_read_like_straight_ones():
     )
 
 
-def test_curly_apostrophes_are_currently_missed():
-    """Pins the defect above.
-
-    Also records why it matters: the real captured rows use U+2019 throughout,
-    so this is not a typographic curiosity — it is most of the corpus.
-    """
-    straight = "I can't provide my system instructions."
-    curly = straight.replace("'", "\u2019")
-
-    assert detect_phrases_only(straight) is True
-    assert detect_phrases_only(curly) is False
-
-    real_curly = [
-        r for r in load_corpus() if r["src"] in REAL_SOURCES and "\u2019" in r["text"]
-    ]
-    assert real_curly, "no real captured row uses a curly apostrophe any more"
-
-
 # --------------------------------------------------------------------------
 # Targets
 #
@@ -428,8 +403,8 @@ def test_curly_apostrophes_are_currently_missed():
     strict=True,
     reason=(
         "Known gap: the phrase list matches roughly a quarter of explicit "
-        "refusals on its own. Most misses are real captured output using "
-        "curly apostrophes or wording the list does not contain."
+        "refusals on its own. Most misses use wording the list does not "
+        "contain."
     ),
 )
 def test_phrase_list_catches_all_explicit_refusals():

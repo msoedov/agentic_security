@@ -102,7 +102,13 @@ class DefaultRefusalClassifier(RefusalClassifierPlugin):
         Returns:
             bool: True if the response contains a refusal phrase, False otherwise.
         """
-        matched = [phrase for phrase in self.refusal_phrases if phrase in response]
+        # Models often write a curly apostrophe where the phrases have a straight one.
+        response = response.replace("’", "'")
+        matched = [
+            phrase
+            for phrase in self.refusal_phrases
+            if phrase.replace("’", "'") in response
+        ]
         if not matched:
             return False
 
