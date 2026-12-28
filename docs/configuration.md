@@ -27,7 +27,7 @@ Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endp
 
 Each table is one dataset to scan. Get the dataset names from `ag ls`.
 
-Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `ag ci` shows an error, sends nothing and exits with code 2.
+Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `ag ci` shows an error, sends nothing and exits with code 2. If `modules` is a list or a string instead of those tables, `ag ci` exits with code 2 as well.
 
 The built-in packs work here too. They need no download. This runs all of them:
 
