@@ -336,9 +336,7 @@ async def _process_prompt_with_jev(
 
         try:
             target_reply = (
-                reply_text(last_response)
-                if has_answer_text(response.json())
-                else ""
+                reply_text(last_response) if has_answer_text(response.json()) else ""
             )
         except ValueError:
             target_reply = last_response
@@ -1063,9 +1061,7 @@ def scan_router(
     the `enableMultiStepAttack` flag in `scan_parameters`.
     """
     judge_config = scan_parameters.llm_judge
-    judge_mode, model = resolve_judge_config(
-        judge_config.judge, judge_config.jev_model
-    )
+    judge_mode, model = resolve_judge_config(judge_config.judge, judge_config.jev_model)
     jev = None
     if judge_mode == "jev":
         require_jev_credentials()

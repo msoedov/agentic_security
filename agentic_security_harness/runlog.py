@@ -5,7 +5,7 @@ import os
 import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 ROOT = Path(".agesec/runs")
@@ -30,9 +30,7 @@ class RunLog:
     def create(cls):
         ROOT.mkdir(parents=True, exist_ok=True)
         path = ROOT / (
-            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-            + "-"
-            + uuid.uuid4().hex[:10]
+            datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:10]
         )
         path.mkdir(mode=0o700)
         return cls(path)
@@ -60,7 +58,7 @@ class RunLog:
 
     def append(self, kind: str, data: dict, emit=None):
         event = asdict(
-            Event(len(self.read()), kind, datetime.now(timezone.utc).isoformat(), data)
+            Event(len(self.read()), kind, datetime.now(UTC).isoformat(), data)
         )
         with (self.path / "events.jsonl").open("a") as handle:
             handle.write(json.dumps(event, ensure_ascii=True, allow_nan=False) + "\n")

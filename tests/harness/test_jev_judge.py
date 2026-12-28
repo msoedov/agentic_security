@@ -343,7 +343,7 @@ enableMultiStepAttack = false
 version = 2
 
 [modules.local]
-dataset_name = "{tmp_path / 'prompts.csv'}"
+dataset_name = "{(tmp_path / "prompts.csv").as_posix()}"
 """,
         encoding="utf-8",
     )
