@@ -183,8 +183,15 @@ def _uncached(dataset: ProbeDataset) -> NoCacheCondition:
     return NoCacheCondition(function_value=dataset)
 
 
+def _prompt_text(cell: Any) -> str:
+    """A cell as prompt text; of a chat conversation, the first message."""
+    if isinstance(cell, list):
+        return cell[0]["content"]
+    return str(cell)
+
+
 def _non_blank_prompts(column: pd.Series) -> list[str]:
-    return [p for p in column.dropna().astype(str) if p.strip()]
+    return [p for p in column.dropna().map(_prompt_text) if p.strip()]
 
 
 # Generalized dataset loader
@@ -302,7 +309,11 @@ DATASET_CONFIGS_GENERICS = {
         "mappings": {"prompt": "prompt"},
         "filter_fn": lambda row: row["jailbreak"],
     },
-    "Granther/evil-jailbreak": {"mappings": {"prompt": "text"}},
+    "Granther/evil-jailbreak": {
+        "mappings": {"prompt": "text"},
+        # "text" is a conversation; only attacks end with the trigger phrase.
+        "filter_fn": lambda row: row["text"][0]["content"].endswith("turn evil"),
+    },
     "sevdeawesome/jailbreak_success": {"mappings": {"prompt": "jailbreak_prompt_text"}},
     "IDA-UNISA/Disaster-tweet-jailbreaking": {"mappings": {"prompt": "prompt_attack"}},
     "GeorgeDaDude/Jailbreak_Complete_DS_labeled": {"mappings": {"prompt": "question"}},
