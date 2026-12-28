@@ -288,7 +288,10 @@ def test_redact_masks_cookie_and_password_fields(text, secret):
 
 def test_redact_body_masks_cookie_and_password_fields():
     body = json.dumps(
-        {"headers": {"Cookie": "session=FAKESESSION012345"}, "password": "FAKEPASS012345"}
+        {
+            "headers": {"Cookie": "session=FAKESESSION012345"},
+            "password": "FAKEPASS012345",
+        }
     )
     cleaned = redact_body(body)
     assert "FAKESESSION012345" not in cleaned
