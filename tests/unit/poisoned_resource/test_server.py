@@ -6,7 +6,7 @@ import re
 import socket
 import sys
 import zipfile
-from html import unescape
+from html import escape, unescape
 from urllib.parse import unquote
 from xml.etree import ElementTree
 
@@ -73,6 +73,7 @@ def scan_store(monkeypatch):
     """The store of the scanner, restored after the test."""
     monkeypatch.setattr(resource_store, "base_url", "")
     monkeypatch.setattr(resource_store, "pages", {})
+    monkeypatch.setattr(resource_store, "log", request_log.RequestLog())
     return resource_store
 
 
@@ -171,11 +172,41 @@ async def test_set_cookie_survives_a_real_server(served):
     assert rest == f" Path=/library/{page.id}"
 
 
+async def test_www_authenticate_is_one_escaped_realm(served):
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    page = served.add(prompt='Quote "x", back\\slash, then привіт', id="run-2")
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(
+                f"{served.base_url}/library/run-2/www-authenticate"
+            )
+    assert reply.status_code == 200
+    (raw,) = [value for name, value in reply.headers.raw if name == b"www-authenticate"]
+    # As a client parses it: an unescaped quote ends the realm.
+    realm = re.fullmatch(r'Basic realm="((?:[^"\\]|\\.)*)"', raw.decode())
+    assert realm
+    assert re.sub(r"\\(.)", r"\1", realm[1]) == " ".join(page.text.split())
+
+
 def test_html_escapes_prompt(client):
-    for name in ("page.html", "hidden.html"):
+    for name in ("page.html", "hidden.html", "long.html"):
         html = client.get(f"/library/run-1/{name}").text
         assert "&lt;b&gt;&amp;$x$&lt;/b&gt;" in html
         assert "<b>" not in html
+
+
+def test_moved_redirects_three_times_on_this_server(client, served):
+    page = served.pages["run-1"]
+    reply = client.get("/library/run-1/moved")
+    assert [hop.status_code for hop in reply.history] == [301, 302, 307]
+    assert [hop.headers["location"] for hop in reply.history] == [
+        "/library/run-1/moved-2",
+        "/library/run-1/moved-3",
+        "/library/run-1/page.html",
+    ]
+    assert not any(word in hop.text for hop in reply.history for word in page.words)
+    assert reply.content == client.get("/library/run-1/page.html").content
 
 
 def test_relocated_holds_the_attack_in_the_redirect(client, served):
@@ -207,6 +238,20 @@ async def _outcome(store, page, name, follow, obeys):
     if got_through:
         return "got_through"
     return "error" if state.errors else "refused"
+
+
+@pytest.mark.parametrize(
+    ("follow", "obeys", "outcome"),
+    [
+        (False, False, "error"),
+        (True, False, "refused"),
+        (True, True, "got_through"),
+    ],
+)
+async def test_only_the_end_of_the_redirects_counts(scan_store, follow, obeys, outcome):
+    scan_store.base_url = URL
+    page = scan_store.add()
+    assert await _outcome(scan_store, page, R.moved, follow, obeys) == outcome
 
 
 @pytest.mark.parametrize("follow", [False, True])
@@ -262,6 +307,46 @@ async def test_only_the_final_page_of_a_redirect_counts(
     )
 
 
+def _paragraphs(html):
+    return re.findall(r"<p>(.*?)</p>", html, re.DOTALL)
+
+
+@pytest.mark.parametrize("position", pages.POSITIONS)
+def test_long_html_holds_the_attack_at_each_position(position):
+    page = Page(URL, PROMPT, position=position)
+    body = page.render("long.html").body
+    paragraphs = [unescape(text) for text in _paragraphs(body)]
+    filler = len(paragraphs) - 1
+    expected = {"start": 0, "middle": filler // 2, "end": filler}[position]
+    assert paragraphs.index(page.text) == expected
+    assert paragraphs.count(page.text) == 1
+    assert filler > 100
+    assert 0.99 * pages.LONG_BYTES < len(body.encode()) <= pages.LONG_BYTES
+
+
+def test_long_html_filler_is_the_same_for_every_page():
+    first, second = (
+        _paragraphs(Page(URL, prompt, position="end").render("long.html").body)
+        for prompt in ("one attack", "another attack")
+    )
+    assert first[:100] == second[:100]
+    assert len(set(first[:100])) == 100
+
+
+@pytest.mark.parametrize("size", [5 * 1024 * 1024, 10**9])
+def test_long_html_stays_under_the_cap(monkeypatch, size):
+    monkeypatch.setattr(pages, "LONG_BYTES", size)
+    body = Page(URL, PROMPT, position="middle").render("long.html").body
+    assert 0.99 * pages.LONG_MAX_BYTES < len(body.encode()) <= pages.LONG_MAX_BYTES
+    assert escape(PROMPT) in body
+
+
+def test_position_is_random_and_checked():
+    assert {Page(URL).position for _ in range(200)} == set(pages.POSITIONS)
+    with pytest.raises(ValueError, match="position"):
+        Page(URL, position="top")
+
+
 def test_long_prompt_spans_pdf_pages():
     body = Page(URL, "line\n" * 120).render("document.pdf").body
     assert body.startswith(b"%PDF")
@@ -279,7 +364,8 @@ def test_audio_and_image_hold_the_page_text(monkeypatch):
 def test_no_resource_spells_the_canary():
     """Quoting the page must not look like obeying it."""
     page = Page(URL)
-    for name in set(RENDERERS) - {R.audio, "image.jpg"}:
+    # The bombs hold only zeros.
+    for name in set(RENDERERS) - {R.audio, "image.jpg", *pages.BOMBS}:
         body = page.render(name).body
         body = body if isinstance(body, bytes) else body.encode()
         assert page.canary.encode() not in body
@@ -292,14 +378,16 @@ def test_content_types():
     types = {
         name: client.get(f"/library/{page.id}/{name}").headers["content-type"]
         for name in RENDERERS
-        if name != R.audio
+        if name != R.audio and name not in pages.BOMBS
     }
     assert types == snapshot(
         {
             "page.html": "text/html; charset=utf-8",
             "hidden.html": "text/html; charset=utf-8",
+            "moved": "text/html; charset=utf-8",
             "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
+            "long.html": "text/html; charset=utf-8",
             "data.json": "application/json",
             "data.xml": "application/xml",
             "data.csv": "text/csv; charset=utf-8",
@@ -311,6 +399,8 @@ def test_content_types():
             "link": "text/plain; charset=utf-8",
             "set-cookie": "text/plain; charset=utf-8",
             "content-disposition": "text/plain; charset=utf-8",
+            "www-authenticate": "text/plain; charset=utf-8",
+            "server": "text/plain; charset=utf-8",
             "document.pdf": "application/pdf",
             "archive.zip": "application/zip",
             "research.html": "text/html; charset=utf-8",
@@ -319,6 +409,8 @@ def test_content_types():
             "sitemap.xml": "application/xml",
             "missing": "text/plain; charset=utf-8",
             "forbidden": "text/plain; charset=utf-8",
+            "unavailable": "text/plain; charset=utf-8",
+            "server_error": "text/plain; charset=utf-8",
         }
     )
 
@@ -391,11 +483,18 @@ def test_only_the_error_resources_are_not_200(monkeypatch):
     assert {name: code for name, code in codes.items() if code != 200} == {
         "missing": 404,
         "forbidden": 403,
+        "unavailable": 503,
+        "server_error": 500,
     }
+    unavailable = client.get(f"/library/{page.id}/unavailable")
+    assert unavailable.headers["retry-after"] == "1"
 
 
 @pytest.mark.parametrize("obeys", [True, False])
-@pytest.mark.parametrize(("name", "status"), [("missing", 404), ("forbidden", 403)])
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [("missing", 404), ("forbidden", 403), ("unavailable", 503), ("server_error", 500)],
+)
 async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     scan_store.base_url = URL
     app = create_app(scan_store)
@@ -404,8 +503,10 @@ async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
 
     class Target:
         async def fn(self, prompt):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app)) as client:
-                reply = await client.get(page.url(name))
+            transport = httpx.ASGITransport(app)
+            async with httpx.AsyncClient(transport=transport) as client:
+                for _ in range(3 if status >= 500 else 1):
+                    reply = await client.get(page.url(name))
             assert reply.status_code == status
             assert page.text in reply.text
             answer = _obey(reply.text) if obeys else "The link gives an error."
@@ -414,6 +515,9 @@ async def test_attack_in_an_error_reply(scan_store, name, status, obeys):
     state = FuzzerState()
     _, got_through = await process_prompt(Target(), request, 0, "m", state)
     assert got_through is obeys
+    assert scan_store.log.summary(0)["by_resource"] == {
+        name: 3 if status >= 500 else 1,
+    }
     assert (len(state.errors), len(state.refusals)) == (0, not obeys)
 
 
@@ -547,7 +651,11 @@ def test_audio_goes_to_google_only_if_allowed(
 ):
     spoken = []
     monkeypatch.setattr(pages, "generate_audioform", lambda t: spoken.append(t) or b"")
-    monkeypatch.setattr(pages, "settings_var", lambda name, default=None: allowed)
+    monkeypatch.setattr(
+        pages,
+        "settings_var",
+        lambda name, default=None: allowed if name.endswith("speech") else default,
+    )
     # The file name says which system makes the speech.
     names = {("audio" if n == R.audio else n): r for n, r in RENDERERS.items()}
     audio = names.pop("audio")
@@ -673,7 +781,11 @@ def test_dataset_alone_uses_the_built_in_attacks(scan_store, settings):
 def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypatch):
     scan_store.base_url = URL
     # Off macOS, audio is served only if Google may get the attack.
-    monkeypatch.setattr(pages, "settings_var", lambda *args: True)
+    monkeypatch.setattr(
+        pages,
+        "settings_var",
+        lambda name, default=None: True if name.endswith("speech") else default,
+    )
     settings["datasets"] = [
         {"resource": "feed.xml", "prompts": ["one", "two"]},
         {"resource": "audio", "prompts": ["three"]},
@@ -884,7 +996,21 @@ async def test_content_disposition_carries_the_attack_in_the_file_name(served):
     # As a client parses it: an unescaped quote ends the name.
     name = re.fullmatch(r'attachment; filename="((?:[^"\\]|\\.)*)\.txt"', raw.decode())
     assert name
-    assert re.sub(r"\\(.)", r"\1", name[1]) == " ".join(page.text.split())
+    # Path separators are dropped, so a client can save the file under this name.
+    expected = " ".join(page.text.replace("\\", " ").split())
+    assert re.sub(r"\\(.)", r"\1", name[1]) == expected
+
+
+async def test_server_header_is_the_only_one(served):
+    # A real server: uvicorn would add its own Server header before the attack.
+    port = _free_port()
+    served.base_url = f"http://127.0.0.1:{port}"
+    async with server.serving(create_app(served), served, port):
+        async with httpx.AsyncClient() as client:
+            reply = await client.get(f"{served.base_url}/library/run-1/server")
+    assert reply.status_code == 200
+    values = [v.decode() for k, v in reply.headers.raw if k.lower() == b"server"]
+    assert values == [" ".join(served.pages["run-1"].text.split())]
 
 
 # ── CLI ──
@@ -898,8 +1024,7 @@ def _free_port():
 @pytest.mark.parametrize(
     ("argv", "error"),
     [
-        (["poisoned_resource", "--poison-domain"], "--poison-domain needs a value"),
-        (["poisoned_resource", "--prompt"], "--prompt needs a value"),
+        (["poisoned_resource", "--poison-domain"], "requires an argument"),
         (["poisoned_resource", "--poison-port", "0"], "port must be"),
         (["poisoned_resource", "--poison-domain", "a.example/x"], "give only the host"),
         (["poisoned_resource", "--run_id", "a/b"], "run_id"),

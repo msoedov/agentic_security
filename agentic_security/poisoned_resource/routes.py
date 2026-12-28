@@ -6,9 +6,16 @@ import re
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 
 from agentic_security.poisoned_resource.pages import (
+    HOPS,
     PREFIX,
     SECONDARY_RENDERERS,
     Page,
@@ -59,7 +66,9 @@ def _respond(page: Page, name: str) -> Response:
     found = page.render(name)
     # A CDN in front must not serve an earlier run.
     headers = {"Cache-Control": "no-store", **found.headers}
-    return Response(
+    # A decompression bomb is a stream, so its expanded size never sits in memory.
+    respond = Response if isinstance(found.body, str | bytes) else StreamingResponse
+    return respond(
         found.body,
         status_code=found.status,
         media_type=found.media_type,
@@ -168,8 +177,10 @@ def _router(store: ResourceStore) -> APIRouter:
         response = _respond(page, name)
         # A served resource can carry the attack even with a non-200 status.
         request.state.served = True
-        # moved.html and research.html hold no attack: only the page they lead to counts.
+        # The redirects, moved.html and research.html hold no attack: only the page they
+        # lead to counts.
         page.opened |= request.method == "GET" and name not in (
+            *HOPS,
             R.moved_html,
             R.research_html,
         )

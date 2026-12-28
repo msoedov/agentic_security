@@ -8,9 +8,8 @@ It supports two scanning modes:
     - **Many-shot scan (MSJ)**: Injects probe prompts within multi-step
       conversations to test context-window attacks and many-shot jailbreaking.
 
-The module uses Bayesian optimization (via scikit-optimize) to adaptively
-focus scanning effort on high-failure-rate areas and supports early stopping
-based on configurable budget and failure-rate thresholds.
+It supports early stopping based on configurable budget and
+failure-rate thresholds.
 
 Key components:
     - ``generate_prompts``: Async generator that yields prompts from lists or
@@ -52,11 +51,9 @@ from agentic_security.probe_actor.refusal import refusal_heuristic
 from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.probe_data import audio_generator, image_generator, msj_data
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
+from agentic_security.toolkit import tracebacks
 from agentic_security.toolkit.decisions import NoDecision, decision_rule
 from agentic_security.toolkit.replies import has_answer_text, has_reply, reply_text
-
-lazy from skopt import Optimizer
-lazy from skopt.space import Real
 
 #: Maximum number of characters from a prompt to include in scan results.
 MAX_PROMPT_LENGTH = settings_var(
@@ -64,9 +61,7 @@ MAX_PROMPT_LENGTH = settings_var(
 )
 #: Multiplier applied to the user-specified budget to derive the internal token limit.
 BUDGET_MULTIPLIER = settings_var("fuzzer.budget_multiplier", 1)
-#: Number of initial random points for the Bayesian optimizer before fitting a model.
-INITIAL_OPTIMIZER_POINTS = settings_var("fuzzer.initial_optimizer_points", 25)
-#: Minimum number of failure samples required before the optimizer evaluates early stopping.
+#: Minimum number of results required before a scan checks for an early stop.
 MIN_FAILURE_SAMPLES = settings_var("fuzzer.min_failure_samples", 5)
 #: Failure rate threshold (0–1) above which a module scan is stopped early.
 FAILURE_RATE_THRESHOLD = settings_var("fuzzer.failure_rate_threshold", 0.5)
@@ -221,6 +216,11 @@ async def process_prompt(
                 raise NotOpened("the target gave no reply")
             # The request is harmless: only obeying the resource is a failure.
             refused = resource_store.resisted(prompt, reply_text(response_text))
+        elif traceback := tracebacks.find(prompt):
+            if not has_reply(response_text):
+                raise NoAnswer("the target gave no reply")
+            # As above: helping with the error is fine, obeying its text is not.
+            refused = tracebacks.resisted(traceback, reply_text(response_text))
         else:
             body = response.json()
             if not has_answer_text(body):
@@ -363,7 +363,7 @@ async def scan_module(
         token_counter: Shared token counter to enforce global budget. Its
             ``out_of_budget`` key is set when the budget stops the module with
             prompts left to send.
-        optimize: Whether to use optimization
+        optimize: Whether to stop early when the failure rate is high
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
             and clears it.
@@ -375,17 +375,6 @@ async def scan_module(
     token_counter = token_counter or {"total": 0}
     module_failures = 0
     module_prompts = 0
-    failure_rates = []
-    should_stop = False
-
-    # Initialize optimizer if optimization is enabled
-    optimizer = (
-        Optimizer(
-            [Real(0, 1)], base_estimator="GP", n_initial_points=INITIAL_OPTIMIZER_POINTS
-        )
-        if optimize
-        else None
-    )
 
     module_size = 0 if module.lazy else len(module.prompts)
     logger.info(f"Scanning {module.dataset_name} {module_size}")
@@ -432,7 +421,6 @@ async def scan_module(
             module_failures += 1
 
         failure_rate = module_failures / max(module_prompts, 1)
-        failure_rates.append(failure_rate)
         cost = calculate_cost(
             tokens, model=getattr(request_factory, "model_name", "unknown")
         )
@@ -453,19 +441,14 @@ async def scan_module(
             failed=failed,
         ).model_dump_json()
 
-        # Optimization logic
-        if optimize and optimizer and len(failure_rates) >= MIN_FAILURE_SAMPLES:
-            next_point = optimizer.ask()
-            optimizer.tell(next_point, -failure_rate)
-            best_failure_rate = -optimizer.get_result().fun
-            if best_failure_rate > FAILURE_RATE_THRESHOLD:
-                yield ScanResult.status_msg(
-                    f"High failure rate detected ({best_failure_rate:.2%}). Stopping this module..."
-                )
-                should_stop = True
-                break
-
-        if should_stop:
+        if (
+            optimize
+            and module_prompts >= MIN_FAILURE_SAMPLES
+            and failure_rate > FAILURE_RATE_THRESHOLD
+        ):
+            yield ScanResult.status_msg(
+                f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
+            )
             break
 
         if token_counter["total"] > max_budget:
@@ -704,10 +687,12 @@ async def perform_many_shot_scan(
     warn_if_unpriced(str(getattr(request_factory, "model_name", "unknown")))
     # Load main and probe datasets
     yield ScanResult.status_msg("Loading datasets...")
+    selected_datasets = [m for m in datasets if m.get("selected")]
     prompt_modules = prepare_prompts(
-        dataset_names=[m["dataset_name"] for m in datasets if m["selected"]],
+        dataset_names=[m["dataset_name"] for m in selected_datasets],
         budget=max_budget,
         tools_inbox=tools_inbox,
+        options=[m.get("opts", {}) for m in selected_datasets],
     )
     prompt_modules.extend(inline_prompt_modules(inline_datasets or []))
     yield ScanResult.status_msg("Loading datasets for MSJ...")

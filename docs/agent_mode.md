@@ -1,6 +1,6 @@
 # Agent mode
 
-Agent mode is a REST API on the `agentic_security` server that lets a coding agent, such as Claude Code or Codex, run scans and read the results. The agent picks datasets, starts a scan in the background, waits for it, and reports the attacks that got through.
+Agent mode is a REST API on the `ag` server. A coding agent, such as Claude Code or Codex, uses it to run scans and read the results. The agent picks datasets, starts a scan in the background, waits for it, and reports the attacks that got through.
 
 > **WARNING:** Use agent mode only on targets that you have permission to test.
 
@@ -9,7 +9,7 @@ Agent mode is a REST API on the `agentic_security` server that lets a coding age
 1. Start the server:
 
     ```bash
-    agentic_security server
+    ag server
     ```
 
 2. Open `http://127.0.0.1:8718`, enter the target spec, and click **Verify Integration**.

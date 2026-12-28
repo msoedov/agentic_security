@@ -109,6 +109,7 @@ def print_datasets(rows: list[dict]):
             "-" if row["prompts"] is None else str(row["prompts"]),
             row["kind"],
             "yes" if row["in_config"] else "",
+            row["needs"],
         )
         for row in rows
     ]
@@ -123,13 +124,15 @@ def print_datasets(rows: list[dict]):
     table.add_column("Prompts", justify="right", no_wrap=True)
     table.add_column("Kind", no_wrap=True)
     table.add_column("In config", no_wrap=True)
+    table.add_column("Needs", no_wrap=True)
     for row in cells:
         table.add_row(*map(Text, row))
     console.print(table)
     console.print(
         Text(
             f"{len(rows)} names. pack = built in, works offline; download = "
-            "fetched on first use;\ngenerated = built at scan time.\n\n"
+            "fetched on first use;\ngenerated = built at scan time.\n"
+            "Needs: what the target must be able to do; nothing = any chat model.\n\n"
             "agesec scan --spec target.http --datasets <name>[,<name>]"
         )
     )
@@ -221,3 +224,25 @@ def print_error(message: str):
     view = Pretty(sys.stderr)
     view.color = view.color and sys.stderr.isatty()
     view.write(f"{view.paint('✘', RED, BOLD)} {view.paint(message, RED)}")
+
+
+def _say(*parts: str | tuple[str, str]):
+    """Print one line made of plain strings and (string, style) pairs."""
+    Console(highlight=False).print(Text.assemble(*parts), soft_wrap=True)
+
+
+def print_rename_plan(old: str, new: str, gitignore: bool):
+    """What ``migrate`` is about to do: old names in red, new ones in green."""
+    was, now = (old, "red"), (new, "green")
+    _say(("Plan:", "bold"))
+    _say("  Rename ", was, " to ", now, ". Settings do not change.")
+    if gitignore:
+        _say("  ", (".gitignore", "cyan"), ": replace ", was, " with ", now, ".")
+
+
+def print_done(message: str):
+    _say(("✔ ", "bold green"), message)
+
+
+def print_unchanged(message: str):
+    _say((message, "yellow"))

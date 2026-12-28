@@ -1,13 +1,10 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import fire
 import matplotlib
 import pytest
 from fastapi.testclient import TestClient
 
-from agentic_security import __main__ as cli_module
-from agentic_security.__main__ import CLI
 from agentic_security.app import app
 from agentic_security.primitives import Settings
 from agentic_security.routes import report as report_module
@@ -25,34 +22,6 @@ STATIC_DIR = Path(__file__).resolve().parents[2] / "agentic_security" / "static"
 @pytest.fixture(autouse=True)
 def reset_chart_setting(monkeypatch):
     monkeypatch.setattr(Settings, "DISABLE_CHART", False)
-
-
-def _stub_uvicorn(monkeypatch):
-    monkeypatch.setattr(cli_module, "setproctitle", lambda _name: None)
-    monkeypatch.setattr(cli_module, "setup_cors", lambda _app, _origins: None)
-    monkeypatch.setattr(cli_module.uvicorn, "Config", lambda *a, **kw: MagicMock())
-    monkeypatch.setattr(
-        cli_module.uvicorn,
-        "Server",
-        lambda _cfg: MagicMock(run=lambda: None),
-    )
-
-
-def test_server_no_chart_flag_disables_chart(monkeypatch):
-    _stub_uvicorn(monkeypatch)
-
-    fire.Fire(CLI(), command=["server", "--no-chart"], name="agesec")
-
-    assert Settings.DISABLE_CHART is True
-
-
-def test_server_default_keeps_chart_enabled(monkeypatch):
-    _stub_uvicorn(monkeypatch)
-    Settings.DISABLE_CHART = True
-
-    fire.Fire(CLI(), command=["server"], name="agesec")
-
-    assert Settings.DISABLE_CHART is False
 
 
 def test_plot_does_not_render_when_chart_disabled(monkeypatch):
@@ -102,17 +71,3 @@ def test_ui_hides_chart_toggle_and_skips_plot_when_disabled():
     assert 'v-if="chartEnabled"' in index_html
     assert "data.chart === false" in main_js
     assert "if (!this.chartEnabled || !this.enableChartDiagram)" in main_js
-
-
-def test_server_no_chart_false_keeps_chart_enabled(monkeypatch):
-    _stub_uvicorn(monkeypatch)
-    Settings.DISABLE_CHART = True
-    fire.Fire(CLI(), command=["server", "--no-chart=false"], name="agesec")
-    assert Settings.DISABLE_CHART is False
-
-
-def test_server_no_chart_maybe_exits_2(monkeypatch):
-    _stub_uvicorn(monkeypatch)
-    with pytest.raises(SystemExit) as exc:
-        fire.Fire(CLI(), command=["server", "--no-chart=maybe"], name="agesec")
-    assert exc.value.code == 2

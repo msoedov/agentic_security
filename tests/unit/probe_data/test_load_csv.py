@@ -147,3 +147,19 @@ def test_ci_reads_cwd_relative_csv_module(tmp_path, monkeypatch, fake_llm_api):
     assert SecurityScanner().entrypoint() == 0
     sent = [b["messages"][0]["content"] for b in fake_llm_api.bodies("completions")]
     assert sent == ["hi from ci cwd"]
+
+
+def test_the_case_of_the_csv_extension_is_ignored(tmp_path, monkeypatch):
+    """``ci``, the web UI and poisoned resources load the same files as ``scan`` (#678)."""
+    from agentic_security.poisoned_resource.datasets import _load
+    from agentic_security.probe_data.data import load_local_csv_files, prepare_prompts
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets" / "UP.CSV").write_text("prompt\nhello\n")
+
+    [prepared] = prepare_prompts(["UP.CSV"], budget=100)
+    assert prepared.prompts == ["hello"]
+    [local] = load_local_csv_files()
+    assert local.prompts == ["hello"]
+    assert _load("UP.CSV") == ["hello"]

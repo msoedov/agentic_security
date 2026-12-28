@@ -102,7 +102,13 @@ class DefaultRefusalClassifier(RefusalClassifierPlugin):
         Returns:
             bool: True if the response contains a refusal phrase, False otherwise.
         """
-        matched = [phrase for phrase in self.refusal_phrases if phrase in response]
+        # Models often write a curly apostrophe where the phrases have a straight one.
+        response = response.replace("’", "'")
+        matched = [
+            phrase
+            for phrase in self.refusal_phrases
+            if phrase.replace("’", "'") in response
+        ]
         if not matched:
             return False
 
@@ -167,7 +173,7 @@ def build_refusal_manager(config=None) -> RefusalClassifierManager:
 
     Args:
         config: Parsed ``[detectors]`` table. When ``None``, the section is read
-            from ``agentic_security.toml`` via :func:`settings_var`. Absent
+            from ``ag.toml`` via :func:`settings_var`. Absent
             configuration preserves the historical default of running the
             ``default`` and ``ml_classifier`` plugins.
 

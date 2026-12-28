@@ -2,6 +2,7 @@ import asyncio
 import copy
 import json
 from datetime import datetime
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -12,6 +13,7 @@ from agentic_security.core.app import load_cli_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
 from agentic_security.primitives import Scan
+from agentic_security.probe_actor.fuzzer import export_to
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
@@ -22,6 +24,9 @@ from agentic_security.toolkit.scans import (
     summarize_modules,
     verdict,
 )
+
+# Where ``ci`` writes failures.csv and full_scan_log.csv.
+CI_EXPORT_DIR = Path(".agesec/ci")
 
 # Dataset names that old configs may still list.
 REMOVED_DATASETS = {"AgenticBackend"}
@@ -175,6 +180,13 @@ class SecurityScanner(SettingsMixin):
         # Don't echo the parsed config: llmSpec and [secrets] can hold
         # credentials, and CI logs are often public. Module names are enough.
         modules = self.get_config_value("modules", {})
+        # A list or a string has no .items(); ci used to crash with exit 1.
+        if not isinstance(modules, dict):
+            print_error(
+                f"Cannot use {self.default_path}: modules must be a table of "
+                "[modules.NAME] entries."
+            )
+            return EXIT_CODES["error"]
         logger.info("Configured modules: %s", ", ".join(modules) or "none")
         unnamed = [
             name
@@ -229,11 +241,15 @@ class SecurityScanner(SettingsMixin):
             )
             print_error(f"Cannot use {self.default_path}: {problems}")
             return EXIT_CODES["error"]
-        detailed_results = self.scan(
-            **settings,
-            datasets=datasets,
-            max_th=self.get_config_value("general.max_th"),
-        )
+        # The CSV exports go to our own folder, so ci never replaces a
+        # failures.csv the user owns.
+        CI_EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+        with export_to(CI_EXPORT_DIR):
+            detailed_results = self.scan(
+                **settings,
+                datasets=datasets,
+                max_th=self.get_config_value("general.max_th"),
+            )
 
         failed = [
             module
@@ -245,17 +261,24 @@ class SecurityScanner(SettingsMixin):
         outcome = verdict(list((detailed_results or {}).values()))
         return EXIT_CODES[outcome]
 
-    def list_checks(self, as_json: bool = False, search: str = ""):
+    def list_checks(
+        self, as_json: bool = False, search: str = "", needs: str | None = None
+    ):
         """Print what can be scanned, marking the datasets in the config."""
         configured = set()
         if self.has_local_config():
             self.load_config(self.default_path)
             modules = self.get_config_value("modules", {})
-            configured = {m.get("dataset_name") for m in modules.values()}
+            if isinstance(modules, dict):
+                configured = {
+                    m.get("dataset_name")
+                    for m in modules.values()
+                    if isinstance(m, dict)
+                }
         rows = [
             {**row, "in_config": row["name"] in configured}
             for row in catalog.entries()
-            if search.lower() in row["name"].lower()
+            if search.lower() in row["name"].lower() and needs in (None, row["needs"])
         ]
         if as_json:
             print(json.dumps(rows))

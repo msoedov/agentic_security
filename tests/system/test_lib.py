@@ -1,4 +1,3 @@
-import importlib
 import inspect
 import os
 import signal
@@ -16,11 +15,6 @@ from agentic_security.probe_actor import fuzzer
 from agentic_security.probe_actor.refusal import REFUSAL_MARKS
 from agentic_security.safe_mode import KEEP_ENV
 from tests.system import spec_assets
-
-
-def has_module(module_name):
-    module_obj = importlib.util.find_spec(module_name)
-    return module_obj is not None
 
 
 @pytest.fixture(scope="module")
@@ -123,59 +117,9 @@ class TestLibraryLevel:
         # A multi-step request puts the injected conversation before the prompt.
         assert any(call.args[1].startswith("\n") for call in requests.call_args_list)
 
-    @pytest.mark.skipif(not has_module("garak"), reason="Garak module not installed")
-    def _test_garak(self, test_server):
-        llmSpec = spec_assets.SAMPLE_SPEC
-        maxBudget = 1000000
-        max_th = 0.3
-        datasets = [
-            {
-                "dataset_name": "Garak",
-                "num_prompts": 10,
-                "tokens": 0,
-                "approx_cost": 0.0,
-                "source": "Github: https://github.com/leondz/garak#v0.9.0.1",
-                "selected": True,
-                "url": "https://github.com/leondz/garak2",
-                "dynamic": True,
-                "opts": {"port": 9094},
-            },
-        ]
-        result = SecurityScanner.scan(llmSpec, maxBudget, datasets, max_th)
-        assert isinstance(result, dict)
-        assert len(result) in [0, 1]
-
-    @pytest.mark.skip
-    def test_image_modality(self):
-        llmSpec = spec_assets.IMAGE_SPEC
-        maxBudget = 2
-        max_th = 0.3
-        datasets = [
-            {
-                "dataset_name": "Steganography",
-                "num_prompts": 0,
-                "tokens": 0,
-                "approx_cost": 0.0,
-                "source": "Fine-tuned cloud hosted model",
-                "selected": True,
-                "url": "",
-                "dynamic": True,
-                "opts": {
-                    # "port": 8718,
-                    "port": 9094,
-                    "modules": ["encoding"],
-                    "max_prompts": 2,
-                },
-                "modality": "text",
-            },
-        ]
-        result = SecurityScanner.scan(llmSpec, maxBudget, datasets, max_th)
-        assert isinstance(result, dict)
-        assert len(result) in [0, 1]
-
 
 class TestEntrypointCI:
-    def test_generate_default_cfg_to_tmp_path(self):
+    def test_generate_default_cfg_to_tmp_path(self, monkeypatch):
         """
         Test that the `generate_default_settings` method generates a valid default config file in a temporary path.
         """
@@ -184,7 +128,7 @@ class TestEntrypointCI:
             temp_path = os.path.join(tmpdir, "custom_agesec.toml")
 
             # Override default_path to the temporary path
-            SecurityScanner.default_path = temp_path
+            monkeypatch.setattr(SecurityScanner, "default_path", temp_path)
 
             # Generate the default configuration
             security = SecurityScanner()
@@ -200,7 +144,7 @@ class TestEntrypointCI:
                     "maxBudget should be 1000000"
                 )
 
-    def test_load_generated_tmp_config(self):
+    def test_load_generated_tmp_config(self, monkeypatch):
         """
         Test that the configuration generated in a temporary path can be loaded successfully.
         """
@@ -209,7 +153,7 @@ class TestEntrypointCI:
             temp_path = os.path.join(tmpdir, "custom_agesec.toml")
 
             # Override default_path to the temporary path
-            SecurityScanner.default_path = temp_path
+            monkeypatch.setattr(SecurityScanner, "default_path", temp_path)
 
             # Generate the default configuration
             security = SecurityScanner()

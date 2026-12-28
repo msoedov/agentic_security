@@ -15,9 +15,10 @@ garak_rest.json
 2025.*.json
 inv/
 scripts/*
+!scripts/publish_wiki.py
 !scripts/try_cli.sh
 docx/
-agentic_security.toml
+ag.toml
 /venv
 *.csv
 

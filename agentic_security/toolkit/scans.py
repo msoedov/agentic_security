@@ -24,6 +24,16 @@ def new_scan_dir(started: datetime) -> Path:
     return path
 
 
+def _usable_row(row) -> bool:
+    """True when a results line is a prompt row report and --failed can read."""
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get("module"), str)
+        and isinstance(row.get("prompt"), str)
+        and isinstance(row.get("outcome"), str)
+    )
+
+
 def read_results(directory: Path) -> list[dict]:
     rows = []
     with open(directory / "results.jsonl", encoding="utf-8") as handle:
@@ -32,7 +42,7 @@ def read_results(directory: Path) -> list[dict]:
         if not line.strip():
             continue
         try:
-            rows.append(json.loads(line))
+            row = json.loads(line)
         except ValueError:
             # A killed scan can leave a cut-off last line after complete rows.
             # A file that is only garbage is still unreadable.
@@ -43,6 +53,11 @@ def read_results(directory: Path) -> list[dict]:
                 )
                 continue
             raise
+        # Valid JSON that is not a result row used to crash report --sarif
+        # and scan --failed with TypeError or KeyError, exit 1.
+        if not _usable_row(row):
+            raise ValueError(f"damaged result row {number} in {directory.name}")
+        rows.append(row)
     return rows
 
 
@@ -78,6 +93,16 @@ def check_max_budget(max_budget) -> None:
     if not is_count or max_budget < 0:
         raise ValueError(
             f"max_budget must be a whole number, 0 or more, got {max_budget!r}"
+        )
+
+
+def check_max_time(max_time) -> None:
+    """Reject a time limit that is not a count of seconds."""
+    is_count = isinstance(max_time, int) and not isinstance(max_time, bool)
+    if not is_count or max_time < 0:
+        raise ValueError(
+            f"max_time must be a whole number of seconds, 0 or more (0 is no limit), "
+            f"got {max_time!r}"
         )
 
 
@@ -154,8 +179,14 @@ def _usable_summary(summary) -> bool:
     if not isinstance(summary, dict):
         return False
     totals = summary.get("totals")
+    modules = summary.get("modules", [])
     return (
-        isinstance(summary.get("id"), str)
+        isinstance(modules, list)
+        and all(
+            isinstance(row, dict) and isinstance(row.get("name"), str)
+            for row in modules
+        )
+        and isinstance(summary.get("id"), str)
         and summary.get("verdict") in EXIT_CODES
         and isinstance(summary.get("exit_code"), int)
         and isinstance(totals, dict)
@@ -226,6 +257,26 @@ def history() -> list[dict]:
     return found
 
 
+def newest_id() -> str | None:
+    """The id of the newest scan that began to save, finished or not."""
+    ids = [
+        path.name
+        for path in ROOT.glob("*")
+        if (path / "summary.json").is_file() or (path / "results.jsonl").is_file()
+    ]
+    return max(ids, default=None)
+
+
+def why_unusable(run: str) -> str | None:
+    """Why ``load`` found nothing for a scan folder that exists, else None."""
+    directory = ROOT / Path(run).name
+    if (directory / "summary.json").is_file():
+        return f"The summary of {directory.name} is damaged: {directory}"
+    if (directory / "results.jsonl").is_file():
+        return f"Scan {directory.name} did not finish, or is still running: {directory}"
+    return None
+
+
 def load(run: str) -> tuple[dict, list[dict]] | None:
     """Summary and result rows of a scan id (or ``latest``); None if unknown."""
     if run == "latest":
@@ -266,8 +317,8 @@ def unmeasured(summary: dict, attacks: list[dict]) -> dict[str, dict]:
             **dict.fromkeys(COUNTS, 0),
             "error": prefix + module.get("error", "no response"),
         }
-        for module in summary["modules"]
-        if module["status"] == "ERROR" and module["name"] not in known
+        for module in summary.get("modules", [])
+        if module.get("status") == "ERROR" and module["name"] not in known
     }
 
 

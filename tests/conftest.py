@@ -70,6 +70,12 @@ def _no_real_api_keys(request, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _no_outer_git_repo(monkeypatch, tmp_path_factory):
+    """Keep git in the tests from finding a repository around the temp folder."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path_factory.getbasetemp()))
+
+
 @pytest.fixture
 def fake_llm_api():
     """A running localhost OpenAI/Anthropic stand-in (tests/fakes/fake_llm_api.py)."""

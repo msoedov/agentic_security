@@ -168,10 +168,10 @@ def test_the_ci_exit_path_stays_connected():
     main_py = Path(__file__).resolve().parents[2] / "agentic_security" / "__main__.py"
     ci = _function_node(main_py, "ci")
 
-    # Returning is not enough: under fire a returned value is printed, not
-    # used as the exit code, which is why CLI.scan ends in raise SystemExit.
+    # Returning is not enough: main() ignores a returned value, which is why
+    # CLI.scan ends in raise SystemExit.
     assert any(isinstance(n, ast.Raise) for n in ast.walk(ci)), (
-        "__main__.ci stopped raising; a returned value is printed by fire, not used as an exit code"
+        "__main__.ci stopped raising; main() ignores a returned value, so ci would always exit 0"
     )
 
 

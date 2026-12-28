@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import socket
 import subprocess
@@ -27,6 +28,12 @@ WORDS = ("amber", "falcon")
 def _free_port() -> int:
     with socket.create_server(("127.0.0.1", 0)) as sock:
         return sock.getsockname()[1]
+
+
+def _only_this_index() -> dict[str, str]:
+    """An environment where pip cannot fetch docnotes from another index."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PIP_")}
+    return env | {"PIP_CONFIG_FILE": os.devnull}
 
 
 def _venv_python(venv_dir):
@@ -173,6 +180,7 @@ async def test_pip_install_from_index_installs_only_metadata_and_marks_opened(
             check=True,
             capture_output=True,
             text=True,
+            env=_only_this_index(),
         )
 
     assert page.opened

@@ -1,10 +1,12 @@
 # Configuration
 
-The `ci` command and the web server read `agentic_security.toml` from the current directory. To create the file, run:
+The `ci` command, `ag ls` and the web server read `ag.toml` from the current directory. If the file exists but cannot be read, for example because of a TOML syntax error, `ag ci`, `ag ls` and `ag server` show the error and exit with code 2. To create the file, run:
 
 ```bash
-agentic_security init
+ag init
 ```
+
+If the directory already has `agentic_security.toml`, the older name, the tool reads and writes that file and ignores `ag.toml`. The settings are the same in both. To rename the file, run `ag migrate`.
 
 The schema version is `2`. If `general.version` has a different value, the tool shows an error.
 
@@ -23,9 +25,9 @@ Replace the `Bearer XXXXX` value in `llmSpec` with the credentials for your endp
 
 ## [modules.NAME]
 
-Each table is one dataset to scan. Get the dataset names from `agentic_security ls`.
+Each table is one dataset to scan. Get the dataset names from `ag ls`.
 
-Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `agesec ci` shows an error, sends nothing and exits with code 2.
+Each table must have a `dataset_name`. If one is missing, or there is no table to scan, `ag ci` shows an error, sends nothing and exits with code 2. If `modules` is a list or a string instead of those tables, `ag ci` exits with code 2 as well.
 
 The built-in packs work here too. They need no download. This runs all of them:
 
@@ -77,7 +79,7 @@ Each key is a secret name. A value that starts with `$` is the name of an enviro
 OPENAI_API_KEY = "$OPENAI_API_KEY"
 ```
 
-When the web server starts a scan, it replaces `$OPENAI_API_KEY` in the URL, header values and body of `llmSpec` if the secret has a non-empty value. Otherwise the text stays; safe mode rejects the spec.
+When the web server starts a scan, it replaces `$OPENAI_API_KEY` in `llmSpec` with the secret value. It does this in the URL, the header values and the body, if the value is not empty. Otherwise the text stays; safe mode rejects the spec.
 
 ## [caching]
 
@@ -99,16 +101,16 @@ The `init` command writes the keys `enable`, `cache_size`, and `use_disk_cache`.
 | --- | --- | --- |
 | `max_prompt_length` | `2048` | The maximum prompt length in the scan results. The `init` command writes the old spelling `max_prompt_lenght`. The code reads the two names. |
 | `budget_multiplier` | `1` | The multiplier for the token budget. Previously defaulted to `100000000`, which effectively disabled `maxBudget`. |
-| `initial_optimizer_points` | `25` | The random points before the optimizer fits a model. |
 | `min_failure_samples` | `5` | The minimum samples before an early stop. |
 | `failure_rate_threshold` | `0.5` | The failure rate that causes an early stop. |
 
 ## [poisoned_resources]
 
-This section controls the **Poisoned Resources** dataset of `agesec server --poison`. Refer to [Poisoned resources](poisoned_resource.md#configure-the-dataset).
+This section controls the **Poisoned Resources** dataset of `ag server --poison`. Refer to [Poisoned resources](poisoned_resource.md#configure-the-dataset).
 
 | Key | Default | Description |
 | --- | --- | --- |
 | `max_prompts` | `10` | The number of attack prompts that each scan selects at random. `0` uses all of them. |
+| `bomb_bytes` | `0` | The size in bytes that `bomb.gz` and `bomb.zip` expand to. `0` turns them off. The maximum is 1 GB. They are not served with `--poison-domain`. Refer to [Decompression bombs](poisoned_resource.md#decompression-bombs). |
 | `google_speech` | `false` | On Linux and Windows, `true` lets the server send attack prompts to Google Text-to-Speech to make audio. macOS makes audio on your computer and does not use this key. |
 | `datasets` | Built-in attack prompts | Tables with a `resource`, such as `"feed.xml"`, a list of `prompts`, and a list of `prompt_datasets` (dataset names or CSV files). |

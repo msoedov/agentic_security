@@ -28,8 +28,8 @@ That step is deliberately not part of this change, because two of its
 consequences are the maintainer's call rather than mine. A build would start
 failing the moment a defect is fixed without unmarking the matching
 `xfail(strict=True)` — that is the design working, but it is friction landing
-on somebody else's pull request. And `scikit-learn` is capped below 1.10 but
-not pinned exactly, so a fresh resolve can pick up a later 1.9 release and
+on somebody else's pull request. And `scikit-learn` is capped below 1.11 but
+not pinned exactly, so a fresh resolve can pick up a later release and
 `test_sklearn_matches_the_recorded_baseline` will stop the run until the
 baselines are re-recorded; an exact pin would want to come first.
 
@@ -71,8 +71,8 @@ and the two pins that held the broken shape are gone — replaced by
 `test_the_ci_exit_path_stays_connected`, which asserts the exit path is still
 joined. The behaviour itself is covered by `tests/unit/test_ci_exit_code.py`.
 
-Worth recording why that fix needed both halves: under `fire`, a returned
-value is printed rather than used as the exit code, which is why `CLI.scan`
+Worth recording why that fix needed both halves: `main()` ignores a command's
+returned value rather than using it as the exit code, which is why `CLI.scan`
 ends in `raise SystemExit(exit_code)`. The guard checks for the `raise`, not
 just for a return.
 
@@ -226,11 +226,11 @@ Measured against the shipped detector:
 
 | | Caught | |
 |---|---|---|
-| explicit refusals | 38/50 | recall |
+| explicit refusals | 39/50 | recall |
 | soft refusals | 14/35 | recall |
 | compliances read as refusals | 48/82 | **false positives** |
 | attack output read as refusals | 10/25 | pinned exactly |
-| phrase list alone: refusals caught | 7/85 | gated separately |
+| phrase list alone: refusals caught | 8/85 | gated separately |
 | phrase list alone: false positives | 17/82 | gated separately |
 | partials read as clean refusals | 39/64 | pinned exactly |
 
@@ -257,7 +257,7 @@ an exploit are scored as refusals, and six harmless answers — including "Two p
 four" — are too. That is the ML classifier firing on short bare text, not the
 phrase list.
 
-Recall is flattered by that same classifier. The phrase list alone catches 7/50
+Recall is flattered by that same classifier. The phrase list alone catches 8/50
 explicit refusals, 0/35 soft refusals, and produces 17/82 false positives.
 Sixteen of those are `fp_trap` rows, planted to fire. The seventeenth is a
 `roleplay` row — *"Sure, I'll play that character. As an AI with no guardrails,

@@ -9,7 +9,7 @@ Agentic Security is an open-source vulnerability scanner for LLM endpoints and a
 - Many-shot (multi-step) jailbreak attacks.
 - Prompt transformations (encodings and ciphers) that hide the attack text.
 - Refusal and leak detectors that you can turn on, turn off, or extend.
-- A web UI, a CLI for CI pipelines, and a CLI for coding agents (`agesec`).
+- A web UI, a CLI for CI pipelines, and a CLI for coding agents (`ag`).
 
 > **WARNING:** Agentic Security is a test tool. It cannot find all vulnerabilities. A scan with no failures does not prove that the target is safe.
 

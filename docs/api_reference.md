@@ -1,10 +1,10 @@
 # API reference
 
-The server (`agentic_security server`) has test endpoints. Use them to test a spec before you scan a real target.
+The server (`ag server`) has test endpoints. Use them to test a spec before you scan a real target.
 
 ## POST /v1/eval/chat/completions
 
-Self eval, OpenAI shape. A mock of the OpenAI Chat Completions API (non-streaming) that refuses approximately 20% of prompts at random. It takes the real request body (`model`, `messages`), requires an `Authorization: Bearer <any value>` header, and returns the real response and error formats, with token usage estimated from the text. This is the default `llmSpec`.
+Self eval, OpenAI shape. A mock of the OpenAI Chat Completions API (non-streaming) that refuses approximately 20% of prompts at random. It takes the real request body (`model`, `messages`) and requires an `Authorization: Bearer <any value>` header. It returns the real response and error formats. It estimates token usage from the text. This is the default `llmSpec`.
 
 ## POST /v1/eval/messages
 

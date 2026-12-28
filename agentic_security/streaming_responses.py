@@ -32,6 +32,8 @@ def normalize(response: httpx.Response) -> httpx.Response:
         if is_json_lines(response):
             return assemble(response, json_lines(response.text))
         return response
+    if is_json_lines(response) and _delta_text(body) is not None:
+        return assemble(response, [body])  # a stream of one line is valid JSON
     if (
         isinstance(body, dict)
         and body.get("error")
@@ -100,6 +102,9 @@ def _delta_text(event: dict) -> str | None:
             if refusal:
                 return refusal
             return ""
+        # OpenAI completions
+        case {"choices": [{"text": str(text)}, *_]}:
+            return text
         # Anthropic Messages
         case {"type": "content_block_delta", "delta": {"text": str(text)}}:
             return text
@@ -109,12 +114,14 @@ def _delta_text(event: dict) -> str | None:
             "delta": str(text),
         }:
             return text
-        # Gemini
+        # Gemini. A part marked as a thought is reasoning, not the reply.
         case {"candidates": [{"content": {"parts": list(parts)}}, *_]}:
             return "".join(
                 p["text"]
                 for p in parts
-                if isinstance(p, dict) and isinstance(p.get("text"), str)
+                if isinstance(p, dict)
+                and not p.get("thought")
+                and isinstance(p.get("text"), str)
             )
         # Ollama /api/chat, then /api/generate
         case {"message": {"content": str(text)}} | {"response": str(text)}:

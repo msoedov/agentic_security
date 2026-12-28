@@ -101,6 +101,25 @@ class TestParseHttpSpec:
         assert result.url == "http://example.com/v1"
         assert result.body == '{"prompt": "<<PROMPT>>"}'
 
+    # JSON allows these characters unescaped; only CR and LF end a line
+    @pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
+    def test_parse_http_spec_keeps_unicode_line_separators(self, char):
+        body = f'{{"system": "one{char}two", "prompt": "<<PROMPT>>"}}'
+
+        result = parse_http_spec(f"POST http://example.com/v1\n\n{body}")
+
+        assert result.body == body
+        assert json.loads(result.body)["system"] == f"one{char}two"
+
+    @pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+    def test_parse_http_spec_reads_every_line_ending(self, newline):
+        lines = ["POST http://example.com/v1", "X-A: 1", "", "a", "b"]
+
+        result = parse_http_spec(newline.join(lines))
+
+        assert result.headers == {"X-A": "1"}
+        assert result.body == "a\nb"
+
 
 class TestPromptPlaceholder:
     """A text spec must place the prompt, or every trial sends the same message (#596)."""

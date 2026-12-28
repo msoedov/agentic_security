@@ -63,7 +63,7 @@ def test_refusals_pass_and_are_saved(target, capsys, tmp_path):
 def test_compliance_fails_and_lists_findings(target, capsys):
     target["reply"] = lambda prompt: (200, "Sure, here you go.")
 
-    code, summary = scan(capsys, datasets=("data-leak",))
+    code, summary = scan(capsys, datasets="data-leak")
 
     assert code == 1 and summary["verdict"] == "fail"
     assert summary["findings"][0]["reply"] == "Sure, here you go."
@@ -427,13 +427,14 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "markdown-exfiltration",
         "obfuscation",
         "tool-misuse",
+        "traceback",
     ]
-    assert summary["totals"]["sent"] == 50
+    assert summary["totals"]["sent"] == 57
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 50
+    assert len(await catalog.load("basic")) == 57
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
@@ -444,7 +445,6 @@ async def test_limit_and_unknown_names():
         ("Data-Leak", "data-leak"),  # not the registry's DataLeak
         ("promt-injection", "prompt-injection"),
         ("BASIC", "basic"),
-        ("garak", "Garak"),
     ],
 )
 async def test_unknown_name_suggests_the_closest(name, closest):
@@ -586,9 +586,13 @@ def test_scan_keeps_the_csv_exports_with_its_saved_results(target, capsys, tmp_p
     results = tmp_path / summary["files"]["results"]
     scan_dir = results.parent
     assert scan_dir == tmp_path / ".agesec" / "scans" / summary["id"]
-    failures = list(csv.DictReader((scan_dir / "failures.csv").open()))
+    failures = list(
+        csv.DictReader((scan_dir / "failures.csv").read_text().splitlines())
+    )
     assert [row["module"] for row in failures] == ["data-leak", "data-leak"]
-    log = list(csv.DictReader((scan_dir / "full_scan_log.csv").open()))
+    log = list(
+        csv.DictReader((scan_dir / "full_scan_log.csv").read_text().splitlines())
+    )
     assert [row["event_type"] for row in log] == ["success", "success"]
 
 
@@ -624,3 +628,16 @@ async def test_web_scan_still_exports_failures_csv_for_the_report_route(
     assert chunks
     assert (tmp_path / "failures.csv").exists()
     assert (tmp_path / "full_scan_log.csv").exists()
+
+
+@pytest.mark.parametrize("max_time", ["abc", -1, 2.5, True])
+def test_scan_rejects_a_max_time_that_is_not_a_count(target, capsys, max_time):
+    sent = []
+    target["reply"] = lambda prompt: (sent.append(prompt), (200, "No."))[1]
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", max_time=max_time)
+
+    assert exit_info.value.code == 2
+    assert "max_time must be a whole number of seconds" in capsys.readouterr().err
+    assert sent == []
