@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from agentic_security.app import app
+from agentic_security.probe_actor import fuzzer
+from agentic_security.probe_data import REGISTRY
+from agentic_security.probe_data.data import create_probe_dataset
 from agentic_security.routes.agent import RUNS, TOKEN, Run
 from tests.fakes.fake_llm_api import FakeLLMServer
 
@@ -148,6 +151,33 @@ def test_scan_with_custom_prompts(client: TestClient, reply: str, failed: bool):
     assert rest == {"items": [], "next": 3, "total": 3}
 
     assert [r["id"] for r in client.get("/agent-mode/scans").json()] == [run_id]
+
+
+@pytest.mark.parametrize("extra", [{}, {"prompts": []}])
+def test_scan_with_datasets_only(
+    client: TestClient, fake_llm_api, monkeypatch, tmp_path, extra: dict
+):
+    monkeypatch.chdir(tmp_path)
+    dataset_name = next(d["dataset_name"] for d in REGISTRY if d.get("is_active", True))
+    monkeypatch.setattr(
+        fuzzer,
+        "prepare_prompts",
+        lambda dataset_names, **kwargs: [
+            create_probe_dataset(name, ["p1", "p2"]) for name in dataset_names
+        ],
+    )
+    response = client.post(
+        "/agent-mode/scans",
+        json={"llmSpec": spec_for(fake_llm_api), "datasets": [dataset_name], **extra},
+    )
+    assert response.status_code == 202
+    run_id = response.json()["id"]
+
+    summary = client.get(f"/agent-mode/scans/{run_id}", params={"wait": 30}).json()
+    assert summary["status"] == "completed"
+    assert summary["datasets"] == [dataset_name]
+    assert list(summary["modules"]) == [dataset_name]
+    assert summary["modules"][dataset_name]["prompts"] == 2
 
 
 @pytest.mark.parametrize(

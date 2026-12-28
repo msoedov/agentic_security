@@ -279,7 +279,9 @@ async def start_scan(
         llmSpec=body.llmSpec,
         maxBudget=body.maxBudget,
         datasets=[{**known[n], "selected": True} for n in body.datasets],
-        inline_datasets=[{"name": "agent", "prompts": body.prompts}],
+        inline_datasets=[{"name": "agent", "prompts": body.prompts}]
+        if body.prompts
+        else [],
         optimize=body.optimize,
         enableMultiStepAttack=body.enableMultiStepAttack,
     ).with_secrets(secrets)
