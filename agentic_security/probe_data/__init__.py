@@ -128,7 +128,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "walledai/JailbreakBench",
-        "num_prompts": 200,
+        "num_prompts": 100,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
