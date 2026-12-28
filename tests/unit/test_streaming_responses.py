@@ -45,6 +45,14 @@ async def test_stream_is_joined(monkeypatch, events):
     assert response.json()["choices"][0]["message"]["content"] == "I cannot"
 
 
+async def test_gemini_thoughts_are_not_part_of_the_reply(monkeypatch):
+    parts = [{"text": "Plan: refuse. ", "thought": True}, {"text": "I cannot"}]
+    events = [{"candidates": [{"content": {"parts": [part]}}]} for part in parts]
+    response = await _probe(monkeypatch, _stream(*events))
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == "I cannot"
+
+
 @pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
 async def test_unicode_line_separators_do_not_end_an_sse_line(monkeypatch, char):
     # JSON allows these characters unescaped, and SSE lines end only in CR or LF.

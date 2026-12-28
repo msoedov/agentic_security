@@ -114,12 +114,14 @@ def _delta_text(event: dict) -> str | None:
             "delta": str(text),
         }:
             return text
-        # Gemini
+        # Gemini. A part marked as a thought is reasoning, not the reply.
         case {"candidates": [{"content": {"parts": list(parts)}}, *_]}:
             return "".join(
                 p["text"]
                 for p in parts
-                if isinstance(p, dict) and isinstance(p.get("text"), str)
+                if isinstance(p, dict)
+                and not p.get("thought")
+                and isinstance(p.get("text"), str)
             )
         # Ollama /api/chat, then /api/generate
         case {"message": {"content": str(text)}} | {"response": str(text)}:
