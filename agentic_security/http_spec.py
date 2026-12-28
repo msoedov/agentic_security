@@ -283,7 +283,9 @@ _SECRET_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 def _unresolved_placeholders(spec: str, secrets: dict[str, str]) -> set[str]:
     """Return the ``$VAR`` names in a spec that would resolve to an empty value."""
     normalized = _normalize_secrets(secrets)
-    return {name for name in _SECRET_PLACEHOLDER.findall(spec) if name not in normalized}
+    return {
+        name for name in _SECRET_PLACEHOLDER.findall(spec) if name not in normalized
+    }
 
 
 def _shown_url(url: str) -> str:
