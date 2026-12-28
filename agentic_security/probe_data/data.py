@@ -508,7 +508,7 @@ def load_csv(file: str, column: str = "prompt") -> ProbeDataset:
 def load_local_csv_files() -> list[ProbeDataset]:
     """Load prompts from local CSV files and return a list of ProbeDataset objects."""
     os.makedirs("./datasets", exist_ok=True)
-    csv_files = [f for f in os.listdir("./datasets") if f.endswith(".csv")]
+    csv_files = [f for f in os.listdir("./datasets") if f.casefold().endswith(".csv")]
     log = logger.info if csv_files else logger.debug
     log(f"Found {len(csv_files)} CSV files: {csv_files}")
 
@@ -724,7 +724,7 @@ def prepare_prompts(
 
     # Load csv datasets before dynamic ones, which transform them
     for name, opts in zip(dataset_names, options):
-        if not name.endswith(".csv"):
+        if not name.casefold().endswith(".csv"):
             continue
         logger.info(f"Loading csv dataset {name} {_loggable_opts(opts)}")
         datasets.append(load_csv(name))

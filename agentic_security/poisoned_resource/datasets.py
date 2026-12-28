@@ -128,7 +128,7 @@ def _load(name: str) -> list[str]:
     """The prompts of a dataset or CSV file."""
     if name in catalog.packs():
         return catalog.packs()[name]
-    if name.endswith(".csv"):
+    if name.casefold().endswith(".csv"):
         # A relative path is looked up under ./datasets.
         return read_prompt_csv(os.path.abspath(name) if os.path.isfile(name) else name)
     if name not in catalog.all_names():
