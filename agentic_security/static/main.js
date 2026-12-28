@@ -2,7 +2,8 @@ var app = new Vue({
     el: '#vue-app',
     data: {
         progressWidth: '0%',
-        modelSpec: LLM_SPECS[0],
+        modelSpec: '',
+        llmSpecs: [],
         budget: 50,
         latency: 0,
         isFocused: false, // Tracks if the textarea is focused
@@ -33,7 +34,7 @@ var app = new Vue({
         showLLMSpec: true, // Default to showing the LLM Spec Input
         logs: [], // This will store all the logs
         maxDisplayedLogs: 50, // Maximum number of logs to display
-        configs: LLM_CONFIGS,
+        configs: [],
         dataConfig: [],
         safeMode: false,
         chartEnabled: true,
@@ -180,7 +181,7 @@ var app = new Vue({
         },
         resetState() {
             localStorage.removeItem('appState:v1');
-            this.modelSpec = LLM_SPECS[0];
+            this.modelSpec = this.llmSpecs[0] || '';
             this.budget = 50;
             this.dataConfig.forEach(config => config.selected = false);
             this.optimize = false;
@@ -277,7 +278,20 @@ var app = new Vue({
 
             this.saveStateToLocalStorage();
         },
+        loadLLMSpecs: async function () {
+            const response = await fetch(`${SELF_URL}/v1/llm-specs`);
+            const presets = await response.json();
+            this.llmSpecs = presets.map((preset) =>
+                preset.spec.split('${SELF_URL}').join(SELF_URL)
+            );
+            this.configs = presets.map(({ spec, ...config }) => config);
+            this.modelSpec = this.llmSpecs[0] || '';
+            this.$nextTick(() =>
+                this.adjustHeight({ target: document.getElementById('llm-spec') })
+            );
+        },
         loadConfigs: async function () {
+            await this.loadLLMSpecs();
             const response = await fetch(`${SELF_URL}/v1/data-config`, {
                 method: 'GET',
                 headers: {
@@ -290,7 +304,7 @@ var app = new Vue({
         },
         selectConfig(index) {
             this.selectedConfig = index;
-            this.modelSpec = LLM_SPECS[index];
+            this.modelSpec = this.llmSpecs[index] || '';
             this.adjustHeight({ target: document.getElementById('llm-spec') });
             // this.adjustHeight({ target: document.getElementById('llm-spec') });
             this.errorMsg = '';
