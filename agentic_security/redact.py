@@ -29,6 +29,19 @@ _SECRET_PATTERNS = (
         re.IGNORECASE,
     ),
     re.compile(r"()\b(?:sk-(?:ant-|proj-)?|hf_|AKIA)[A-Za-z0-9_-]{12,}"),
+    # Cookie headers carry session credentials, often in HTTP specs and
+    # error echoes. Mask the whole value up to the closing quote/newline.
+    re.compile(
+        r"(\b(?:set-cookie|cookie)[\"']?\s*[:=]\s*[\"']?)[^\r\n\"']+",
+        re.IGNORECASE,
+    ),
+    # Password/secret/token fields in JSON or form bodies, which the query
+    # and header patterns above do not reach: {"password": "..."}.
+    re.compile(
+        r"(\b(?:password|passwd|pwd|client_secret|access_token|refresh_token"
+        r"|auth_token)[\"']?\s*[:=]\s*[\"']?)[^\s\"',}]{4,}",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -57,9 +70,22 @@ _MAYBE_CREDENTIAL = re.compile(
     r"|(?:sk-|hf_|AKIA)[A-Za-z0-9_-]{12}"
     r"|\\u(?:00[0-7]|01[37]|212[aA])"
 )
-# Parts of bearer, authorization, api-key and api_key that hold no i or s, so
-# lower() is enough to compare them.
-_MAYBE_HEADER = ("bearer", "author", "-key", "_key")
+# Header/field names checked with lower(); an escaped i or s in one of them
+# is caught by the \\u check above instead.
+_MAYBE_HEADER = (
+    "bearer",
+    "author",
+    "-key",
+    "_key",
+    "cookie",
+    "password",
+    "passwd",
+    "pwd",
+    "client_secret",
+    "access_token",
+    "refresh_token",
+    "auth_token",
+)
 
 
 def _may_hold_credential(text: str) -> bool:
