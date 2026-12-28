@@ -292,3 +292,21 @@ def test_offline_commands_do_not_load_the_scanner(command, tmp_path):
 
     assert done.returncode == 0, done.stderr
     assert not (tmp_path / ".cache").exists()
+
+
+@pytest.mark.parametrize("command", ["ls", "server"])
+def test_damaged_config_exits_2_without_a_traceback(command, tmp_path):
+    (tmp_path / "ag.toml").write_text("[general")
+
+    # A new process: this one has already read its config.
+    done = subprocess.run(
+        [sys.executable, "-m", "agentic_security", command],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert done.returncode == 2, done.stderr
+    assert "Cannot use ag.toml" in done.stderr
+    assert "Traceback" not in done.stderr

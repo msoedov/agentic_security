@@ -1,6 +1,6 @@
 # Configuration
 
-The `ci` command and the web server read `ag.toml` from the current directory. To create the file, run:
+The `ci` command, `ag ls` and the web server read `ag.toml` from the current directory. If the file exists but cannot be read, for example because of a TOML syntax error, `ag ci`, `ag ls` and `ag server` show the error and exit with code 2. To create the file, run:
 
 ```bash
 ag init
