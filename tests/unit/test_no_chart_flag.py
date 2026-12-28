@@ -46,6 +46,24 @@ def test_server_no_chart_flag_disables_chart(monkeypatch):
     assert Settings.DISABLE_CHART is True
 
 
+@pytest.mark.parametrize(("value", "expected"), [("true", True), ("false", False)])
+def test_server_no_chart_reads_literal_booleans(monkeypatch, value, expected):
+    _stub_uvicorn(monkeypatch)
+
+    fire.Fire(CLI(), command=["server", f"--no-chart={value}"], name="agesec")
+
+    assert Settings.DISABLE_CHART is expected
+
+
+@pytest.mark.parametrize("value", ["abc", "yes", "1", "TRUE"])
+def test_server_no_chart_refuses_other_values(capsys, value):
+    with pytest.raises(SystemExit) as excinfo:
+        fire.Fire(CLI(), command=["server", f"--no-chart={value}"], name="agesec")
+
+    assert excinfo.value.code == 2
+    assert "--no-chart must be true or false" in capsys.readouterr().err
+
+
 def test_server_default_keeps_chart_enabled(monkeypatch):
     _stub_uvicorn(monkeypatch)
     Settings.DISABLE_CHART = True

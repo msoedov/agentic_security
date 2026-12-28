@@ -161,10 +161,22 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
 
 
 def _require_text(flag: str, value: str):
-    """Exit 2 when fire read a bare text flag, which SetParseFn(str) makes "True"."""
-    if value == "True":
+    """Exit 2 when fire read a bare text flag as True or SetParseFn(str) made it "True"."""
+    if value is True or value == "True":
         print_error(f"{flag} needs a value.")
         raise SystemExit(2)
+
+
+def _parse_bool_flag(flag: str, value):
+    """Read a boolean flag literally: a bare flag is True, and true/false are read as written."""
+    if isinstance(value, bool):
+        return value
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    print_error(f"{flag} must be true or false.")
+    raise SystemExit(2)
 
 
 def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
@@ -310,6 +322,7 @@ class CLI:
             poison_domain: Public host that reaches this server, for --poison. Through
                 it, only the poisoned resources are visible.
         """
+        no_chart = _parse_bool_flag("--no-chart", no_chart)
         if isinstance(host, bool) or not str(host).strip():
             print_error("--host needs a value.")
             raise SystemExit(2)
@@ -549,6 +562,7 @@ class CLI:
 
     @staticmethod
     def _check(spec: str, safe: bool, json: bool, mcp: bool):
+        _require_file_name("--spec", spec)
         if safe:
             _enable_safe_mode()
         _errors_only()
@@ -562,7 +576,7 @@ class CLI:
         raise SystemExit(0 if result["ok"] else 2)
 
     @decorators.SetParseFn(
-        str, "poison_domain", "negative_cases", "goal", "verdict_field"
+        str, "poison_domain", "datasets", "negative_cases", "goal", "verdict_field"
     )
     def scan(
         self,
@@ -619,8 +633,10 @@ class CLI:
             verdict_field: Dotted path of the decision in the JSON reply, e.g.
                 "result.decision". Default: the whole reply.
         """
+        _require_file_name("--spec", spec)
         _require_file_name("--sarif", sarif)
         _require_file_name("--sarif-location", sarif_location)
+        _require_text("--datasets", datasets)
         if safe:
             _enable_safe_mode()
         if max_th is None:
