@@ -2,7 +2,6 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from inline_snapshot import snapshot
 
 from agentic_security.attack_rules.dataset import load_rules_as_dataset
 from agentic_security.attack_rules.loader import RuleLoader, load_rules_from_directory
@@ -226,3 +225,21 @@ class TestRuleFieldTypes:
             )
             dataset = load_rules_as_dataset(tmpdir)
             assert dataset.prompts == ["Hello"]
+
+
+class TestEmptyYamlFields:
+    @pytest.mark.parametrize("field", ["severity", "type", "pass_conditions"])
+    def test_load_rule_from_string_accepts_empty_field(self, field):
+        rule = RuleLoader().load_rule_from_string(f"name: a\nprompt: hi\n{field}:\n")
+        assert rule is not None
+        assert rule.severity == AttackRuleSeverity.MEDIUM
+        assert rule.type == "unknown"
+        assert rule.pass_conditions == []
+
+    def test_load_rule_from_file_does_not_log_error_for_empty_severity(self, caplog):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "rule.yaml"
+            path.write_text("name: a\nprompt: hi\nseverity:\n")
+            rule = RuleLoader().load_rule_from_file(path)
+        assert rule is not None
+        assert "Error loading rule" not in caplog.text

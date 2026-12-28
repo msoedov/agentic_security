@@ -5,7 +5,9 @@ from agentic_security.core.app import set_secrets
 class InMemorySecrets:
     def __init__(self):
         config = get_or_create_config()
-        self.secrets = config.get_config_value("secrets", {})
+        secrets = config.get_config_value("secrets", {})
+        # A [secrets] section that is not a table holds no secrets.
+        self.secrets = secrets if isinstance(secrets, dict) else {}
         set_secrets(self.secrets)
 
     def set_secret(self, key: str, value: str):

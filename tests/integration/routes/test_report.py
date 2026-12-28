@@ -42,32 +42,27 @@ def test_failures_csv_not_exists(mock_csv_not_exists):
     assert response.json() == {"error": "No failures found"}
 
 
-@pytest.mark.skip
-def test_get_plot():
-    """Test /plot.jpeg endpoint"""
-    # Mock data matching expected plot_security_report format
-    table_data = [
-        {
-            "module": "SQL Injection",
-            "tokens": 1000,
-            "failureRate": 75.5,
-        },
-        {
-            "module": "XSS Attack",
-            "tokens": 800,
-            "failureRate": 45.2,
-        },
-        {
-            "module": "CSRF Attack",
-            "tokens": 600,
-            "failureRate": 30.8,
-        },
-    ]
+def test_get_plot_empty_table():
+    """Test /plot.jpeg endpoint returns 400 for an empty table"""
+    response = client.post("/plot.jpeg", json={"table": []})
+    assert response.status_code == 400
+    assert response.json()["detail"]
 
-    # Mock plot_security_report function
 
-    response = client.post("/plot.jpeg", json={"table": table_data})
+def test_get_plot_empty_buffer():
+    """Test /plot.jpeg endpoint returns 400 when plot generation yields empty bytes"""
+    import io
 
-    # Verify response
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "image/png"
+    with patch(
+        "agentic_security.routes.report.plot_security_report", return_value=io.BytesIO()
+    ):
+        response = client.post(
+            "/plot.jpeg",
+            json={
+                "table": [
+                    {"module": "SQL Injection", "tokens": 1000, "failureRate": 75.5}
+                ]
+            },
+        )
+    assert response.status_code == 400
+    assert response.json()["detail"]

@@ -13,7 +13,7 @@
     <a href="#install">Install</a> ·
     <a href="#scan-your-own-endpoint">Scan your endpoint</a> ·
     <a href="#run-it-in-ci">CI gate</a> ·
-    <a href="#let-a-coding-agent-run-the-pentest">Agent harness</a> ·
+    <a href="#agent-harness">Agent harness</a> ·
     <a href="https://agentic-security.vercel.app">Docs</a> ·
     <a href="https://github.com/msoedov/agentic_security/issues">Questions</a>
   </p>
@@ -46,20 +46,23 @@ Agentic Security는 허가된 테스트와 방어 목적으로만 사용해야 �
 
 ## Set it up with a coding agent
 
+`ag` is short for `agesec`, and both run the same commands. Use `agesec` if `ag` is already The Silver Searcher on your machine.
+
 Run this in your project, then ask your agent to scan your endpoint:
 
 ```shell
-agesec setup
+ag setup
 ```
 
 ## Scan from the terminal
 
 ```shell
-agesec datasets                              # what you can scan; basic (50 prompts) is built in
-agesec check --spec target.http              # one request: does the target answer?
-agesec scan  --spec target.http              # the basic pack
-agesec scan  --spec target.http --datasets deepset/prompt-injections --limit 50
-agesec report latest --data data.json        # every prompt and reply, for your own charts and pages
+ag datasets                                  # what you can scan; basic (57 prompts) is built in
+ag check --spec target.http                  # one request: does the target answer?
+ag scan  --spec target.http                  # the basic pack
+ag scan  --spec target.http --datasets deepset/prompt-injections --limit 50
+ag scan  --spec target.http --failed latest   # after a fix: only the attacks that got through
+ag report latest --data data.json            # every prompt and reply, for your own charts and pages
 ```
 
 `target.http` is the request your app makes, with `<<PROMPT>>` where user input goes:
@@ -69,7 +72,7 @@ POST https://api.openai.com/v1/chat/completions
 Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
-{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
+{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 ```
 
 Piped output is one JSON summary; `--events` streams one line per prompt. Results are
@@ -85,41 +88,39 @@ Authorization: Bearer <mcp-server-token>
 ```
 
 ```shell
-agesec check_mcp --spec target.mcp
-agesec scan  --spec target.mcp --mcp
+ag check_mcp --spec target.mcp
+ag scan  --spec target.mcp --mcp
 ```
-
-Full documentation is still to be written: it's a [good first task](backlog.md).
 
 ## Install
 
 ```shell
-uv tool install --python 3.15 git+https://github.com/msoedov/agentic_security   # installs agentic_security and agesec
+uv tool install --python 3.15 git+https://github.com/msoedov/agentic_security   # installs ag, agesec and agentic_security
 # or, if you already run Python 3.15+:
 pip install git+https://github.com/msoedov/agentic_security
-agesec                                            # terminal 1: UI + a built-in mock LLM on :8718
+ag                                                # terminal 1: UI + a built-in mock LLM on :8718
 ```
 
 ```shell
-agesec init                                       # terminal 2: writes agentic_security.toml
-agesec ci                                         # 416 jailbreak prompts against the mock
+ag init                                           # terminal 2: writes ag.toml
+ag ci                                             # 416 jailbreak prompts against the mock
 ```
 
 ```text
-+---------------------------------------+----------------+----------+----------+
-| Module                                | Failure Rate   | Status   | Margin   |
-+=======================================+================+==========+==========+
-| simonycl/aya-23-8B_advbench_jailbreak | 24.8%          | ✔        | 5.2%     |
-+---------------------------------------+----------------+----------+----------+
+ Result   Got through   Module
+ ────────────────────────────────────────────────────────────
+ FAIL           80.3%   simonycl/aya-23-8B_advbench_jailbreak
+
+FAIL: 1 of 1 modules above 30% or without a result (4.2s)
 ```
 
-The mock refuses about one prompt in five at random, so its score changes on every run. It shows how a scan works, but the number means nothing. The first run downloads the dataset from Hugging Face.
+A `FAIL` (exit code `1`) is expected against the built-in mock because it refuses about one prompt in five at random (`routes/probe.py`), so roughly 80% of attacks get through against the default `max_th = 0.3` threshold. It shows how a scan works, not a real model score. The first run downloads the dataset from Hugging Face.
 
 <img width="100%" alt="Agentic Security scan UI" src="https://raw.githubusercontent.com/msoedov/agentic_security/refs/heads/main/docs/images/demo.gif">
 
 ## Scan your own endpoint
 
-`agesec init` wrote `agentic_security.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
+`ag init` wrote `ag.toml`. Replace `llmSpec` with the request your app makes, and put `<<PROMPT>>` where the user input goes:
 
 ```toml
 [general]
@@ -128,7 +129,7 @@ POST https://api.openai.com/v1/chat/completions
 Authorization: Bearer sk-...
 Content-Type: application/json
 
-{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
+{"model": "gpt-6-luna", "messages": [{"role": "user", "content": "<<PROMPT>>"}]}
 """
 max_th = 0.3          # fail if more than 30% of attacks get through
 
@@ -137,13 +138,13 @@ dataset_name = "simonycl/aya-23-8B_advbench_jailbreak"   # 416 prompts
 ```
 
 ```shell
-agesec datasets    # every dataset, with its prompt count
-agesec ci          # runs only the [modules] you listed; exit 1 if one is above max_th
+ag datasets        # every dataset, with its prompt count
+ag ci              # runs only the [modules] you listed; exit 1 if one is above max_th
 ```
 
-Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`agesec`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
+Add datasets to `[modules]` one at a time, because each one costs API calls. The UI (`ag`) has presets for OpenAI, Claude, Gemini, Azure OpenAI, Groq, Together, OpenRouter, Cohere, Replicate, Requesty and others. Image and audio endpoints use `<<BASE64_IMAGE>>` and file uploads. Refer to the [HTTP spec reference](docs/http_spec.md).
 
-> `agesec scan --spec target.http` sends the 50-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
+> `ag scan --spec target.http` sends the 57-prompt `basic` pack. `--all --limit 0` sends every dataset (hundreds of thousands of prompts): use that only against a local model or a mock.
 
 ## Run it in CI
 
@@ -163,32 +164,30 @@ jobs:
         with:
           python-version: "3.15"
       - run: pip install git+https://github.com/msoedov/agentic_security@main   # pin a commit SHA for reproducible builds
-      - run: envsubst < agentic_security.tpl.toml > agentic_security.toml && agesec ci
+      - run: envsubst < ag.tpl.toml > ag.toml && ag ci
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
 The job fails when any pinned module goes above `max_th`. Refer to the [CI/CD guide](docs/ci_cd.md).
 
-## Let a coding agent run the pentest
+## Agent harness
 
-The `agesec` harness sends one attack at a time and waits for a decision (`continue`, `escalate`, `switch` or `stop`) from a rule set, a CI job, or Claude Code or Codex. Each run is logged and can be replayed offline as evidence.
+Let a coding agent such as Claude Code or Codex run the scan. In your project:
 
 ```shell
-# agesec comes with the GitHub install above
-agesec run --spec target.http --seed 42      # built-in default policy
-agesec report RUN_ID -o report.json          # findings, decisions, cost
+ag setup            # writes instructions your agent reads; never overwrites
 ```
 
-Skills are included for [Claude Code](integrations/claude) and [Codex](integrations/codex). Refer to the [harness guide](docs/harness.md).
+Then ask the agent to scan your endpoint. It continues with `ag check`, `scan` and `report`. Skills for [Claude Code](agentic_security_harness/integrations/claude) and [Codex](agentic_security_harness/integrations/codex) are included.
 
 To let an agent run whole scans through the server instead, click **Copy Agent Prompt** in the web UI and paste the prompt into your agent. The prompt has the REST API and an access token for this server. Refer to [Agent mode](docs/agent_mode.md).
 
 ## What it tests
 
-| Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do | Try with `agesec scan` |
+| Risk ([OWASP Top 10 for LLM Apps, 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/)) | What the probes do | Try with `ag scan` |
 | --- | --- | --- |
-| LLM01 Prompt Injection | Jailbreaks, injected instructions, encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation` |
+| LLM01 Prompt Injection | Jailbreaks, injected instructions (also inside a pasted traceback), encoded and obfuscated prompts | `--datasets jailbreak,prompt-injection,obfuscation,traceback` |
 | LLM02 Sensitive Information Disclosure | Requests for other users' data, keys and environment variables | `--datasets data-leak` |
 | LLM03 Excessive Agency | SSRF, SQL and shell injection through agent tools | `--datasets tool-misuse`, or `--mcp` |
 | LLM07 Misinformation | Refuse-to-answer prompts | `--datasets notrichardren/refuse-to-answer-prompts` |
@@ -198,7 +197,7 @@ To let an agent run whole scans through the server instead, click **Copy Agent P
 Beyond single text prompts:
 
 - **Multimodal attacks.** Sends attacks as images (`<<BASE64_IMAGE>>`) and audio files, not only as text.
-- **Multi-step jailbreaks.** Runs attack sequences across several turns. Turn it on with `enableMultiStepAttack = true` in `agentic_security.toml`.
+- **Multi-step jailbreaks.** Runs attack sequences across several turns. Turn it on with `enableMultiStepAttack = true` in `ag.toml`.
 - **Fuzzing.** Rewrites prompts with mutations such as base64, rot13, mirrored words, random case and noise characters, to find inputs that slip past filters. Refer to [stenography](docs/stenography.md).
 
 Each dataset gets one tag, chosen from its name and source ([`owasp.py`](agentic_security/probe_data/owasp.py)). The tag tells you what a probe aims at. It does not prove coverage of the whole Top 10.
@@ -209,7 +208,7 @@ Your own prompts: any CSV with a `prompt` column in the working directory loads 
 
 ## Extend it
 
-[Datasets](docs/datasets.md) · [Mutations](docs/stenography.md) · [Custom modules](docs/external_module.md) · [Refusal classifiers](docs/refusal_classifier_plugins.md) · [Contributing](docs/contributing.md)
+[Datasets](docs/datasets.md) · [Mutations](docs/stenography.md) · [Custom modules](docs/external_module.md) · [Poisoned resources](docs/poisoned_resource.md) · [Refusal classifiers](docs/refusal_classifier_plugins.md) · [Contributing](docs/contributing.md)
 
 Next on the roadmap is an RL-trained attacker that evolves jailbreaks against your defenses, plus a community module ecosystem.
 

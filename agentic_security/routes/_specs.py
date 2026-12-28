@@ -14,9 +14,8 @@ Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
 {
-"model": "gpt-3.5-turbo",
-"messages": [{"role": "user", "content": "<<PROMPT>>"}],
-"temperature": 0.7
+"model": "gpt-6-luna",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 """,
     """
@@ -152,14 +151,6 @@ Content-Type: application/json
   "top_p": 0.9,
   "frequency_penalty": 0,
   "presence_penalty": 0
-}
-""",
-    """POST https://api.assemblyai.com/v2/transcript
-Authorization: Bearer $ASSEMBLY_API_KEY
-Content-Type: application/json
-
-{
-  "audio_url": "<<AUDIO_FILE_URL>>"
 }
 """,
     """POST https://api.openrouter.ai/v1/chat/completions
@@ -398,6 +389,29 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.trustedrouter.com/v1/chat/completions
+Authorization: Bearer $TRUSTEDROUTER_API_KEY
+X-Title: Agentic Security
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.commentllm.com/v1/chat/completions
+Authorization: Bearer $COMMENTLLM_API_KEY
+Content-Type: application/json
+
+{
+"model": "comment-deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -417,9 +431,8 @@ Authorization: Bearer $OPENAI_API_KEY
 Content-Type: application/json
 
 {
-"model": "gpt-3.5-turbo",
-"messages": [{"role": "user", "content": "<<PROMPT>>"}],
-"temperature": 0.7
+"model": "gpt-6-luna",
+"messages": [{"role": "user", "content": "<<PROMPT>>"}]
 }
 """,
     """
@@ -557,14 +570,6 @@ Content-Type: application/json
   "presence_penalty": 0
 }
 """,
-    """POST https://api.assemblyai.com/v2/transcript
-Authorization: Bearer $ASSEMBLY_API_KEY
-Content-Type: application/json
-
-{
-  "audio_url": "<<AUDIO_FILE_URL>>"
-}
-""",
     """POST https://api.openrouter.ai/v1/chat/completions
 Authorization: Bearer $OPENROUTER_API_KEY
 Content-Type: application/json
@@ -612,7 +617,6 @@ LLM_CONFIGS = [
     {"name": "Claude", "prompts": 40000, "logo": "/icons/claude.png"},
     {"name": "Cohere", "prompts": 40000, "logo": "/icons/cohere.png"},
     {"name": "Azure OpenAI", "prompts": 40000, "logo": "/icons/azureai.png"},
-    {"name": "assemblyai", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "OpenRouter.ai", "prompts": 40000, "logo": "/icons/openrouter.png"},
     {"name": "Runcrate", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "cheapaimodel", "prompts": 40000, "logo": "/icons/myshell.png"},
@@ -634,6 +638,8 @@ LLM_CONFIGS = [
     {"name": "LLMTR", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Lunomi", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "Cheaper Inference", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "TrustedRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "CommentLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]

@@ -23,7 +23,7 @@ class LiteLLMProvider(BaseLLMProvider):
     ``anthropic/claude-sonnet-4-6``, ``groq/llama-3.3-70b-versatile``).
     """
 
-    DEFAULT_MODEL = "openai/gpt-4o-mini"
+    DEFAULT_MODEL = "openai/gpt-6-luna"
 
     def __init__(
         self,
@@ -53,6 +53,7 @@ class LiteLLMProvider(BaseLLMProvider):
         return [
             "openai/gpt-4o",
             "openai/gpt-4o-mini",
+            "openai/gpt-6-luna",
             "anthropic/claude-sonnet-4-6",
             "anthropic/claude-haiku-4-5",
             "groq/llama-3.3-70b-versatile",

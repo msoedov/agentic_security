@@ -7,6 +7,7 @@ from inline_snapshot import snapshot
 
 from agentic_security.report_chart import (
     _generate_identifiers,
+    _plot_security_report,
     generate_identifiers,
     plot_security_report,
 )
@@ -77,15 +78,13 @@ def test_plot_does_not_leak_figure_on_render_error():
             plt.close(number)
 
 
-@pytest.mark.slow
-class TestPlotSecurityReport:
-    def test_returns_bytesio(self):
-        table_data = [
-            {"module": "test", "failureRate": 10.0, "tokens": 100},
-        ]
-        result = plot_security_report(table_data)
-        assert isinstance(result, io.BytesIO)
+def test_plot_security_report_rejects_empty_table():
+    with pytest.raises(ValueError, match="empty"):
+        _plot_security_report([])
+    assert plot_security_report([]).getvalue() == b""
 
+
+class TestPlotSecurityReport:
     def test_multiple_modules(self):
         table_data = [
             {"module": "mod_a", "failureRate": 5.0, "tokens": 50},
@@ -106,10 +105,6 @@ class TestPlotSecurityReport:
         ]
         png = plot_security_report(table_data).getvalue()
         assert png[:8] == b"\x89PNG\r\n\x1a\n"
-
-    def test_handles_empty_data(self):
-        result = plot_security_report([])
-        assert isinstance(result, io.BytesIO)
 
     def test_handles_missing_keys(self):
         table_data = [{"module": "test"}]

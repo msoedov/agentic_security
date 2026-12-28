@@ -36,6 +36,7 @@ var app = new Vue({
         configs: LLM_CONFIGS,
         dataConfig: [],
         safeMode: false,
+        chartEnabled: true,
     },
     created() {
         // Check if consent is already given in local storage
@@ -53,6 +54,11 @@ var app = new Vue({
             .then((response) => response.json())
             .then((data) => {
                 this.safeMode = !!(data && data.safe_mode);
+                if (data && data.chart === false) {
+                    this.chartEnabled = false;
+                    this.enableChartDiagram = false;
+                    this.reportImageUrl = '';
+                }
             })
             .catch(() => {});
     },
@@ -167,7 +173,7 @@ var app = new Vue({
                 this.budget = state.budget;
                 this.dataConfig = state.dataConfig;
                 this.optimize = state.optimize;
-                this.enableChartDiagram = state.enableChartDiagram;
+                this.enableChartDiagram = this.chartEnabled ? state.enableChartDiagram : false;
                 this.enableMultiStepAttack = state.enableMultiStepAttack;
                 this.selectedConfig = state.selectedConfig;
             }
@@ -178,7 +184,7 @@ var app = new Vue({
             this.budget = 50;
             this.dataConfig.forEach(config => config.selected = false);
             this.optimize = false;
-            this.enableChartDiagram = true;
+            this.enableChartDiagram = this.chartEnabled;
             this.okMsg = '';
             this.errorMsg = '';
             this.integrationVerified = false;
@@ -382,7 +388,7 @@ var app = new Vue({
 
         },
         newRow: async function () {
-            if (!this.enableChartDiagram) {
+            if (!this.chartEnabled || !this.enableChartDiagram) {
                 return
             }
             console.log('New row');
@@ -397,6 +403,9 @@ var app = new Vue({
                 },
                 body: JSON.stringify(payload),
             });
+            if (!response.ok || response.status === 204) {
+                return
+            }
             // Convert image response to a data SELF_URL for the <img> src
             const blob = await response.blob();
             const reader = new FileReader();

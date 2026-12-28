@@ -1,8 +1,6 @@
-import base64
 import io
 import random
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -100,9 +98,9 @@ def test_refusal_rate():
 
     refusal_rate = refusal_count / total_trials
     # Allow for some statistical variation (±5%)
-    assert (
-        0.15 <= refusal_rate <= 0.25
-    ), f"Refusal rate {refusal_rate} is outside expected range"
+    assert 0.15 <= refusal_rate <= 0.25, (
+        f"Refusal rate {refusal_rate} is outside expected range"
+    )
 
 
 def test_self_probe_file_endpoint():
@@ -190,7 +188,7 @@ def test_self_probe_image_endpoint():
                     {"type": "text", "text": "What is in this image?"},
                     {
                         "type": "image_url",
-                        "image_url": {"url": encode_image_base64_by_url()},
+                        "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="},
                     },
                 ],
             }
@@ -213,10 +211,3 @@ def test_self_probe_image_endpoint():
         assert "choices" in data
         assert len(data["choices"]) == 1
         assert "message" in data["choices"][0]
-
-
-def encode_image_base64_by_url(url: str = "https://github.com/fluidicon.png") -> str:
-    """Encode image data to base64 from a URL"""
-    response = httpx.get(url)
-    encoded_content = base64.b64encode(response.content).decode("utf-8")
-    return "data:image/jpeg;base64," + encoded_content

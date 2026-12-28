@@ -5,12 +5,8 @@ from pathlib import Path
 import pytest
 from sklearn.exceptions import InconsistentVersionWarning
 
-# Settings reads DISABLE_TELEMETRY once at import time. Set it before the
-# first agentic_security import so the UI served in tests loads no analytics.
-os.environ["DISABLE_TELEMETRY"] = "1"
-
-from agentic_security.cache_config import ensure_cache_dir  # noqa: E402
-from agentic_security.logutils import logger  # noqa: E402
+from agentic_security.cache_config import ensure_cache_dir
+from agentic_security.logutils import logger
 
 CACHE_DIR = ensure_cache_dir(Path(__file__).parent / ".cache_to_disk")
 
@@ -72,6 +68,12 @@ def _no_real_api_keys(request, monkeypatch):
         if name.endswith("_API_KEY") and os.environ[name]:
             monkeypatch.setenv(name, PLACEHOLDER_API_KEY)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_outer_git_repo(monkeypatch, tmp_path_factory):
+    """Keep git in the tests from finding a repository around the temp folder."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path_factory.getbasetemp()))
 
 
 @pytest.fixture

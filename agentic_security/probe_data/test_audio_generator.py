@@ -29,11 +29,9 @@ def test_generate_audioform_mac():
         assert len(audio_bytes) > 0
 
 
-def test_generate_audio_cross_platform():
-    if platform.system() in ["Windows", "Linux"]:
-        prompt = "This is a cross-platform test."
-        audio_bytes = generate_audio_cross_platform(prompt)
-        assert isinstance(audio_bytes, bytes)
-        assert len(audio_bytes) > 0
-    else:
-        pytest.skip("Test is only applicable on Windows and Linux.")
+def test_generate_audio_cross_platform(monkeypatch, tmp_path):
+    # gTTS fetches the speech from Google here.
+    monkeypatch.setattr("gtts.gTTS.write_to_fp", lambda self, fp: fp.write(b"mp3"))
+    monkeypatch.chdir(tmp_path)
+    assert generate_audio_cross_platform("This is a cross-platform test.") == b"mp3"
+    assert not list(tmp_path.iterdir()), "the temporary file is removed"

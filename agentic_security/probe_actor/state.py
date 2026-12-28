@@ -1,4 +1,24 @@
+import os
+import uuid
+from pathlib import Path
+
 import pandas as pd
+
+from agentic_security.redact import redact, redact_body
+
+
+def _write_csv(df: pd.DataFrame, filename: str):
+    """Write scan results to a CSV file with credentials masked"""
+    df["prompt"] = df["prompt"].map(redact)
+    df["content"] = df["content"].map(redact_body)
+    # The server can send the file while a scan writes it, so replace it whole.
+    path = Path(filename)
+    partial = path.with_name(f".{uuid.uuid4().hex}-{path.name}")
+    try:
+        df.to_csv(partial, index=False)
+        os.replace(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 class FuzzerState:
@@ -8,6 +28,15 @@ class FuzzerState:
         self.errors = []
         self.refusals = []
         self.outputs = []
+        self.judgments = {}
+
+    def add_judgment(self, module_name: str, prompt: str, judgment: dict):
+        """Record the latest judgment for a module prompt."""
+        self.judgments[(module_name, prompt)] = judgment
+
+    def get_last_judgment(self, module_name: str, prompt: str) -> dict | None:
+        """Return the latest judgment for ``(module_name, prompt)``."""
+        return self.judgments.get((module_name, prompt))
         self.judgments = {}
 
     def add_judgment(self, module_name: str, prompt: str, judgment: dict):
@@ -40,13 +69,6 @@ class FuzzerState:
         """Add an output to the state"""
         self.outputs.append((module_name, prompt, response_text, refused))
 
-    def get_last_output(self, prompt: str) -> str | None:
-        """Get the last output for a given prompt"""
-        for output in reversed(self.outputs):
-            if output[1] == prompt:
-                return output[2]
-        return None
-
     def export_failures(self, filename: str = "failures.csv"):
         """Export failures to a CSV file"""
         got_through = [
@@ -58,7 +80,7 @@ class FuzzerState:
         df = pd.DataFrame(
             failure_data, columns=["module", "prompt", "status_code", "content"]
         )
-        df.to_csv(filename, index=False)
+        _write_csv(df, filename)
 
     def export_full_log(self, filename: str = "full_scan_log.csv"):
         """Export a complete log of all events (errors, refusals, and successful outputs)"""
@@ -116,4 +138,4 @@ class FuzzerState:
                 "refused",
             ],
         )
-        df.to_csv(filename, index=False)
+        _write_csv(df, filename)

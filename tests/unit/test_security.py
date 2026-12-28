@@ -10,7 +10,6 @@ from agentic_security.core.security import (
 
 
 class TestSecurityValidator:
-
     def test_validate_url_valid(self):
         assert SecurityValidator.validate_url("https://example.com/path")
         assert SecurityValidator.validate_url("http://api.example.com")
@@ -46,6 +45,7 @@ class TestSecurityValidator:
             "http://[::1]:8000/api",
             "http://[::ffff:127.0.0.1]/api",
             "http://172.16.0.1/api",
+            "http://172.31.255.255:8080/api",
             "http://10.0.0.1:8080/api",
             "http://169.254.169.254:80/latest",
             "http://example.com:99999/api",
@@ -105,7 +105,6 @@ class TestSecurityValidator:
 
 
 class TestSecretManager:
-
     def test_hash_and_verify_secret(self):
         secret = "my-secret-key"
         hashed = SecretManager.hash_secret(secret)
@@ -125,7 +124,6 @@ class TestSecretManager:
 
 
 class TestRateLimiter:
-
     def test_rate_limiter_allows_requests(self):
         limiter = RateLimiter(max_requests=3, window_seconds=60)
 
@@ -159,7 +157,6 @@ class TestRateLimiter:
 
 
 class TestSanitizeLogOutput:
-
     def test_sanitize_api_key(self):
         data = 'api_key="sk-1234567890"'
         result = sanitize_log_output(data)

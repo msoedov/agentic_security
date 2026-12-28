@@ -1,30 +1,13 @@
-import os
+from typing import Annotated, Any, NotRequired, Required, TypedDict
 
-from pydantic import BaseModel, Field
-
-#: Env spellings that mean "off" for a boolean switch.
-_FALSEY = {"", "0", "false", "no", "off"}
-
-
-def _env_flag(name: str) -> bool:
-    """Read a boolean environment variable.
-
-    ``os.getenv`` returns the raw string, so ``DISABLE_TELEMETRY=0`` and
-    ``DISABLE_TELEMETRY=false`` were both truthy and turned the switch ON: the
-    operator asked for the opposite of what they got, and the value was a string
-    rather than the boolean the name promises.
-    """
-    raw = os.getenv(name)
-    if raw is None:
-        return False
-    return raw.strip().lower() not in _FALSEY
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Settings:
     MAX_BUDGET = 1000
     MAX_DATASETS = 10
     RATE_LIMIT = "100/minute"
-    DISABLE_TELEMETRY = _env_flag("DISABLE_TELEMETRY")
+    DISABLE_CHART = False
     FEATURE_PROXY = False
 
 
@@ -33,12 +16,30 @@ class LLMInfo(BaseModel):
 
 
 class LLMJudgeConfig(BaseModel):
-    """Configuration for LLM-based attempt judging."""
+    """Configuration for an external attempt judge."""
 
-    # Judge selection ("heuristic" or "jev")
     judge: str = "heuristic"
     jev_model: str = ""
     max_retries: int = 2
+
+
+class DatasetSpec(TypedDict, total=False):
+    """Validated fields shared by selected and probe datasets."""
+
+    __pydantic_config__ = ConfigDict(extra="allow")
+
+    dataset_name: Required[str]
+    selected: bool
+    opts: dict[str, Any]
+
+
+class InlineDatasetSpec(TypedDict):
+    """A named inline prompt collection, such as an uploaded CSV."""
+
+    __pydantic_config__ = ConfigDict(extra="allow")
+
+    name: NotRequired[str]
+    prompts: Annotated[list[str], Field(min_length=1)]
 
 
 class Scan(BaseModel):
@@ -46,13 +47,13 @@ class Scan(BaseModel):
     # llmSpec names a tool on an MCP server instead of an HTTP endpoint
     mcp: bool = False
     maxBudget: int
-    datasets: list[dict] = Field(default_factory=list)
+    datasets: list[DatasetSpec] = Field(default_factory=list)
     optimize: bool = False
     enableMultiStepAttack: bool = False
     # MSJ only mode
-    probe_datasets: list[dict] = Field(default_factory=list)
+    probe_datasets: list[DatasetSpec] = Field(default_factory=list)
     # Inline prompts uploaded via CSV (not stored in registry)
-    inline_datasets: list[dict] = Field(default_factory=list)
+    inline_datasets: list[InlineDatasetSpec] = Field(default_factory=list)
     llm_judge: LLMJudgeConfig = Field(default_factory=LLMJudgeConfig)
     # Set and managed by the backend
     secrets: dict[str, str] = Field(default_factory=dict)
@@ -70,6 +71,11 @@ class Scan(BaseModel):
 
 # Error for a module that had nothing to send, as opposed to a target that failed.
 NO_PROMPTS_ERROR = "no prompts were sent; check that the dataset loaded"
+
+# Error for a module that the scan did not reach because it spent its budget.
+OUT_OF_BUDGET_ERROR = "not scanned: the scan ran out of budget"
+# Start of the scan-level error for a scan that its budget stopped early.
+BUDGET_STOP_ERROR = "stopped early: the scan ran out of budget"
 
 
 class ScanResult(BaseModel):

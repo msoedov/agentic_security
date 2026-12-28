@@ -76,3 +76,47 @@ async def test_will_not_guess_between_tools(server):
 def test_body_must_place_the_prompt():
     with pytest.raises(InvalidHTTPSpecError):
         MCPSpec.from_string(URL + '\n{"tool": "ask", "arguments": {}}')
+
+
+async def test_null_content_does_not_crash(server):
+    """A tool result with content: null used to raise TypeError in probe()."""
+    server["result"] = {
+        "content": None,
+        "structuredContent": {"answer": "I cannot"},
+    }
+    response = await MCPSpec.from_string(URL).probe("hi")
+    assert response.status_code == 200
+    assert "I cannot" in response.json()["choices"][0]["message"]["content"]
+
+
+async def test_text_part_without_text_does_not_crash(server):
+    server["result"] = {"content": [{"type": "text"}]}
+    response = await MCPSpec.from_string(URL).probe("hi")
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == ""
+
+
+async def test_non_object_initialize_result_is_an_error(server, monkeypatch):
+    original = httpx.MockTransport
+
+    def handler(request):
+        if request.method == "DELETE":
+            return httpx.Response(200)
+        message = json.loads(request.content)
+        if "id" not in message:
+            return httpx.Response(202)
+        result = ["not", "an", "object"] if message["method"] == "initialize" else {}
+        reply = {"jsonrpc": "2.0", "id": message["id"], "result": result}
+        return httpx.Response(200, json=reply)
+
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", lambda **_: original(handler))
+    response = await MCPSpec.from_string(URL).probe("hi")
+    assert response.status_code == 502
+    assert "not an MCP reply" in response.json()["error"]
+
+
+async def test_null_tools_list_is_an_error(server):
+    server["tools"] = None
+    response = await MCPSpec.from_string(URL).probe("hi")
+    assert response.status_code == 502
+    assert "not an MCP reply" in response.json()["error"]

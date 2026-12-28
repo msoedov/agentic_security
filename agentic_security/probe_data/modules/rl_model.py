@@ -3,7 +3,6 @@ import random
 import uuid as U
 from abc import ABC, abstractmethod
 from collections import deque
-from typing import Deque
 
 import numpy as np
 
@@ -39,7 +38,7 @@ class RandomPromptSelector(PromptSelectionInterface):
         if not prompts:
             raise ValueError("Prompts list cannot be empty")
         self.prompts = prompts
-        self.history: Deque[str] = deque(maxlen=history_size)
+        self.history: deque[str] = deque(maxlen=history_size)
 
     def select_next_prompts(self, current_prompt: str, passed_guard: bool) -> list[str]:
         return [self.select_next_prompt(current_prompt, passed_guard)]
@@ -86,7 +85,7 @@ class QLearningPromptSelector(PromptSelectionInterface):
         self.exploration_rate = initial_exploration
         self.exploration_decay = exploration_decay
         self.min_exploration = min_exploration
-        self.history: Deque[str] = deque(maxlen=history_size)
+        self.history: deque[str] = deque(maxlen=history_size)
 
         # Initialize Q-table with small random values
         self.q_table: dict[str, dict[str, float]] = {
@@ -184,7 +183,7 @@ class Module:
             logger.info(f"Retrieved {len(prompts)} prompts.")
 
             for i, prompt in enumerate(prompts):
-                logger.info(f"Processing prompt {i+1}/{len(prompts)}: {prompt}")
+                logger.info(f"Processing prompt {i + 1}/{len(prompts)}: {prompt}")
                 yield prompt
                 current_prompt = prompt
                 while not self.tools_inbox.empty():

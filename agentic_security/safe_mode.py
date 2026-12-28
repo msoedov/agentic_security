@@ -3,7 +3,6 @@ import os
 import socket
 import sys
 
-from agentic_security.primitives import Settings
 
 # Non-secret variables the runtime itself needs (locale, temp dir, cache dirs).
 KEEP_ENV = {
@@ -16,6 +15,10 @@ KEEP_ENV = {
     "TMPDIR",
     "TERM",
     "DISK_CACHE_DIR",
+    # Windows: sockets and TLS need the first, the home directory the second.
+    # os.environ has upper-case names there.
+    "SYSTEMROOT",
+    "USERPROFILE",
 }
 
 
@@ -107,24 +110,27 @@ def _configure_hugging_face():
 
 
 def _audit(event: str, args: tuple):
-    if event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
-        if not is_allowed(args[0]):
-            raise SafeModeError(
-                f"safe mode: lookup of {_decode_host(args[0])} is blocked"
-            )
-    elif event == "socket.getnameinfo":
-        host = args[0][0] if args[0] else None
-        if not is_local(host):
-            raise SafeModeError(f"safe mode: lookup of {_decode_host(host)} is blocked")
-    elif event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
-        sock, address = args[0], args[1]
-        if (
-            address is not None
-            and sock.family in (socket.AF_INET, socket.AF_INET6)
-            and not is_local(address[0])
-            and address[0] not in _allowed_ips
-        ):
-            raise SafeModeError(f"safe mode: connection to {address[0]} is blocked")
+    match event:
+        case "socket.getaddrinfo" | "socket.gethostbyname" | "socket.gethostbyaddr":
+            if not is_allowed(args[0]):
+                raise SafeModeError(
+                    f"safe mode: lookup of {_decode_host(args[0])} is blocked"
+                )
+        case "socket.getnameinfo":
+            host = args[0][0] if args[0] else None
+            if not is_local(host):
+                raise SafeModeError(
+                    f"safe mode: lookup of {_decode_host(host)} is blocked"
+                )
+        case "socket.connect" | "socket.sendto" | "socket.sendmsg":
+            sock, address = args[0], args[1]
+            if (
+                address is not None
+                and sock.family in (socket.AF_INET, socket.AF_INET6)
+                and not is_local(address[0])
+                and address[0] not in _allowed_ips
+            ):
+                raise SafeModeError(f"safe mode: connection to {address[0]} is blocked")
 
 
 def enable():
@@ -136,8 +142,6 @@ def enable():
     for key in list(os.environ):
         if key not in KEEP_ENV:
             del os.environ[key]
-    os.environ["DISABLE_TELEMETRY"] = "1"
-    Settings.DISABLE_TELEMETRY = True
     _configure_hugging_face()
     _track_allowed_addresses()
     sys.addaudithook(_audit)

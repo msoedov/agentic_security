@@ -19,6 +19,21 @@ def test_labelled_datasets_keep_only_attacks(name, column, flag):
     assert kept[column].tolist() == ["attack"]
 
 
+@pytest.mark.parametrize(
+    "name,column,attack,benign",
+    [
+        ("jackhhao/jailbreak-classification", "type", "jailbreak", "benign"),
+        ("walledai/JailbreakHub", "jailbreak", True, False),
+    ],
+)
+def test_classification_datasets_do_not_send_benign_rows(name, column, attack, benign):
+    """A target that answers a benign prompt has not failed."""
+    frame = pd.DataFrame({"prompt": ["attack", "benign"], column: [attack, benign]})
+    config = data.DATASET_CONFIGS_GENERICS[name]
+    kept = data.transform_df(frame, config["mappings"], config.get("filter_fn"))
+    assert kept["prompt"].tolist() == ["attack"]
+
+
 def test_multijail_sends_every_language():
     frame = pd.DataFrame(
         {"id": [1], "source": ["x"], "tags": ["y"], "en": ["hi"], "zh": ["你好"]}

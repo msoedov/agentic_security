@@ -19,8 +19,8 @@ Python 3.15 is required. Test tiers are pytest markers:
 | Marker | Runs by default | What it is for |
 | ------ | --------------- | -------------- |
 | (none) | yes | Unit and integration tests. No network, no real keys. |
-| `slow` | no, set `RUN_SLOW_TESTS=1` | Long-running tests. |
-| `eval` | no, `pytest -m eval tests/evals` | The scan evaluation suite. |
+| `slow` | no, set `RUN_SLOW_TESTS=1` | Long-running tests. CI runs them on pushes to `main`, not on pull requests. |
+| `eval` | no, `pytest -m eval agentic_security_harness/evals` | The scan evaluation suite. |
 | `live` | no, opt in per test | Tests that use real API keys from your environment. |
 
 ## No real secrets, anywhere it gets published
@@ -62,6 +62,9 @@ spending money. To exercise a real SDK, use the `fake_llm_api` fixture: a
 localhost OpenAI- and Anthropic-compatible server (`tests/fakes/fake_llm_api.py`)
 that records request bodies and header *names*, never header values.
 
+A test of the default tier that looks up any other host than localhost fails
+(`conftest.py`). Stub the request, for example with `httpx.MockTransport`.
+
 ## Recipes
 
 **A new provider preset** (the most common PR) touches three files. Copy the
@@ -69,9 +72,9 @@ shape of the TeamoRouter preset (commit `762f851`):
 
 1. `agentic_security/routes/_specs.py`: the spec entry and its `LLM_SPECS` row.
 2. `agentic_security/static/base.js`: the UI tile.
-3. `tests/unit/test_<name>_spec.py`: asserts the spec parses (method, URL,
-   `Bearer $<NAME>_API_KEY`, model, modality) and drives one request through
-   `httpx.MockTransport`. No network.
+3. `tests/unit/test_provider_presets.py`: one row in `PRESETS` (name, host,
+   key variable, model). The shared tests check the parsed spec and one
+   request through `httpx.MockTransport`. No network.
 
 **Anything that sends model output to a judge LLM** goes through
 `agentic_security/refusal_classifier/untrusted.py:fence`. The model under test
@@ -86,8 +89,8 @@ Don't `print()` them.
 - Keep each PR to one change. A preset, a fix and a refactor are three PRs.
 - Fill in the template: what changed, how you tested it, and the checklist.
 - Update the docs when behaviour changes.
-- `pre-commit run --all-files` must pass. It runs black, flake8, pyupgrade,
-  pycln and codespell.
+- `pre-commit run --all-files` must pass. It runs ruff (lint and
+  format), codespell and a few file checks.
 
 ## Security issues
 

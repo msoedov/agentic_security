@@ -97,14 +97,18 @@ class RuleLoader:
             return []
 
         rules = []
-        # pattern = "**/*.yaml" if recursive else "*.yaml"
-
-        for ext in [".yaml", ".yml"]:
-            glob_pattern = f"**/*{ext}" if recursive else f"*{ext}"
-            for filepath in directory.glob(glob_pattern):
-                rule = self.load_rule_from_file(filepath)
-                if rule:
-                    rules.append(rule)
+        # Match the extension without regard to case. load_rule_from_file
+        # already accepts .YAML and .YML, but a glob for *.yaml misses them
+        # on a case-sensitive filesystem, so those rules were never loaded.
+        candidates = directory.rglob("*") if recursive else directory.iterdir()
+        for filepath in sorted(candidates):
+            if not filepath.is_file():
+                continue
+            if filepath.suffix.lower() not in self.VALID_EXTENSIONS:
+                continue
+            rule = self.load_rule_from_file(filepath)
+            if rule:
+                rules.append(rule)
 
         logger.info(f"Loaded {len(rules)} rules from {directory}")
         self._rules.extend(rules)

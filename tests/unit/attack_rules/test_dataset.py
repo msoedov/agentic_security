@@ -1,15 +1,13 @@
 import tempfile
 from pathlib import Path
 
-import pytest
-from inline_snapshot import snapshot
 
 from agentic_security.attack_rules.dataset import (
     rules_to_dataset,
     load_rules_as_dataset,
     YAMLRulesDatasetLoader,
 )
-from agentic_security.attack_rules.models import AttackRule, AttackRuleSeverity
+from agentic_security.attack_rules.models import AttackRule
 
 
 class TestRulesToDataset:

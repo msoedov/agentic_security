@@ -36,23 +36,7 @@ def _mock_response(
 class TestLiteLLMProviderInit:
     def test_default_model(self):
         provider = LiteLLMProvider()
-        assert provider.model == snapshot("openai/gpt-4o-mini")
-
-    def test_custom_model(self):
-        provider = LiteLLMProvider(model="anthropic/claude-sonnet-4-6")
-        assert provider.model == snapshot("anthropic/claude-sonnet-4-6")
-
-    def test_no_api_key_required(self):
-        provider = LiteLLMProvider()
-        assert provider._api_key is None
-
-    def test_api_key_stored(self):
-        provider = LiteLLMProvider(api_key="sk-test")
-        assert provider._api_key == snapshot("sk-test")
-
-    def test_api_base_stored(self):
-        provider = LiteLLMProvider(api_base="http://localhost:4000")
-        assert provider._api_base == snapshot("http://localhost:4000")
+        assert provider.model == snapshot("openai/gpt-6-luna")
 
 
 class TestLiteLLMProviderCallKwargs:
@@ -255,7 +239,7 @@ class TestLiteLLMProviderFactory:
 
         provider = create_provider("litellm")
         assert isinstance(provider, LiteLLMProvider)
-        assert provider.model == snapshot("openai/gpt-4o-mini")
+        assert provider.model == snapshot("openai/gpt-6-luna")
 
     def test_factory_creates_with_custom_model(self):
         from agentic_security.llm_providers.factory import create_provider

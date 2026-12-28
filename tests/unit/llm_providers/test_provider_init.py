@@ -25,7 +25,7 @@ def test_env_defaults_and_overrides(cls, env, monkeypatch):
     custom = cls(api_key="direct-key", model="m", base_url="https://custom.api.com")
     assert (default.api_key, default.model) == (
         "env-key",
-        {OpenAIProvider: "gpt-4o-mini", AnthropicProvider: "claude-haiku-5-5"}[cls],
+        {OpenAIProvider: "gpt-6-luna", AnthropicProvider: "claude-haiku-5-5"}[cls],
     )
     assert (custom.api_key, custom.model, custom.base_url) == snapshot(
         ("direct-key", "m", "https://custom.api.com")

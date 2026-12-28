@@ -82,9 +82,9 @@ class TestServeIconValidation:
         )
 
         response = _client.get("/icons/openai.png")
-        assert (
-            response.status_code != 400
-        ), "A valid icon name should not be rejected by the allowlist check"
+        assert response.status_code != 400, (
+            "A valid icon name should not be rejected by the allowlist check"
+        )
 
     def test_valid_name_served_from_cache(self, tmp_path, mocker):
         """When the icon file already exists locally it is served directly."""

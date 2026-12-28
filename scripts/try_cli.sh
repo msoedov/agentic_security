@@ -74,8 +74,7 @@ step "Stream two prompts as JSON lines" "0 1" \
     "agesec scan --spec target.http --datasets data-leak --limit 2 --events"
 step "An unknown dataset is an error, not a pass" 2 \
     "agesec scan --spec target.http --datasets nope"
-step "Pentest, one attack at a time" "0 1" "agesec run target.http --seed 42"
-step "List saved scans and runs" 0 "agesec runs"
+step "List saved scans" 0 "agesec runs"
 step "Export the latest scan as data" 0 \
     "agesec report latest --data data.json && python3 -m json.tool data.json | head -30"
 
