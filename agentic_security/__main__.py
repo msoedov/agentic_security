@@ -87,9 +87,11 @@ def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
     path = Path(".gitignore")
     if not path.is_file():
         return None
-    old = path.read_text(encoding="utf-8", newline="")
+    # surrogateescape keeps the bytes of a file in another encoding as they are.
+    old = path.read_text(encoding="utf-8", errors="surrogateescape", newline="")
     lines = old.splitlines(keepends=True)
-    names = [line.strip().lstrip("/") for line in lines]
+    # git skips a BOM at the start of the file, so do the same.
+    names = [line.strip().lstrip("\ufeff").lstrip("/") for line in lines]
     if LEGACY_CONFIG not in names or (keep_old and CONFIG in names):
         return None
     end = "\r\n" if "\r\n" in old else "\n"
@@ -107,7 +109,9 @@ def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
 
 def _write_gitignore(text: str):
     """Write ``text`` as it is, without translating line endings."""
-    Path(".gitignore").write_text(text, encoding="utf-8", newline="")
+    Path(".gitignore").write_text(
+        text, encoding="utf-8", errors="surrogateescape", newline=""
+    )
 
 
 def _confirmed(yes: bool) -> bool:

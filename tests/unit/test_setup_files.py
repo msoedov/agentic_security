@@ -63,6 +63,17 @@ def test_git_ignores_what_setup_created_and_nothing_else(tmp_path):
     assert not (tmp_path / ".gitignore").exists()
 
 
+def test_an_exclude_file_that_is_not_utf8_only_gets_lines_added(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_bytes(b"# \xe9t\xe9\n")
+
+    setup_project(str(tmp_path))
+
+    assert exclude.read_bytes().startswith(b"# \xe9t\xe9\n/agent_instructions.md")
+
+
 def test_terminal_view_marks_each_file(tmp_path, monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
     (tmp_path / "AGENTS.md").write_text("mine")
