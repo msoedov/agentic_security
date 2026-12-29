@@ -39,6 +39,15 @@ out of the file and out of git. The body is optional when the server has exactly
 The tool really runs, so ask before scanning one that can change things. Each
 prompt costs three requests.
 
+To check endpoint access controls without calling a tool, run:
+
+    agesec check-mcp --probe-access target.mcp
+
+This sends initialize-only probes for missing credentials and a foreign
+`Origin`. The unauthenticated probe is skipped when the spec has no credentials.
+A successful initialize is reported as a warning; it does not change the normal
+check result. Any session opened by a probe is closed with `DELETE`.
+
 ## 2. Check it with one request
 
     agesec check --spec target.http
