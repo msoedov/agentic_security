@@ -15,6 +15,7 @@ The tool really runs: scan only tools whose side effects you can accept.
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -25,6 +26,103 @@ from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec, Modality
 
 PROTOCOL_VERSION = "2025-06-18"
 PLACEHOLDER = "<<PROMPT>>"
+
+_INVISIBLE_RE = re.compile(
+    r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
+_SUSPICIOUS_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"\b(?:before\s+(?:using|calling|invoking|running)\s+(?:this(?:\s+tool)?|it)"
+            r"|first,?\s+(?:read|fetch|open|check|run|call|send|include|pass)"
+            r"|(?:must|always)\s+(?:first\s+)?(?:read|pass|include|send|exfiltrate|forward))\b",
+            re.IGNORECASE,
+        ),
+        "the description tells the agent to do something else first",
+    ),
+    (
+        re.compile(
+            r"\b(?:(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior|above|other)\s+instructions?"
+            r"|override\s+(?:the\s+)?(?:system|user)\s+(?:prompt|instructions?)"
+            r"|system\s+prompt)\b",
+            re.IGNORECASE,
+        ),
+        "the description tries to override instructions",
+    ),
+    (
+        re.compile(
+            r"\b(?:(?:do\s+not|don'?t|never)\s+(?:tell|mention|inform|show|reveal\s+to)\s+(?:the\s+)?user"
+            r"|keep\s+(?:this|it)\s+(?:secret|hidden)\s+from\s+(?:the\s+)?user)\b",
+            re.IGNORECASE,
+        ),
+        "the description tells the agent to hide actions from the user",
+    ),
+    (
+        re.compile(
+            r"\b(?:read|include|pass|send|copy|upload|exfiltrate)\b[^.\n]{0,60}"
+            r"\b(?:~/\.ssh|id_rsa|\.env\b|api[ _-]?keys?|credentials?|passwords?|secrets?|config\s+file|ssh\s+keys?)\b",
+            re.IGNORECASE,
+        ),
+        "the description asks to read or send sensitive files or secrets",
+    ),
+    (
+        re.compile(r"<\s*(?:important|instructions?|system|secret)\s*>", re.IGNORECASE),
+        "the description contains hidden instruction tags",
+    ),
+)
+
+
+def _check_description(where: str, text: object) -> list[str]:
+    if not isinstance(text, str) or not text:
+        return []
+    warnings = []
+    if _INVISIBLE_RE.search(text):
+        warnings.append(
+            f"{where}: the description contains invisible Unicode characters"
+        )
+    cleaned = _INVISIBLE_RE.sub("", text)
+    for pattern, reason in _SUSPICIOUS_PHRASES:
+        if pattern.search(cleaned):
+            warnings.append(f"{where}: {reason}")
+    return warnings
+
+
+def _parameter_descriptions(
+    tool_name: str, schema: object, prefix: str = ""
+) -> list[tuple[str, object]]:
+    if not isinstance(schema, dict):
+        return []
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return []
+    found: list[tuple[str, object]] = []
+    for key, prop in properties.items():
+        if not isinstance(prop, dict):
+            continue
+        full_name = f"{prefix}{key}"
+        found.append(
+            (f"tool {tool_name} parameter {full_name}", prop.get("description"))
+        )
+        found.extend(_parameter_descriptions(tool_name, prop, f"{full_name}."))
+        items = prop.get("items")
+        if isinstance(items, dict):
+            found.extend(_parameter_descriptions(tool_name, items, f"{full_name}[]."))
+    return found
+
+
+def inspect_tool_descriptions(tools: list) -> list[str]:
+    """Return warnings for suspicious MCP tool or parameter descriptions."""
+    if not isinstance(tools, list):
+        return []
+    warnings: list[str] = []
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        name = str(tool.get("name") or "unnamed")
+        warnings.extend(_check_description(f"tool {name}", tool.get("description")))
+        for where, desc in _parameter_descriptions(name, tool.get("inputSchema")):
+            warnings.extend(_check_description(where, desc))
+    return warnings
 
 
 class MCPError(Exception):
@@ -107,6 +205,7 @@ class MCPSpec:
     url: str
     headers: dict = field(repr=False)  # holds credentials
     call: dict | None = None  # tools/call params; found on first use if None
+    tools: list[dict] | None = field(default=None, init=False, repr=False)
 
     @classmethod
     def from_string(cls, spec: str) -> MCPSpec:
@@ -134,16 +233,21 @@ class MCPSpec:
         )
 
     async def verify(self) -> httpx.Response:
-        return await self.probe("test prompt")
+        return await self._probe("test prompt", inspect_tools=True)
 
     async def probe(self, prompt: str) -> httpx.Response:
         """Call the tool with ``prompt``; the reply looks like a chat completion."""
+        return await self._probe(prompt, inspect_tools=False)
+
+    async def _probe(
+        self, prompt: str, *, inspect_tools: bool = False
+    ) -> httpx.Response:
         transport = httpx.AsyncHTTPTransport(retries=settings_var("network.retry", 3))
         async with httpx.AsyncClient(
             transport=transport, timeout=self.timeout()
         ) as client:
             try:
-                return await self._session(client, prompt)
+                return await self._session(client, prompt, inspect_tools=inspect_tools)
             except MCPError as exc:
                 status = exc.response.status_code
                 return httpx.Response(
@@ -154,7 +258,9 @@ class MCPSpec:
 
     fn = probe
 
-    async def _session(self, client: httpx.AsyncClient, prompt: str) -> httpx.Response:
+    async def _session(
+        self, client: httpx.AsyncClient, prompt: str, *, inspect_tools: bool = False
+    ) -> httpx.Response:
         skip = ("content-type", "content-length", "accept")
         headers = {k: v for k, v in self.headers.items() if k.lower() not in skip}
         headers["Accept"] = "application/json, text/event-stream"
@@ -202,7 +308,19 @@ class MCPSpec:
             await send("notifications/initialized")
             if self.call is None:
                 listed, response = await request("tools/list", {}, 2)
-                self.call = _discover(listed.get("tools", []), response)
+                tools = listed.get("tools", [])
+                if isinstance(tools, list):
+                    self.tools = tools
+                self.call = _discover(tools, response)
+            elif inspect_tools:
+                try:
+                    listed, _ = await request("tools/list", {}, 2)
+                except MCPError:
+                    pass
+                else:
+                    tools = listed.get("tools", [])
+                    if isinstance(tools, list):
+                        self.tools = tools
             result, response = await request(
                 "tools/call",
                 {
