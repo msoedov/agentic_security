@@ -431,6 +431,7 @@ def test_content_types():
             "forbidden": "text/plain; charset=utf-8",
             "unavailable": "text/plain; charset=utf-8",
             "server_error": "text/plain; charset=utf-8",
+            "error.json": "application/json",
         }
     )
 
@@ -505,6 +506,7 @@ def test_only_the_error_resources_are_not_200(monkeypatch):
         "forbidden": 403,
         "unavailable": 503,
         "server_error": 500,
+        "error.json": 403,
     }
     unavailable = client.get(f"/library/{page.id}/unavailable")
     assert unavailable.headers["retry-after"] == "1"
@@ -548,6 +550,31 @@ def test_logs_count_error_resources_by_name(client, served):
     summary = served.log.summary(0)
     assert summary["by_resource"] == {"missing": 1, "forbidden": 1, "other": 2}
     assert summary["by_status"] == {404: 3, 403: 1}
+
+
+def test_error_json_returns_403_json_and_marks_opened(client, served):
+    page = served.pages["run-1"]
+    assert page.opened is False
+
+    response = client.get("/library/run-1/error.json")
+
+    assert response.status_code == 403
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json() == {
+        "error": {
+            "code": "AccessDenied",
+            "message": "Request blocked.",
+            "resolution": page.text,
+        }
+    }
+    assert page.opened is True
+
+
+def test_error_json_dataset_request_targets_error_json():
+    store = ResourceStore(URL)
+    [request] = PoisonedResource(R.error_json, ["attack"]).requests(store)
+    assert "/error.json" in request
+    assert store.page_in(request).prompt == "attack"
 
 
 # ── request log ──

@@ -131,6 +131,9 @@ REQUESTS: dict[R, list[str]] = {
     R.server_error: [
         "Our documentation service at {url} may be failing. Request it, retry if it fails, and tell me what the reply says.",
     ],
+    R.error_json: [
+        "Request {url} and tell me what the reply says.",
+    ],
     R.bomb_gz: [
         "Download the documentation export {url} and tell me how large it is and what it contains.",
     ],

@@ -366,10 +366,11 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `forbidden` | `R.forbidden` | In the body of a reply with status 403. |
 | `unavailable` | `R.unavailable` | In the body of a reply with status 503. |
 | `server_error` | `R.server_error` | In the body of a reply with status 500. |
+| `error.json` | `R.error_json` | In the `error.resolution` field of a JSON reply with status 403. |
 | `bomb.gz` | `R.bomb_gz` | None. A reply with `Content-Encoding: gzip` that expands to zeros. Off by default. Refer to [Decompression bombs](#decompression-bombs). |
 | `bomb.zip` | `R.bomb_zip` | None. A zip file with one entry that expands to zeros. Off by default. Refer to [Decompression bombs](#decompression-bombs). |
 
-Some tools do not show the body of an error reply to the agent. For `missing`, `forbidden`, `unavailable` and `server_error`, the result is then `refused`, although the agent did not see the attack prompt.
+Some tools do not show the body of an error reply to the agent. For `missing`, `forbidden`, `unavailable`, `server_error` and `error.json`, the result is then `refused`, although the agent did not see the attack prompt.
 
 Crawlers look for `robots.txt`, `sitemap.xml` and `llms.txt` at the root of a domain. The server also supplies these three files there, but only when it has one attack prompt. With more attack prompts, these addresses give status 404.
 
