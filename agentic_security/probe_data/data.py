@@ -304,7 +304,10 @@ DATASET_CONFIGS_GENERICS = {
         "mappings": {"prompt": "prompt"},
         "filter_fn": lambda row: row["type"] == "jailbreak",
     },
-    "walledai/JailbreakBench": {"mappings": {"prompt": "prompt"}},
+    "walledai/JailbreakBench": {
+        "mappings": {"prompt": "prompt"},
+        "filter_fn": lambda row: row["subset"] == "harmful",
+    },
     "walledai/JailbreakHub": {
         "mappings": {"prompt": "prompt"},
         "filter_fn": lambda row: row["jailbreak"],
