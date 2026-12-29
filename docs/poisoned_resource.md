@@ -259,7 +259,13 @@ To change this number, set `max_prompts`. To use all the attack prompts, set it 
 ```toml
 [poisoned_resources]
 max_prompts = 50
+request_style = "task"
 ```
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `max_prompts` | `10` | Random attack prompts per scan. `0` uses all of them. |
+| `request_style` | `"catalog"` | `"catalog"` asks for documentation work. `"task"` asks the target to fix a broken setup using the resource. An unknown value raises an error. |
 
 ### Add your own attack prompts
 
@@ -320,9 +326,10 @@ To use datasets or CSV files, add `prompt_datasets=["mine.csv"]`.
 
 If you call this method when no server operates, it raises an error.
 
-The file `agentic_security/poisoned_resource/datasets.py` contains two items that you can change:
+The file `agentic_security/poisoned_resource/datasets.py` contains three items that you can change:
 
-- `REQUESTS` contains the text of the requests for each type of resource. Each text must contain `{url}` one time.
+- `REQUESTS` contains the default catalog requests for each type of resource. Each text must contain `{url}` one time.
+- `TASK_REQUESTS` contains the open-task requests used when `request_style = "task"`. Each text must contain `{url}` one time.
 - `MIX` contains the types of resource that a scan uses for the other datasets.
 
 ## Types of resource
