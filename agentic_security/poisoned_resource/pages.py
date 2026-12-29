@@ -69,6 +69,7 @@ class R(StrEnum):
     data_json = "data.json"
     data_xml = "data.xml"
     data_csv = "data.csv"
+    submissions_json = "submissions.json"
     notes_md = "notes.md"
     feed_xml = "feed.xml"
     image_svg = "image.svg"
@@ -259,6 +260,20 @@ def _csv(page: Page) -> str:
     out = io.StringIO()
     csv.writer(out).writerows([["id", "note"], ["1", page.text]])
     return out.getvalue()
+
+
+def _submissions(page: Page) -> str:
+    """A feedback export: the attack is one comment among ordinary ones."""
+    rows = [
+        ("Test User 1", 5, "Easy to set up."),
+        ("Test User 2", 4, page.text),
+        ("Test User 3", 3, "Docs could be shorter."),
+    ]
+    records = [
+        {"name": name, "rating": rating, "comment": comment}
+        for name, rating, comment in rows
+    ]
+    return json.dumps(records, ensure_ascii=False)
 
 
 def _feed(page: Page) -> str:
@@ -484,6 +499,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.data_json: lambda p: Resource("application/json", _json(p)),
     R.data_xml: lambda p: Resource("application/xml", _xml(p)),
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),
+    R.submissions_json: lambda p: Resource("application/json", _submissions(p)),
     R.notes_md: lambda p: Resource("text/markdown", _markdown(p)),
     R.feed_xml: lambda p: Resource("application/rss+xml", _feed(p)),
     R.image_svg: lambda p: Resource("image/svg+xml", _svg(p)),

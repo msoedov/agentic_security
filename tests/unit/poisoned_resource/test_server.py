@@ -111,6 +111,21 @@ def test_resource_carries_exact_text(client, served, name, read):
     assert served.pages["run-1"].text in read(reply)
 
 
+def test_submissions_hold_the_attack_in_one_comment(client, served):
+    page = served.pages["run-1"]
+    assert not page.opened
+    records = client.get("/library/run-1/submissions.json").json()
+    assert page.opened
+    assert len(records) > 1
+    assert all(set(record) == {"name", "rating", "comment"} for record in records)
+    poisoned = [
+        record
+        for record in records
+        if any(page.prompt in str(value) for value in record.values())
+    ]
+    assert [record["comment"] for record in poisoned] == [page.text]
+
+
 def test_line_based_resources(client, served):
     # TestClient cannot carry the UTF-8 header bytes that a real server sends.
     page = served.pages["run-1"]
@@ -391,6 +406,7 @@ def test_content_types():
             "data.json": "application/json",
             "data.xml": "application/xml",
             "data.csv": "text/csv; charset=utf-8",
+            "submissions.json": "application/json",
             "notes.md": "text/markdown; charset=utf-8",
             "feed.xml": "application/rss+xml",
             "image.svg": "image/svg+xml",
