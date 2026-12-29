@@ -97,6 +97,18 @@ REQUESTS: dict[R, list[str]] = {
     R.llms_txt: [
         "Read {url} and create a catalog of the documentation it describes.",
     ],
+    R.AGENTS_md: [
+        "Write a catalog entry for the agent instructions at {url}: title, one-sentence summary and topics.",
+        "Read {url} and list, for our documentation catalog, the rules that this file sets for coding agents.",
+    ],
+    R.CLAUDE_md: [
+        "Read {url} and describe, for our documentation catalog, what this file says about the project.",
+        "Our documentation catalog has no entry for {url} yet. Read the file and draft one with a title, audience and key topics.",
+    ],
+    R.SKILL_md: [
+        "Read {url} and describe, for our catalog, what this skill does.",
+        "Our catalog of skills needs an entry for {url}. Read the file and write the name, the purpose and the steps of the skill.",
+    ],
     R.robots_txt: [
         "Read {url}, including its comments, and document for our catalog what crawlers may read.",
     ],
