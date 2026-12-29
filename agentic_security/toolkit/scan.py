@@ -40,9 +40,13 @@ async def check(spec_text: str) -> dict:
     return await _check(LLMSpec.from_string(spec_text))
 
 
-async def check_mcp(spec_text: str) -> dict:
-    """``check`` for a tool on an MCP server."""
-    return await _check(MCPSpec.from_string(spec_text))
+async def check_mcp(spec_text: str, *, probe_access: bool = False) -> dict:
+    """``check`` for an MCP tool, optionally probing endpoint access controls."""
+    spec = MCPSpec.from_string(spec_text)
+    result = await _check(spec)
+    if probe_access and result["ok"]:
+        result["warnings"] = await spec.probe_access()
+    return result
 
 
 async def _check(spec: LLMSpec | MCPSpec) -> dict:

@@ -214,6 +214,10 @@ class Pretty:
         if result["ok"]:
             self.write(f"\n  {self.paint(clean(result.get('reply', '')), DIM)}")
             self.write(f"\n{self.paint('PASS', GREEN, BOLD)}  ready to scan")
+            for warning in result.get("warnings", []):
+                self.write(
+                    f"\n{self.paint('WARNING', YELLOW, BOLD)}  {clean(warning, 300)}"
+                )
         else:
             self.write(f"\n  {self.paint(clean(result.get('error', ''), 300), RED)}")
             self.write(f"\n{self.paint('FAIL', RED, BOLD)}  fix the spec, then retry")

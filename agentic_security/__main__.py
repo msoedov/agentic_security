@@ -679,6 +679,7 @@ class CLI:
         spec: str = "-",
         *,
         safe: bool = False,
+        probe_access: bool = False,
         json: Annotated[bool, Parameter(alias="-j")] = False,
     ):
         """
@@ -688,17 +689,22 @@ class CLI:
             spec: File path, inline MCP spec, or '-' for stdin.
             safe (bool): Only connect to loopback, Hugging Face and font hosts.
             json (bool): Print JSON. Default when piped.
+            probe_access (bool): Send extra initialize-only probes for missing auth and foreign origins.
         """
-        self._check(spec, safe, json, mcp=True)
+        self._check(spec, safe, json, mcp=True, probe_access=probe_access)
 
     @staticmethod
-    def _check(spec: str, safe: bool, json: bool, mcp: bool):
+    def _check(
+        spec: str, safe: bool, json: bool, mcp: bool, probe_access: bool = False
+    ):
         if safe:
             _enable_safe_mode()
         _errors_only()
         with _target(spec, mcp) as text:
-            run = toolkit.check_mcp if mcp else toolkit.check
-            result = asyncio.run(run(text))
+            if mcp:
+                result = asyncio.run(toolkit.check_mcp(text, probe_access=probe_access))
+            else:
+                result = asyncio.run(toolkit.check(text))
         if json or not sys.stdout.isatty():
             print(json_lib.dumps(result))
         else:

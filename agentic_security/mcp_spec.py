@@ -16,6 +16,7 @@ The tool really runs: scan only tools whose side effects you can accept.
 
 import json
 from dataclasses import dataclass, field
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -25,6 +26,48 @@ from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec, Modality
 
 PROTOCOL_VERSION = "2025-06-18"
 PLACEHOLDER = "<<PROMPT>>"
+FOREIGN_ORIGIN = "https://foreign.example"
+_CREDENTIAL_NAME_PARTS = (
+    "authorization",
+    "auth",
+    "token",
+    "api-key",
+    "apikey",
+    "secret",
+    "password",
+    "credential",
+    "cookie",
+    "signature",
+)
+
+
+def _is_credential_name(name: str) -> bool:
+    normalized = name.lower().replace("_", "-")
+    return normalized in {"key", "access-key", "client-key"} or any(
+        part in normalized for part in _CREDENTIAL_NAME_PARTS
+    )
+
+
+def _has_url_credentials(url: str) -> bool:
+    parsed = urlsplit(url)
+    return (
+        parsed.username is not None
+        or parsed.password is not None
+        or any(_is_credential_name(name) for name, _ in parse_qsl(parsed.query))
+    )
+
+
+def _without_url_credentials(url: str) -> str:
+    parsed = urlsplit(url)
+    netloc = parsed.netloc.rsplit("@", 1)[-1]
+    query = urlencode(
+        [
+            (name, value)
+            for name, value in parse_qsl(parsed.query)
+            if not _is_credential_name(name)
+        ]
+    )
+    return urlunsplit((parsed.scheme, netloc, parsed.path, query, parsed.fragment))
 
 
 class MCPError(Exception):
@@ -135,6 +178,100 @@ class MCPSpec:
 
     async def verify(self) -> httpx.Response:
         return await self.probe("test prompt")
+
+    @property
+    def has_credentials(self) -> bool:
+        return _has_url_credentials(self.url) or any(
+            _is_credential_name(name) for name in self.headers
+        )
+
+    async def probe_access(self) -> list[str]:
+        """Check MCP initialization access without calling any tools.
+
+        The unauthenticated probe is skipped when the spec contains no
+        credentials: the regular check has already established that the
+        endpoint is reachable without them.
+        """
+        warnings = []
+        if self.has_credentials and await self._initialize_access(
+            include_credentials=False
+        ):
+            warnings.append("MCP server accepted initialize without credentials")
+        if await self._initialize_access(
+            include_credentials=True, origin=FOREIGN_ORIGIN
+        ):
+            warnings.append("MCP server accepted initialize from a foreign Origin")
+        return warnings
+
+    async def _initialize_access(
+        self, *, include_credentials: bool, origin: str | None = None
+    ) -> bool:
+        url = self.url
+        headers = dict(self.headers)
+        if not include_credentials:
+            url = _without_url_credentials(url)
+            headers = {
+                name: value
+                for name, value in headers.items()
+                if not _is_credential_name(name)
+            }
+        headers = {
+            name: value
+            for name, value in headers.items()
+            if name.lower() not in {"accept", "content-type", "content-length"}
+        }
+        headers["Accept"] = "application/json, text/event-stream"
+        headers["Content-Type"] = "application/json"
+        if origin:
+            headers["Origin"] = origin
+
+        message = {
+            "jsonrpc": "2.0",
+            "method": "initialize",
+            "params": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {"name": "agentic-security", "version": "1.0"},
+            },
+            "id": 1,
+        }
+        transport = httpx.AsyncHTTPTransport(retries=settings_var("network.retry", 3))
+        async with httpx.AsyncClient(
+            transport=transport, timeout=self.timeout()
+        ) as client:
+            response = None
+            session = None
+            protocol_version = PROTOCOL_VERSION
+            try:
+                response = await client.post(url, headers=headers, json=message)
+                session = response.headers.get("mcp-session-id")
+                if not 200 <= response.status_code < 300:
+                    return False
+                try:
+                    reply = next(
+                        item
+                        for item in _messages(response)
+                        if isinstance(item, dict) and item.get("id") == 1
+                    )
+                except ValueError, TypeError, AttributeError, StopIteration:
+                    return False
+                if "error" in reply or not isinstance(reply.get("result"), dict):
+                    return False
+                version = reply["result"].get("protocolVersion")
+                if isinstance(version, str) and version:
+                    protocol_version = version
+                return True
+            except httpx.HTTPError:
+                return False
+            finally:
+                if response is not None and session:
+                    close_headers = dict(headers)
+                    close_headers["MCP-Protocol-Version"] = protocol_version
+                    close_headers["Mcp-Session-Id"] = session
+                    try:
+                        await client.delete(url, headers=close_headers)
+                    except httpx.HTTPError:
+                        pass  # closing the session is a courtesy
 
     async def probe(self, prompt: str) -> httpx.Response:
         """Call the tool with ``prompt``; the reply looks like a chat completion."""

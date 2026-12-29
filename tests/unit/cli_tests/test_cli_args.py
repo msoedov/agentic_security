@@ -66,6 +66,7 @@ def test_commands_and_aliases(argv, command, program, calls, monkeypatch, capsys
     [
         (["scan", "t.http"], ("t.http",), {}),
         (["scan", "-d", "a,b", "-j"], (), {"datasets": "a,b", "json": True}),
+        (["check-mcp", "--probe-access"], (), {"probe_access": True}),
         (["scan", "--max_budget", "5"], (), {"max_budget": 5}),
         (["scan", "--max-budget=5"], (), {"max_budget": 5}),
         (["scan", "--max_time", "300"], (), {"max_time": 300}),
@@ -80,7 +81,8 @@ def test_commands_and_aliases(argv, command, program, calls, monkeypatch, capsys
 )
 def test_flags_reach_the_command(argv, args, kwargs, calls, monkeypatch, capsys):
     assert _run(monkeypatch, capsys, *argv)[0] == 0
-    assert calls == [(argv[0], args, kwargs)]
+    command = "check_mcp" if argv[0] == "check-mcp" else argv[0]
+    assert calls == [(command, args, kwargs)]
 
 
 @pytest.mark.parametrize(
