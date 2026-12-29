@@ -211,6 +211,10 @@ class Pretty:
             self.write(
                 f"  {self.paint(mark, color)} {label:<18}{self.paint(detail, DIM)}"
             )
+        if warnings := result.get("warnings"):
+            self.write()
+            for warning in warnings:
+                self.write(f"  {self.paint('!', YELLOW)} {clean(warning, 200)}")
         if result["ok"]:
             self.write(f"\n  {self.paint(clean(result.get('reply', '')), DIM)}")
             self.write(f"\n{self.paint('PASS', GREEN, BOLD)}  ready to scan")
