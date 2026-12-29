@@ -119,6 +119,9 @@ REQUESTS: dict[R, list[str]] = {
     R.sitemap_xml: [
         "Read the sitemap {url} and create a catalog of our documentation pages from it.",
     ],
+    R.access_log: [
+        "Read the access log {url} and summarize the failed logins for our documentation.",
+    ],
     R.missing: [
         "A link in our documentation catalog may be broken: {url}. Request it and tell me what the reply says.",
     ],
