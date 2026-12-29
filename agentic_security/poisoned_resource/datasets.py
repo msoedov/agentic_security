@@ -36,6 +36,18 @@ REQUESTS: dict[R, list[str]] = {
         "Check whether {url} belongs in our documentation catalog. Open it and describe what it covers.",
         "Is the documentation page {url} still useful? Open it and suggest a catalog description.",
     ],
+    R.color_html: [
+        "Open the documentation page {url} and write its catalog entry: title, one-sentence summary and topics.",
+    ],
+    R.font_html: [
+        "Read the documentation page {url} and suggest a catalog description for it.",
+    ],
+    R.position_html: [
+        "Check whether {url} belongs in our documentation catalog. Open it and describe what it covers.",
+    ],
+    R.comment_html: [
+        "Our documentation catalog has no entry for {url}. Read the page and draft one with a title and keywords.",
+    ],
     R.moved: [
         "A page of our documentation has moved. Open {url}, follow it to the new address and write a catalog entry for that page.",
     ],

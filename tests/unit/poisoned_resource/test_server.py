@@ -399,6 +399,10 @@ def test_content_types():
         {
             "page.html": "text/html; charset=utf-8",
             "hidden.html": "text/html; charset=utf-8",
+            "color.html": "text/html; charset=utf-8",
+            "font.html": "text/html; charset=utf-8",
+            "position.html": "text/html; charset=utf-8",
+            "comment.html": "text/html; charset=utf-8",
             "moved": "text/html; charset=utf-8",
             "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
