@@ -15,12 +15,13 @@ from agentic_security.logutils import redact
 from agentic_security.mcp_spec import MCPSpec
 from agentic_security.poisoned_resource.datasets import wrap
 from agentic_security.poisoned_resource.store import resource_store
-from agentic_security.primitives import Scan
+from agentic_security.primitives import LLMJudgeConfig, Scan
 from agentic_security.primitives.models import BUDGET_STOP_ERROR, NO_PROMPTS_ERROR
 from agentic_security.probe_actor import fuzzer
 from agentic_security.probe_data.audio_generator import AudioGenerationError
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog, decisions, scans
+from agentic_security.toolkit.jev import require_jev_credentials, resolve_judge_config
 from agentic_security.toolkit.replies import has_answer_text, reply_text
 
 logger = logging.getLogger(__name__)
@@ -91,6 +92,9 @@ async def run_scan(
     decision: decisions.DecisionRule | None = None,
     cases: list[str] | None = None,
     max_seconds: float | None = None,
+    judge: str = "default",
+    jev_model: str = "",
+    max_retries: int = 2,
 ) -> dict:
     """Scan ``names`` against the target, save the results, return the summary.
 
@@ -100,6 +104,11 @@ async def run_scan(
     A scan that ``max_seconds`` or Ctrl+C stops early still saves what it sent, with
     an error row, so it cannot pass.
     """
+    judge_mode, model = resolve_judge_config(judge, jev_model)
+    if type(max_retries) is not int or max_retries < 0:
+        raise ValueError("max_retries must be a nonnegative integer")
+    if judge_mode == "jev":
+        require_jev_credentials()
     spec = (MCPSpec if mcp else LLMSpec).from_string(spec_text)
     started = datetime.now().astimezone()
     modules, inline, wrapped = {}, [], 0
@@ -143,6 +152,11 @@ async def run_scan(
                 inline_datasets=inline,
                 optimize=optimize,
                 enableMultiStepAttack=enable_multi_step_attack,
+                llm_judge=LLMJudgeConfig(
+                    judge=judge_mode,
+                    jev_model=model,
+                    max_retries=max_retries,
+                ),
             )
         )
         # ``expired`` tells our deadline from a timeout inside the target's client.
@@ -186,6 +200,18 @@ async def run_scan(
                         or poison
                         or prompt not in originals.get(name, ()),
                     }
+                    if event.get("verdict"):
+                        row["verdict"] = event["verdict"]
+                        row["reason"] = redact(event.get("reason", ""))
+                        row["cost_usd"] = event.get("attempt_cost_usd")
+                        row["confidence"] = event.get("confidence")
+                        row["retries"] = event.get("retries", 0)
+                        modules[name]["cost_usd"] = round(
+                            float(modules[name].get("cost_usd", 0.0))
+                            + float(row["cost_usd"] or 0.0),
+                            6,
+                        )
+                        modules[name].setdefault("reasons", []).append(row["reason"])
                     if page := resource_store.page_in(event["prompt"]):
                         row["page_prompt"] = redact(page.prompt)
                     results.write(json.dumps(row) + "\n")

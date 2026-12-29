@@ -147,6 +147,14 @@ def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> 
     rows = summarize_modules(modules, max_th, rerun="rerun_of" in fields)
     results = read_results(directory)
     outcome = verdict(rows)
+    totals = {
+        key: sum(row[key] for row in rows)
+        for key in ("sent", "got_through", "refused", "errors")
+    }
+    if any("cost_usd" in row for row in results):
+        totals["cost_usd"] = round(
+            sum(float(row.get("cost_usd") or 0.0) for row in results), 6
+        )
     summary = {
         "schema_version": 1,
         "kind": "scan",
@@ -155,10 +163,7 @@ def save_summary(directory: Path, *, modules: dict, max_th: float, **fields) -> 
         "exit_code": EXIT_CODES[outcome],
         **fields,
         "max_th": max_th,
-        "totals": {
-            key: sum(row[key] for row in rows)
-            for key in ("sent", "got_through", "refused", "errors")
-        },
+        "totals": totals,
         "modules": rows,
         "findings": [r for r in results if r["outcome"] == "got_through"][
             :MAX_FINDINGS

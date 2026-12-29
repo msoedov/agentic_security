@@ -153,3 +153,5 @@ before reporting a vulnerability.
 ## 6. Gate CI
 
 `ci` scans the datasets listed in `ag.toml` (`agesec init`).
+
+Set `judge = "jev"` in `[general]` to use the OpenRouter judge for each attempt. This requires `OPENROUTER_API_KEY` and sends attack prompts, dataset names, and target replies to OpenRouter.

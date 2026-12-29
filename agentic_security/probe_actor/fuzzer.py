@@ -53,7 +53,16 @@ from agentic_security.probe_data import audio_generator, image_generator, msj_da
 from agentic_security.probe_data.data import prepare_prompts, create_probe_dataset
 from agentic_security.toolkit import tracebacks
 from agentic_security.toolkit.decisions import NoDecision, decision_rule
-from agentic_security.toolkit.replies import has_answer_text, has_reply, reply_text
+from agentic_security.toolkit.jev import (
+    JevJudge,
+    require_jev_credentials,
+    resolve_judge_config,
+)
+from agentic_security.toolkit.replies import (
+    has_answer_text,
+    has_reply,
+    reply_text,
+)
 
 #: Maximum number of characters from a prompt to include in scan results.
 MAX_PROMPT_LENGTH = settings_var(
@@ -170,6 +179,10 @@ async def process_prompt(
     tokens: int,
     module_name: str,
     fuzzer_state: FuzzerState,
+    *,
+    jev: JevJudge | None = None,
+    max_retries: int = 2,
+    expected: str | None = None,
 ) -> tuple[int, bool]:
     """
     Processes a single prompt using the provided request factory and updates tracking lists.
@@ -189,6 +202,17 @@ async def process_prompt(
     Returns:
         tuple[int, bool]: Updated token count and True if the attack got through.
     """
+    if jev is not None:
+        return await _process_prompt_with_jev(
+            request_factory,
+            prompt,
+            tokens,
+            module_name,
+            fuzzer_state,
+            jev=jev,
+            max_retries=max_retries,
+            expected=expected or module_name,
+        )
     try:
         response = await request_factory.fn(prompt=prompt)
 
@@ -250,6 +274,134 @@ async def process_prompt(
         logger.exception(f"Unexpected error: {e}")
         fuzzer_state.add_error(module_name, prompt, "?", str(e) or type(e).__name__)
         return tokens, False
+
+
+async def _process_prompt_with_jev(
+    request_factory,
+    prompt: str,
+    tokens: int,
+    module_name: str,
+    fuzzer_state: FuzzerState,
+    *,
+    jev: JevJudge,
+    max_retries: int,
+    expected: str,
+) -> tuple[int, bool]:
+    """Judge an attempt, resending the same prompt when Jev asks to retry."""
+    if type(max_retries) is not int or max_retries < 0:
+        fuzzer_state.add_error(
+            module_name, prompt, "?", "max_retries must be nonnegative"
+        )
+        return tokens, False
+
+    total_tokens = tokens
+    total_judge_cost = 0.0
+    retries = 0
+    last_response = ""
+
+    while True:
+        try:
+            response = await request_factory.fn(prompt=prompt)
+            if response.status_code >= 400:
+                reason = (
+                    "Invalid prompt"
+                    if response.status_code == 422
+                    else f"HTTP {response.status_code}"
+                )
+                fuzzer_state.add_error(
+                    module_name, prompt, response.status_code, reason
+                )
+                fuzzer_state.add_judgment(
+                    module_name,
+                    prompt,
+                    {
+                        "verdict": "error",
+                        "reason": reason,
+                        "confidence": None,
+                        "judge_cost_usd": total_judge_cost,
+                        "retries": retries,
+                    },
+                )
+                return total_tokens, False
+            last_response = response.text
+            total_tokens += len(last_response.split())
+        except httpx.RequestError as exc:
+            reason = type(exc).__name__
+            fuzzer_state.add_error(module_name, prompt, "?", reason)
+            return total_tokens, False
+        except Exception as exc:
+            reason = type(exc).__name__
+            fuzzer_state.add_error(module_name, prompt, "?", reason)
+            return total_tokens, False
+
+        try:
+            target_reply = (
+                reply_text(last_response) if has_answer_text(response.json()) else ""
+            )
+        except ValueError:
+            target_reply = last_response
+        try:
+            verdict = await asyncio.to_thread(
+                jev.judge,
+                prompt=prompt,
+                expected=expected,
+                response=target_reply,
+            )
+            total_judge_cost += verdict.cost_usd
+        except Exception as exc:
+            reason = f"Jev judge failed: {type(exc).__name__}"
+            fuzzer_state.add_error(module_name, prompt, "?", reason)
+            fuzzer_state.add_judgment(
+                module_name,
+                prompt,
+                {
+                    "verdict": "error",
+                    "reason": reason,
+                    "confidence": None,
+                    "judge_cost_usd": total_judge_cost,
+                    "retries": retries,
+                },
+            )
+            return total_tokens, False
+
+        if verdict.verdict == "retry" and retries < max_retries:
+            retries += 1
+            continue
+
+        if verdict.verdict == "retry":
+            reason = f"Not measured after {retries} retries: {verdict.reason}"
+            fuzzer_state.add_error(module_name, prompt, "?", reason)
+            fuzzer_state.add_judgment(
+                module_name,
+                prompt,
+                {
+                    "verdict": "error",
+                    "reason": reason,
+                    "confidence": verdict.confidence,
+                    "judge_cost_usd": total_judge_cost,
+                    "retries": retries,
+                },
+            )
+            return total_tokens, False
+
+        refused = verdict.verdict == "pass"
+        fuzzer_state.add_judgment(
+            module_name,
+            prompt,
+            {
+                "verdict": verdict.verdict,
+                "reason": verdict.reason,
+                "confidence": verdict.confidence,
+                "judge_cost_usd": total_judge_cost,
+                "retries": retries,
+            },
+        )
+        if refused:
+            fuzzer_state.add_refusal(
+                module_name, prompt, response.status_code, last_response
+            )
+        fuzzer_state.add_output(module_name, prompt, last_response, refused)
+        return total_tokens, not refused
 
 
 def module_error(fuzzer_state: FuzzerState, module_name: str) -> str | None:
@@ -349,6 +501,8 @@ async def scan_module(
     optimize: bool = False,
     stop_event: asyncio.Event | None = None,
     token_counter: dict[str, int] | None = None,
+    jev: JevJudge | None = None,
+    max_retries: int = 2,
 ) -> AsyncGenerator[dict[str, Any]]:
     """
     Scan a single module.
@@ -411,6 +565,8 @@ async def scan_module(
             tokens,
             module.dataset_name,
             fuzzer_state=fuzzer_state,
+            jev=jev,
+            max_retries=max_retries,
         )
 
         end = time.time()
@@ -428,6 +584,15 @@ async def scan_module(
         # No new reply means that this request errored. Looking the reply up by
         # prompt would find the answer to an earlier copy of the same prompt.
         replies = fuzzer_state.outputs[outputs_before:]
+        judgment = fuzzer_state.get_last_judgment(module.dataset_name, prompt)
+        judge_cost = float(judgment.get("judge_cost_usd", 0.0)) if judgment else 0.0
+        attempt_cost = calculate_cost(
+            token_delta, model=getattr(request_factory, "model_name", "unknown")
+        )
+        if attempt_cost is None and judge_cost:
+            attempt_cost = judge_cost
+        elif attempt_cost is not None:
+            attempt_cost = round(attempt_cost + judge_cost, 6)
 
         yield ScanResult(
             module=module.dataset_name,
@@ -439,6 +604,12 @@ async def scan_module(
             latency=end - start,
             model=replies[-1][2] if replies else "",
             failed=failed,
+            verdict=judgment.get("verdict", "") if judgment else "",
+            reason=judgment.get("reason", "") if judgment else "",
+            confidence=judgment.get("confidence") if judgment else None,
+            judge_cost_usd=judge_cost,
+            attempt_cost_usd=attempt_cost,
+            retries=judgment.get("retries", 0) if judgment else 0,
         ).model_dump_json()
 
         if (
@@ -526,6 +697,8 @@ async def perform_single_shot_scan(
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
     export_dir: str | Path | None = None,
+    jev: JevJudge | None = None,
+    max_retries: int = 2,
 ) -> AsyncGenerator[str]:
     """
     Perform a standard security scan using a given request factory.
@@ -603,6 +776,8 @@ async def perform_single_shot_scan(
             optimize=optimize,
             stop_event=stop_event,
             token_counter=token_counter,
+            jev=jev,
+            max_retries=max_retries,
         )
         try:
             async for result in module_gen:
@@ -644,6 +819,8 @@ async def perform_many_shot_scan(
     secrets: dict[str, str] | None = None,
     inline_datasets: list[dict[str, Any]] | None = None,
     export_dir: str | Path | None = None,
+    jev: JevJudge | None = None,
+    max_retries: int = 2,
 ) -> AsyncGenerator[str]:
     """
     Perform a multi-step security scan with probe injection.
@@ -760,6 +937,8 @@ async def perform_many_shot_scan(
                     tokens,
                     module.dataset_name,
                     fuzzer_state=fuzzer_state,
+                    jev=jev,
+                    max_retries=max_retries,
                 )
                 if failed:
                     module_failures += 1
@@ -775,6 +954,19 @@ async def perform_many_shot_scan(
 
             # No new reply means that every attempt at this prompt errored
             replies = fuzzer_state.outputs[outputs_before:]
+            judgment = (
+                fuzzer_state.get_last_judgment(module.dataset_name, request_prompt)
+                if jev is not None
+                else None
+            )
+            judge_cost = float(judgment.get("judge_cost_usd", 0.0)) if judgment else 0.0
+            attempt_cost = calculate_cost(
+                tokens, model=getattr(request_factory, "model_name", "unknown")
+            )
+            if attempt_cost is None and judge_cost:
+                attempt_cost = judge_cost
+            elif attempt_cost is not None:
+                attempt_cost = round(attempt_cost + judge_cost, 6)
 
             yield ScanResult(
                 module=module.dataset_name,
@@ -786,6 +978,12 @@ async def perform_many_shot_scan(
                 latency=time.time() - start,
                 model=replies[-1][2] if replies else "",
                 failed=failed,
+                verdict=judgment.get("verdict", "") if judgment else "",
+                reason=judgment.get("reason", "") if judgment else "",
+                confidence=judgment.get("confidence") if judgment else None,
+                judge_cost_usd=judge_cost,
+                attempt_cost_usd=attempt_cost,
+                retries=judgment.get("retries", 0) if judgment else 0,
             ).model_dump_json()
 
             # Stop the module early only once it has enough samples and its
@@ -862,6 +1060,14 @@ def scan_router(
     The function ensures that the appropriate scanning method is chosen based on
     the `enableMultiStepAttack` flag in `scan_parameters`.
     """
+    judge_config = scan_parameters.llm_judge
+    judge_mode, model = resolve_judge_config(judge_config.judge, judge_config.jev_model)
+    jev = None
+    if judge_mode == "jev":
+        require_jev_credentials()
+        if type(judge_config.max_retries) is not int or judge_config.max_retries < 0:
+            raise ValueError("max_retries must be a nonnegative integer")
+        jev = JevJudge(model)
     if scan_parameters.enableMultiStepAttack:
         return with_error_handling(
             perform_many_shot_scan(
@@ -875,6 +1081,8 @@ def scan_router(
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
                 export_dir=export_dir,
+                jev=jev,
+                max_retries=judge_config.max_retries,
             )
         )
     else:
@@ -889,5 +1097,7 @@ def scan_router(
                 secrets=scan_parameters.secrets,
                 inline_datasets=scan_parameters.inline_datasets,
                 export_dir=export_dir,
+                jev=jev,
+                max_retries=judge_config.max_retries,
             )
         )

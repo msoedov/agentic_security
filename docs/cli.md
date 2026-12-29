@@ -205,8 +205,13 @@ cat target.http | ag scan --datasets prompt-injection,data-leak
 | `--sarif` | none | Also writes the findings as SARIF 2.1.0 to this file, only when every dataset was measured. Refer to [SARIF for code scanning](ci_cd.md#sarif-for-code-scanning). |
 | `--sarif_location` | `target.http` | The file that the SARIF findings point at. |
 | `--failed` | none | Sends only the attacks that got through a saved scan: its ID, or `latest`. Refer to [Retest the attacks that got through](#retest-the-attacks-that-got-through). |
+| `--judge` | `default` | Scores each attempt with the local refusal classifier, or `jev` for the OpenRouter judge. |
+| `--jev_model` | none | OpenRouter model id. Setting it enables `jev`. |
+| `--max_retries` | `2` | Maximum resends of the same prompt when Jev returns `retry`. |
 
 In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
+
+Jev judging requires `OPENROUTER_API_KEY`. It sends the attack prompt, dataset name, and target reply to OpenRouter. A failed or malformed judge response is recorded as an error and never falls back to local refusal matching.
 
 ### Retest the attacks that got through
 

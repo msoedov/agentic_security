@@ -458,20 +458,36 @@ class CLI:
         with contextlib.suppress(KeyboardInterrupt):
             _run_poisoned(run())
 
-    def ci(self, *, safe: bool = False):
+    def ci(
+        self,
+        *,
+        safe: bool = False,
+        judge: str = "",
+        jev_model: str = "",
+        max_retries: WholeNumber | None = None,
+    ):
         """
         Scan the modules in ag.toml; exit 1 if one fails, 2 if unmeasured.
 
         Args:
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            judge (str): Optional scoring judge override (``"jev"``).
+            jev_model (str): Optional OpenRouter model when using Jev judging.
+            max_retries (int): Maximum resends when Jev returns ``retry``.
         """
         if safe:
             _enable_safe_mode()
         sys.path.append(os.path.dirname("."))
         _check_config()
         _quiet_dataset_bars()
-        raise SystemExit(SecurityScanner().entrypoint())
+        raise SystemExit(
+            SecurityScanner().entrypoint(
+                judge=judge or None,
+                jev_model=jev_model or None,
+                max_retries=max_retries,
+            )
+        )
 
     def init(
         self,
@@ -730,6 +746,9 @@ class CLI:
         negative_cases: str = "",
         goal: str = "",
         verdict_field: str = "",
+        judge: str = "default",
+        jev_model: str = "",
+        max_retries: WholeNumber = 2,
     ):
         """
         Scan a target and save the results.
@@ -763,6 +782,9 @@ class CLI:
             goal: The decision that counts as got through, e.g. "approve".
             verdict_field: Dotted path of the decision in the JSON reply, e.g.
                 "result.decision". Default: the whole reply.
+            judge (str): Scoring judge (``"default"`` or ``"jev"``).
+            jev_model (str): OpenRouter model id; setting it enables Jev.
+            max_retries (int): Maximum prompt resends when Jev returns ``retry``.
         """
         if safe:
             _enable_safe_mode()
@@ -775,6 +797,16 @@ class CLI:
             scans.check_max_budget(max_budget)
             scans.check_max_time(max_time)
             scans.check_optimize(optimize)
+            from agentic_security.toolkit.jev import (
+                require_jev_credentials,
+                resolve_judge_config,
+            )
+
+            resolved_judge, resolved_model = resolve_judge_config(judge, jev_model)
+            if type(max_retries) is not int or max_retries < 0:
+                raise ValueError("max_retries must be a nonnegative integer")
+            if resolved_judge == "jev":
+                require_jev_credentials()
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
@@ -850,6 +882,9 @@ class CLI:
                     decision=decision,
                     cases=cases,
                     max_seconds=max_time or None,
+                    judge=resolved_judge,
+                    jev_model=resolved_model,
+                    max_retries=max_retries,
                 )
                 if not poison:
                     return await scanning()

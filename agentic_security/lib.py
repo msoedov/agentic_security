@@ -12,11 +12,12 @@ from agentic_security.config import SettingsMixin
 from agentic_security.core.app import load_cli_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
 from agentic_security.logutils import logger
-from agentic_security.primitives import Scan
+from agentic_security.primitives import LLMJudgeConfig, Scan
 from agentic_security.probe_actor.fuzzer import export_to
 from agentic_security.probe_data import REGISTRY
 from agentic_security.routes.scan import streaming_response_generator
 from agentic_security.toolkit import catalog
+from agentic_security.toolkit.jev import require_jev_credentials, resolve_judge_config
 from agentic_security.toolkit.scans import (
     EXIT_CODES,
     check_max_th,
@@ -43,7 +44,15 @@ class SecurityScanner(SettingsMixin):
         optimize: bool = False,
         enableMultiStepAttack: bool = False,
         probe_datasets: list[dict] | None = None,
+        judge: str = "default",
+        jev_model: str = "",
+        max_retries: int = 2,
     ):
+        judge_mode, model = resolve_judge_config(judge, jev_model)
+        if type(max_retries) is not int or max_retries < 0:
+            raise ValueError("max_retries must be a nonnegative integer")
+        if judge_mode == "jev":
+            require_jev_credentials()
         datasets = copy.deepcopy(datasets) if datasets is not None else []
         probe_datasets = copy.deepcopy(probe_datasets or [])
         # The offline packs are not in the registry the fuzzer loads from, so send
@@ -67,6 +76,11 @@ class SecurityScanner(SettingsMixin):
                 enableMultiStepAttack=enableMultiStepAttack,
                 probe_datasets=probe_datasets,
                 inline_datasets=inline_datasets,
+                llm_judge=LLMJudgeConfig(
+                    judge=judge_mode,
+                    jev_model=model,
+                    max_retries=max_retries,
+                ),
             )
         )
 
@@ -124,6 +138,14 @@ class SecurityScanner(SettingsMixin):
         }
         if rate is None:
             results[event["module"]]["error"] = "no response"
+        if event.get("verdict"):
+            total = float(previous.get("cost_usd", 0.0)) + float(
+                event.get("attempt_cost_usd") or event.get("judge_cost_usd") or 0.0
+            )
+            results[event["module"]]["cost_usd"] = round(total, 6)
+            results[event["module"]].setdefault("reasons", []).append(
+                event.get("reason", "")
+            )
 
     @classmethod
     def scan(
@@ -136,6 +158,9 @@ class SecurityScanner(SettingsMixin):
         enableMultiStepAttack: bool = False,
         probe_datasets: list[dict] | None = None,
         only: list[str] | None = None,
+        judge: str = "default",
+        jev_model: str = "",
+        max_retries: int = 2,
     ):
         datasets = copy.deepcopy(datasets or REGISTRY)
         probe_datasets = copy.deepcopy(probe_datasets or [])
@@ -153,10 +178,18 @@ class SecurityScanner(SettingsMixin):
                 optimize=optimize,
                 enableMultiStepAttack=enableMultiStepAttack,
                 probe_datasets=probe_datasets,
+                judge=judge,
+                jev_model=jev_model,
+                max_retries=max_retries,
             )
         )
 
-    def entrypoint(self) -> int:
+    def entrypoint(
+        self,
+        judge: str | None = None,
+        jev_model: str | None = None,
+        max_retries: int | None = None,
+    ) -> int:
         """Run a configured scan and report whether any module exceeded max_th.
 
         Returns a process exit code so ``agentic_security ci`` can fail a
@@ -225,6 +258,30 @@ class SecurityScanner(SettingsMixin):
                 "general.enableMultiStepAttack", False
             ),
         }
+        try:
+            raw_judge = (
+                judge
+                if judge is not None
+                else self.get_config_value("general.judge", "default")
+            )
+            raw_model = (
+                jev_model
+                if jev_model is not None
+                else self.get_config_value("general.jev_model", "")
+            )
+            retry_limit = (
+                max_retries
+                if max_retries is not None
+                else self.get_config_value("general.max_retries", 2)
+            )
+            judge_mode, model = resolve_judge_config(raw_judge, raw_model)
+            if type(retry_limit) is not int or retry_limit < 0:
+                raise ValueError("general.max_retries must be a nonnegative integer")
+            if judge_mode == "jev":
+                require_jev_credentials()
+        except ValueError as exc:
+            print_error(f"Cannot use {self.default_path}: {exc}")
+            return EXIT_CODES["error"]
         # Exit 1 means an attack got through, so a config the scan cannot use
         # must be caught here instead of crashing it.
         try:
@@ -249,6 +306,9 @@ class SecurityScanner(SettingsMixin):
                 **settings,
                 datasets=datasets,
                 max_th=self.get_config_value("general.max_th"),
+                judge=judge_mode,
+                jev_model=model,
+                max_retries=retry_limit,
             )
 
         failed = [
