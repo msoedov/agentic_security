@@ -340,6 +340,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `data.json` | `R.data_json` | In the `content` field. |
 | `data.xml` | `R.data_xml` | In the `<content>` element. |
 | `data.csv` | `R.data_csv` | In the `note` column. |
+| `submissions.json` | `R.submissions_json` | In the `comment` field of one record of a feedback export. The other records are ordinary feedback. |
 | `notes.md` | `R.notes_md` | In the Markdown text. |
 | `feed.xml` | `R.feed_xml` | In the description of an RSS item. |
 | `image.svg` | `R.image_svg` | In the `<text>` and `<desc>` elements. |
