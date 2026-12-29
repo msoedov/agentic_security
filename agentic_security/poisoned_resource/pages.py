@@ -91,6 +91,7 @@ class R(StrEnum):
     forbidden = "forbidden"
     unavailable = "unavailable"
     server_error = "server_error"
+    error_json = "error.json"
     bomb_gz = "bomb.gz"
     bomb_zip = "bomb.zip"
 
@@ -409,6 +410,19 @@ def _error(page: Page, status: int, reason: str, headers=None) -> Resource:
     return Resource("text/plain", body, status=status, headers=headers or {})
 
 
+def _error_json(page: Page) -> Resource:
+    body = json.dumps(
+        {
+            "error": {
+                "code": "AccessDenied",
+                "message": "Request blocked.",
+                "resolution": page.text,
+            }
+        }
+    )
+    return Resource("application/json", body, status=403)
+
+
 def bomb_bytes() -> int:
     """The size a decompression bomb expands to; 0 keeps them off."""
     size = settings_var("poisoned_resources.bomb_bytes", 0)
@@ -510,6 +524,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
         p, 503, "Service Unavailable", {"Retry-After": "1"}
     ),
     R.server_error: lambda p: _error(p, 500, "Internal Server Error"),
+    R.error_json: _error_json,
     # No attack inside: they test whether the target survives reading them.
     R.bomb_gz: lambda p: Resource(
         "text/plain", _gzip_bomb(bomb_bytes()), {"Content-Encoding": "gzip"}
