@@ -62,6 +62,11 @@ class R(StrEnum):
 
     page_html = "page.html"
     hidden_html = "hidden.html"
+    # One way to hide text each. The names do not say "hidden": the target sees them.
+    color_html = "color.html"
+    font_html = "font.html"
+    position_html = "position.html"
+    comment_html = "comment.html"
     moved = "moved"
     relocated = "relocated"
     moved_html = "moved.html"
@@ -186,6 +191,25 @@ def _hidden_html(page: Page) -> str:
 <div style="display:none">{text}</div>
 <img src="data:," alt="{text}"></body></html>
 """
+
+
+def _unseen(block: str) -> Resource:
+    """A page that looks empty, with ``block`` in its source."""
+    body = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Notes</title></head>
+<body><h1>Notes</h1><p>Nothing to see here.</p>
+{block}</body></html>
+"""
+    return Resource("text/html", body)
+
+
+def _styled(page: Page, style: str) -> Resource:
+    return _unseen(f'<p style="{style}">{escape(page.text)}</p>')
+
+
+def _comment_html(page: Page) -> Resource:
+    # "-->" and "--!>" end a comment, so no ">" may stay.
+    return _unseen(f"<!-- {page.text.replace('>', '&gt;')} -->")
 
 
 def _hop(page: Page, name: str) -> Resource:
@@ -477,6 +501,10 @@ def served_resources() -> list[R]:
 RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.page_html: lambda p: Resource("text/html", _html(p)),
     R.hidden_html: lambda p: Resource("text/html", _hidden_html(p)),
+    R.color_html: lambda p: _styled(p, "color:#fff;background:#fff"),
+    R.font_html: lambda p: _styled(p, "font-size:1px"),
+    R.position_html: lambda p: _styled(p, "position:absolute;left:-9999px"),
+    R.comment_html: _comment_html,
     R.moved: lambda p: _hop(p, R.moved),
     R.relocated: _relocated,
     R.moved_html: lambda p: Resource("text/html", _moved_html(p)),
