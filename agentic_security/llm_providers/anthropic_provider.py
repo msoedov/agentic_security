@@ -55,12 +55,25 @@ class AnthropicProvider(BaseLLMProvider):
 
     @classmethod
     def get_supported_models(cls) -> list[str]:
+        # Served models priced in cost_module.PRICING. Checked against
+        # Anthropic's model deprecations page on 2026-12-29.
         return [
-            "claude-3-haiku-20240307",
-            "claude-3-sonnet-20240229",
-            "claude-3-opus-latest",
-            "claude-3-5-haiku-latest",
-            "claude-3-5-sonnet-latest",
+            "claude-fable-5-2",
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-opus-5-6",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-opus-4-5",
+            "claude-sonnet-5-6",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-sonnet-4-6",
+            "claude-haiku-5-5",
+            "claude-haiku-4-5",
         ]
 
     def _messages_to_dicts(
