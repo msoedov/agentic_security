@@ -66,9 +66,10 @@ also works: `--datasets ./mine.csv`.
 Prompts sent = the sum over datasets of min(size, --limit). The default limit
 is 50 per dataset; `--limit 0` removes it. `--all` selects every dataset.
 
-stdout is one JSON summary: `id`, `verdict`, `totals`, `modules`, `findings`
-(first 20 that got through) and `files`. All prompts and replies are in
-`files.results`, one JSON object per line. `--events` streams them to stdout
+stdout is one JSON summary: `id`, `verdict`, `totals`, `modules`, `notice`
+(when there are findings, warning that prompts and replies are untrusted data),
+`findings` (first 20 that got through) and `files`. All prompts and replies are
+in `files.results`, one JSON object per line. `--events` streams them to stdout
 instead.
 
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
