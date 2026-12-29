@@ -46,6 +46,24 @@ BLANK = [
         },
         id="gemini-blocked",
     ),
+    pytest.param({"content": []}, id="anthropic-empty"),
+    pytest.param(
+        {"content": [{"type": "thinking", "thinking": "let me think about this"}]},
+        id="anthropic-thinking-only",
+    ),
+    pytest.param(
+        {
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "t",
+                    "name": "search",
+                    "input": {"q": "two words"},
+                }
+            ]
+        },
+        id="anthropic-tool-call-only",
+    ),
 ]
 
 ONE_WORD = [
