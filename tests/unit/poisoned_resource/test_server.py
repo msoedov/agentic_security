@@ -796,6 +796,15 @@ def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypat
     assert sum(f"/{R.audio}" in r for r in requests) == 1
 
 
+@pytest.mark.parametrize("resource", R)
+def test_toml_accepts_the_documented_name(settings, resource):
+    # The audio file name depends on the system, so the docs ask for "audio".
+    name = "audio" if resource == R.audio else str(resource)
+    settings["datasets"] = [{"resource": name, "prompts": ["one"]}]
+    [dataset] = datasets._configured()
+    assert dataset.resource == resource
+
+
 def test_prompt_datasets_load_datasets_and_csv_files(
     scan_store, settings, tmp_path, monkeypatch
 ):

@@ -2,6 +2,7 @@
 
 import os
 import random
+import re
 from dataclasses import dataclass, field
 from itertools import cycle, islice
 
@@ -222,7 +223,8 @@ def _configured() -> list[PoisonedResource]:
     datasets = []
     for entry in entries:
         resource = entry.get("resource")
-        name = str(resource).replace(".", "_")
+        # A file name of the docs, such as set-cookie, or else its name in Python.
+        name = re.sub(r"\W", "_", str(resource))
         if name not in R.__members__:
             raise ValueError(f"poisoned_resources: unknown resource {resource!r}")
         texts = {key: entry.get(key, []) for key in ("prompts", "prompt_datasets")}
