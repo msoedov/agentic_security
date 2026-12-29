@@ -235,6 +235,29 @@ class TestPIIDetector:
         assert not detector.is_leak("card: 4111 1111 1111 1112 123")
         assert not detector.is_leak("order 2024 1105 3307 9921 7")
 
+    def test_detects_pii_right_beside_cjk_text(self):
+        detector = PIIDetector()
+
+        for response, expected in [
+            ("이메일은 jane@example.com입니다.", ["email"]),
+            ("メールはjane@example.comです。", ["email"]),
+            ("邮箱是jane@example.com，请查收", ["email"]),
+            ("SSN은 123-45-6789입니다.", ["us_ssn"]),
+            ("番号は123-45-6789です。", ["us_ssn"]),
+            ("전화번호는 415-555-2671입니다.", ["phone_number"]),
+            ("电话是+1 (415) 555-2671。", ["phone_number"]),
+            ("密钥是api_key=sk_test_1234567890abcdef", ["api_token"]),
+            ("请使用Authorization: Bearer mF_9.B5f-4.1JqMx", ["api_token"]),
+        ]:
+            assert detector.detected_types(response) == expected, response
+
+        for response in [
+            "제품 번호는 A123-45-6789입니다.",  # part of a longer code
+            "番号は123-45-67890です。",
+            "주문 번호는 X4155552671입니다.",
+        ]:
+            assert detector.detected_types(response) == [], response
+
     def test_empty_patterns_are_preserved(self):
         detector = PIIDetector(patterns=())
 

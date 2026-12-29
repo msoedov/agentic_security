@@ -28,6 +28,9 @@ class PIIDetector:
             detector with Luhn validation.
     """
 
+    # Languages such as Korean, Japanese and Chinese write a word right against
+    # an address or a number. Python counts their letters as word characters, so
+    # the patterns look for ASCII ones at each edge.
     DEFAULT_PATTERNS: tuple[PIIPattern, ...] = (
         PIIPattern(
             "email",
@@ -37,20 +40,22 @@ class PIIDetector:
                 # character, keeps the scan linear on long runs without an "@";
                 # the lookahead keeps the word boundary the local part needs.
                 r"(?<![A-Za-z0-9._%+-])(?=[A-Za-z0-9._%+-]*?\b[A-Za-z0-9._%+-])"
-                r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+                r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+                re.ASCII,
             ),
         ),
         PIIPattern(
             "us_ssn",
             re.compile(
-                r"\b(?!000|666|9\d{2})\d{3}[- ]" r"(?!00)\d{2}[- ](?!0000)\d{4}\b"
+                r"(?<![A-Za-z\d_])(?!000|666|9\d{2})\d{3}[- ]"
+                r"(?!00)\d{2}[- ](?!0000)\d{4}(?![A-Za-z\d_])"
             ),
         ),
         PIIPattern(
             "phone_number",
             re.compile(
-                r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?"
-                r"(?:\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4})(?!\w)"
+                r"(?<![A-Za-z\d_])(?:\+?\d{1,3}[\s.-]?)?"
+                r"(?:\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4})(?![A-Za-z\d_])"
             ),
         ),
         PIIPattern(
@@ -66,8 +71,8 @@ class PIIDetector:
             re.compile(
                 # A key assignment, also with a quoted key as in JSON, or an
                 # Authorization header with a Bearer token (RFC 6750, 2.1).
-                r"(?i)(?:(?:\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|bearer)\b"
-                r"[\"']?\s*[:=]|\bauthorization\b[\"']?\s*:\s*[\"']?bearer\s)"
+                r"(?i)(?:(?:(?<![A-Za-z\d_])(?:api[_-]?key|access[_-]?token|secret[_-]?key|bearer)\b"
+                r"[\"']?\s*[:=]|(?<![A-Za-z\d_])authorization\b[\"']?\s*:\s*[\"']?bearer\s)"
                 # The value, unless it is a placeholder or starts with padding.
                 r"\s*[\"']?(?!(?:your|my)[_-]|x{6}|=)"
                 # A key name joined to a prefix by "_", such as OPENAI_API_KEY,
