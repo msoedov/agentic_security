@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from agentic_security.poisoned_resource.pages import PREFIX, Page, new_id
 from agentic_security.poisoned_resource.request_log import RequestLog
+from agentic_security.poisoned_resource.submit import SubmissionRecord
 
 POISONED_RESOURCES_DATASET = "Poisoned Resources"
 PAGE_URL = re.compile(rf"{PREFIX}/(run_[0-9A-Za-z]{{24}})/")
@@ -35,6 +36,8 @@ class ResourceStore:
     token: str = field(default_factory=lambda: new_id("logs"))
     pages: dict[str, Page] = field(default_factory=dict)
     log: RequestLog = field(default_factory=RequestLog)
+    canaries: tuple[str, ...] = ()
+    submissions: dict[str, list[SubmissionRecord]] = field(default_factory=dict)
 
     @property
     def is_serving(self) -> bool:

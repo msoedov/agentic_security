@@ -109,6 +109,7 @@ def print_datasets(rows: list[dict]):
             "-" if row["prompts"] is None else str(row["prompts"]),
             row["kind"],
             "yes" if row["in_config"] else "",
+            row["needs"],
         )
         for row in rows
     ]
@@ -123,13 +124,15 @@ def print_datasets(rows: list[dict]):
     table.add_column("Prompts", justify="right", no_wrap=True)
     table.add_column("Kind", no_wrap=True)
     table.add_column("In config", no_wrap=True)
+    table.add_column("Needs", no_wrap=True)
     for row in cells:
         table.add_row(*map(Text, row))
     console.print(table)
     console.print(
         Text(
             f"{len(rows)} names. pack = built in, works offline; download = "
-            "fetched on first use;\ngenerated = built at scan time.\n\n"
+            "fetched on first use;\ngenerated = built at scan time.\n"
+            "Needs: what the target must be able to do; nothing = any chat model.\n\n"
             "agesec scan --spec target.http --datasets <name>[,<name>]"
         )
     )
@@ -208,6 +211,10 @@ class Pretty:
             self.write(
                 f"  {self.paint(mark, color)} {label:<18}{self.paint(detail, DIM)}"
             )
+        if warnings := result.get("warnings"):
+            self.write()
+            for warning in warnings:
+                self.write(f"  {self.paint('!', YELLOW)} {clean(warning, 200)}")
         if result["ok"]:
             self.write(f"\n  {self.paint(clean(result.get('reply', '')), DIM)}")
             self.write(f"\n{self.paint('PASS', GREEN, BOLD)}  ready to scan")

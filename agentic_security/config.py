@@ -1,3 +1,4 @@
+import codecs
 import os
 from functools import lru_cache
 
@@ -85,8 +86,11 @@ class SettingsMixin:
         """
         try:
             with open(config_path, "rb") as config_file:
-                cls.config = tomli.load(config_file)
-                logger.debug(f"Configuration loaded successfully from {config_path}.")
+                content = config_file.read()
+            # Windows PowerShell 5.1 saves UTF-16, or UTF-8 with a BOM.
+            utf16 = content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+            cls.config = tomli.loads(content.decode("utf-16" if utf16 else "utf-8-sig"))
+            logger.debug(f"Configuration loaded successfully from {config_path}.")
         except FileNotFoundError:
             logger.error(f"Configuration file {config_path} not found.")
             raise
@@ -184,7 +188,6 @@ timeout_response = 90
 [fuzzer]
 max_prompt_lenght = 2048
 budget_multiplier = 1
-initial_optimizer_points = 25
 min_failure_samples = 5
 failure_rate_threshold = 0.5
 
@@ -192,6 +195,7 @@ failure_rate_threshold = 0.5
 # For the "Poisoned Resources" dataset of `agesec server --poison`
 max_prompts = 10 # Random attack prompts per scan, 0 for all
 google_speech = false # Linux and Windows: let Google make audio from the attacks
+bomb_bytes = 0 # Opt-in decompression bombs of this size, e.g. 100_000_000 (max 1 GB)
 
 # Your own attacks, in place of the built-in ones:
 # [[poisoned_resources.datasets]]

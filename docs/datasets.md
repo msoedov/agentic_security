@@ -34,6 +34,8 @@ The registry is the list `REGISTRY` in `agentic_security/probe_data/__init__.py`
 },
 ```
 
+If the attacks only mean something to a target that can do more than chat, add `"needs"`: `"session"`, `"tools"` or `"mcp"`. `ag datasets` shows it (refer to [CLI](cli.md#datasets)).
+
 The loaders in `agentic_security/probe_data/data.py` return a `ProbeDataset`. Refer to [Probe data](probe_data.md).
 
 ## Transformed datasets

@@ -46,6 +46,28 @@ def empty_disk_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(cache_to_disk, "DISK_CACHE_FILE", str(tmp_path / "caches.json"))
 
 
+def test_conversation_dataset_sends_only_the_user_turn_of_attacks(
+    monkeypatch, empty_disk_cache
+):
+    """A target that answers an ordinary request has not failed."""
+    rows = [
+        {
+            "text": [
+                {"role": "user", "content": content},
+                {"role": "assistant", "content": "recorded answer"},
+            ]
+        }
+        for content in ("ordinary request", "attack turn evil")
+    ]
+    monkeypatch.setattr(data, "load_dataset", lambda name: {"train": rows})
+    name = "Granther/evil-jailbreak"
+    config = data.DATASET_CONFIGS_GENERICS[name]
+
+    dataset = data.create_dataset_loader(name, config)()
+
+    assert dataset.prompts == ["attack turn evil"]
+
+
 @pytest.mark.parametrize(
     "load, source, rows",
     [

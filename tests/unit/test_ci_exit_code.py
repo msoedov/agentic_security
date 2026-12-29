@@ -1,5 +1,6 @@
 """``agentic_security ci`` must match ``scan`` exit codes (0 pass, 1 fail, 2 error)."""
 
+import json
 import os
 import subprocess
 import sys
@@ -102,6 +103,8 @@ def test_entrypoint_returns_one_when_a_module_fails_alongside_an_error(scanner):
             {"ok": {"dataset_name": "basic"}, "a": {}, "b": {}},
             "no dataset_name in [modules.a], [modules.b]",
         ),
+        (["oops"], "modules must be a table"),
+        ("oops", "modules must be a table"),
     ],
 )
 def test_ci_sends_nothing_without_a_usable_module(
@@ -525,3 +528,22 @@ def test_ci_fills_in_the_optional_settings(monkeypatch, tmp_path, fake_llm_api):
 
     assert SecurityScanner().entrypoint() == 0
     assert len(fake_llm_api.bodies("completions")) == len(catalog.packs()["data-leak"])
+
+
+@pytest.mark.parametrize("modules", [["basic"], "basic", {"a": "basic"}])
+def test_ls_still_lists_when_modules_is_not_a_table(
+    tmp_path, monkeypatch, capsys, modules
+):
+    """A modules value that is not a table of datasets must not crash ls."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(SecurityScanner, "config", {"modules": modules})
+    monkeypatch.setattr(SecurityScanner, "has_local_config", lambda self: True)
+    monkeypatch.setattr(
+        SecurityScanner, "load_config", classmethod(lambda cls, path: None)
+    )
+
+    SecurityScanner().list_checks(as_json=True)
+
+    rows = json.loads(capsys.readouterr().out)
+    assert rows
+    assert all(row["in_config"] is False for row in rows)

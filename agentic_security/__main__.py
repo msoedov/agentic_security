@@ -1,4 +1,5 @@
 import asyncio
+import codecs
 import contextlib
 import json as json_lib
 import logging
@@ -7,7 +8,7 @@ import sys
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cyclopts import App, CycloptsError, Parameter
 
@@ -35,7 +36,7 @@ lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
 lazy from agentic_security.poisoned_resource import server as poisoned
-lazy from agentic_security.poisoned_resource.pages import served_resources
+lazy from agentic_security.poisoned_resource.pages import bomb_bytes, served_resources
 lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
 lazy from agentic_security.poisoned_resource.store import resource_store
 lazy from agentic_security.primitives import Settings
@@ -56,11 +57,12 @@ Usage: agesec [COMMAND] [FLAGS]     With no command, starts the web UI.
 Start here
   setup      Add agent_instructions.md to your project (never overwrites)
   guide      Print those instructions
+  completion Print a shell completion script for zsh, bash or fish
 
 Scan
   check      Send one request: does the target work?
   check_mcp  The same for a tool on an MCP server; scan it with --mcp
-  datasets   What can be scanned (--search, --json); also: ls
+  datasets   What can be scanned (--search, --needs, --json); also: ls
   scan       Scan and save the results (--datasets, --limit); --failed latest
              sends only what got through last time
   scan --negative_cases bad.csv --goal approve
@@ -223,6 +225,11 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
 
 def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
     with _exit_2_on_error():
+        if bomb_bytes() and domain:
+            raise ValueError(
+                "decompression bombs are not served on a public domain: set "
+                "poisoned_resources.bomb_bytes = 0 to use --poison-domain"
+            )
         resource_store.base_url = poisoned.base_url(domain, port, host)
 
 
@@ -322,7 +329,10 @@ def _read_spec(spec: str) -> str:
             )
         return sys.stdin.read()
     if os.path.isfile(spec):
-        with open(spec, encoding="utf-8") as handle:
+        # Windows PowerShell saves UTF-16 by default.
+        with open(spec, "rb") as handle:
+            utf16 = handle.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+        with open(spec, encoding="utf-16" if utf16 else "utf-8") as handle:
             return handle.read()
     if len(spec.split()) == 1:
         raise ValueError(f"Spec file not found: {spec} (looked in {os.getcwd()})")
@@ -334,6 +344,9 @@ class CLI:
 
     Agents: run `agesec guide`. With no command, starts the web UI.
     """
+
+    def __init__(self, program: str = "agentic_security"):
+        self.program = program
 
     def server(
         self,
@@ -367,6 +380,7 @@ class CLI:
         _check_port(port)
         if safe:
             _enable_safe_mode()
+        _check_config()
         Settings.DISABLE_CHART = no_chart
         sys.path.append(os.path.dirname("."))
         setproctitle("agentic_security")
@@ -382,8 +396,14 @@ class CLI:
             with contextlib.suppress(KeyboardInterrupt):
                 _run_poisoned(run())
             return
+        # uvicorn adds its own Server header; the poisoned one must be the only one.
         config = uvicorn.Config(
-            app, port=port, host=host, log_level="info", reload=True
+            app,
+            port=port,
+            host=host,
+            log_level="info",
+            reload=True,
+            server_header=False,
         )
         server = uvicorn.Server(config)
         server.run()
@@ -524,16 +544,19 @@ class CLI:
         *,
         json: Annotated[bool, Parameter(alias="-j")] = False,
         search: str = "",
+        needs: Literal["nothing", "session", "tools", "mcp"] | None = None,
     ):
         """
         List the datasets you can scan (also: datasets).
 
         Args:
             search (str): Only names containing this text.
+            needs: Only datasets that need this of the target.
             json (bool): Print a JSON array.
         """
         sys.path.append(os.path.dirname("."))
-        SecurityScanner().list_checks(as_json=json, search=search)
+        _check_config()
+        SecurityScanner().list_checks(as_json=json, search=search, needs=needs)
 
     def report(
         self,
@@ -625,6 +648,15 @@ class CLI:
         guide = files("agentic_security.toolkit").joinpath("guide.md")
         print(guide.read_text("utf-8"))
 
+    def completion(self, shell: Literal["zsh", "bash", "fish"]):
+        """Print a shell completion script to stdout.
+
+        Args:
+            shell: The shell to print the script for: zsh, bash or fish.
+        """
+        app = _app(self.program)
+        print(app.generate_completion(shell=shell, prog_name=self.program))
+
     def check(
         self,
         spec: str = "-",
@@ -685,6 +717,7 @@ class CLI:
         events: bool = False,
         safe: bool = False,
         max_budget: WholeNumber = 1_000_000,
+        max_time: WholeNumber = 0,
         optimize: bool = False,
         enable_multi_step_attack: bool = False,
         mcp: bool = False,
@@ -714,6 +747,8 @@ class CLI:
             events (bool): Print one JSON line per prompt instead.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
+            max_time: Stop after this many seconds and save what was sent; 0 for
+                no limit. A scan stopped early exits 2 unless a dataset failed.
             mcp (bool): The spec names a tool on an MCP server.
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
@@ -740,6 +775,7 @@ class CLI:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
             scans.check_max_budget(max_budget)
+            scans.check_max_time(max_time)
             scans.check_optimize(optimize)
         except ValueError as exc:
             print_error(str(exc))
@@ -819,6 +855,7 @@ class CLI:
                     poison=poison,
                     decision=decision,
                     cases=cases,
+                    max_seconds=max_time or None,
                 )
                 if not poison:
                     return await scanning()
@@ -865,7 +902,7 @@ def _app(program: str) -> App:
         print_error=False,
         suppress_keyboard_interrupt=False,
     )
-    cli = CLI()
+    cli = CLI(program)
     for command in (
         cli.server,
         cli.ci,
@@ -876,6 +913,7 @@ def _app(program: str) -> App:
         cli.runs,
         cli.setup,
         cli.guide,
+        cli.completion,
         cli.check,
         cli.scan,
     ):

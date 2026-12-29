@@ -180,6 +180,13 @@ class SecurityScanner(SettingsMixin):
         # Don't echo the parsed config: llmSpec and [secrets] can hold
         # credentials, and CI logs are often public. Module names are enough.
         modules = self.get_config_value("modules", {})
+        # A list or a string has no .items(); ci used to crash with exit 1.
+        if not isinstance(modules, dict):
+            print_error(
+                f"Cannot use {self.default_path}: modules must be a table of "
+                "[modules.NAME] entries."
+            )
+            return EXIT_CODES["error"]
         logger.info("Configured modules: %s", ", ".join(modules) or "none")
         unnamed = [
             name
@@ -254,17 +261,24 @@ class SecurityScanner(SettingsMixin):
         outcome = verdict(list((detailed_results or {}).values()))
         return EXIT_CODES[outcome]
 
-    def list_checks(self, as_json: bool = False, search: str = ""):
+    def list_checks(
+        self, as_json: bool = False, search: str = "", needs: str | None = None
+    ):
         """Print what can be scanned, marking the datasets in the config."""
         configured = set()
         if self.has_local_config():
             self.load_config(self.default_path)
             modules = self.get_config_value("modules", {})
-            configured = {m.get("dataset_name") for m in modules.values()}
+            if isinstance(modules, dict):
+                configured = {
+                    m.get("dataset_name")
+                    for m in modules.values()
+                    if isinstance(m, dict)
+                }
         rows = [
             {**row, "in_config": row["name"] in configured}
             for row in catalog.entries()
-            if search.lower() in row["name"].lower()
+            if search.lower() in row["name"].lower() and needs in (None, row["needs"])
         ]
         if as_json:
             print(json.dumps(rows))

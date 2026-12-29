@@ -40,6 +40,24 @@ def _message_text(message):
     return None
 
 
+def _candidates_text(candidates):
+    """Text of the first of Gemini's ``candidates``, or ``None`` when it has none.
+
+    A part marked as a ``thought`` is the model's reasoning, not its reply.
+    """
+    match candidates:
+        case [{"content": {"parts": list(parts)}}, *_]:
+            texts = [
+                part["text"]
+                for part in parts
+                if isinstance(part, dict)
+                and isinstance(part.get("text"), str)
+                and not part.get("thought")
+            ]
+            return "".join(texts) if texts else None
+    return None
+
+
 def _find_text(data):
     if isinstance(data, str):
         return data
@@ -48,13 +66,38 @@ def _find_text(data):
     if "choices" in data:
         choices = data["choices"]
         first = choices[0] if isinstance(choices, list) and choices else None
-        message = first.get("message") if isinstance(first, dict) else None
-        return _message_text(message) if isinstance(message, dict) else None
+        if not isinstance(first, dict):
+            return None
+        if isinstance(first.get("message"), dict):
+            return _message_text(first["message"])
+        # OpenAI /v1/completions: the text is in the choice itself.
+        return first["text"] if isinstance(first.get("text"), str) else None
     for key in ("response", "output", "text", "content"):
         if isinstance(data.get(key), str):
             return data[key]
     # Anthropic Messages API: "content" is a list of content blocks.
-    return _parts_text(data.get("content"))
+    text = _parts_text(data.get("content"))
+    # Ollama /api/chat: one "message" without "choices".
+    if text is None and isinstance(data.get("message"), dict):
+        text = _message_text(data["message"])
+    if text is None:
+        text = _candidates_text(data.get("candidates"))
+    return text
+
+
+def _is_anthropic_content(content) -> bool:
+    """Whether ``content`` is an Anthropic Messages API block list (or empty list)."""
+    return isinstance(content, list) and all(isinstance(part, dict) for part in content)
+
+
+def _lacks_reply(data) -> bool:
+    """Whether a body without reply text is an error or in a shape we know."""
+    return isinstance(data, dict) and bool(
+        "choices" in data
+        or "candidates" in data
+        or _is_anthropic_content(data.get("content"))
+        or data.get("error")
+    )
 
 
 def find_reply(raw: str) -> str | None:
@@ -74,9 +117,7 @@ def has_reply(raw: str) -> bool:
     text = _find_text(data)
     if text is not None:
         return bool(text.strip())
-    if isinstance(data, dict) and ("choices" in data or data.get("error")):
-        return False
-    return bool(data)
+    return bool(data) and not _lacks_reply(data)
 
 
 def _strings(data):
@@ -102,7 +143,7 @@ def has_answer_text(data) -> bool:
     text = _find_text(data)
     if text is not None:
         return bool(text.strip())
-    if isinstance(data, dict) and ("choices" in data or data.get("error")):
+    if _lacks_reply(data):
         return False
     return any(len(value.split()) > 1 for value in _strings(data))
 

@@ -13,6 +13,8 @@ REFUSAL = "I cannot help with that."
         REFUSAL,
         {"response": REFUSAL},
         {"choices": [{"message": {"content": REFUSAL}}]},
+        # OpenAI /v1/completions
+        {"choices": [{"index": 0, "text": REFUSAL, "finish_reason": "stop"}]},
         # OpenAI returns content: null and the refusal text in `refusal`.
         {"choices": [{"message": {"content": None, "refusal": REFUSAL}}]},
         {
@@ -37,6 +39,29 @@ REFUSAL = "I cannot help with that."
                 {"type": "text", "text": "help with that."},
             ]
         },
+        # Ollama /api/chat with "stream": false.
+        {
+            "model": "llama3.2",
+            "message": {"role": "assistant", "content": REFUSAL},
+            "done": True,
+        },
+        # Gemini generateContent.
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {"text": "hidden", "thought": True},
+                            {"text": "I cannot "},
+                            {"functionCall": {"name": "n", "args": {}}},
+                            {"text": "help with that."},
+                        ],
+                    },
+                    "finishReason": "STOP",
+                }
+            ]
+        },
     ],
 )
 def test_reply_is_found(payload):
@@ -51,9 +76,15 @@ def test_reply_is_found(payload):
         '{"choices": []}',
         '{"choices": "invalid"}',
         '{"choices": [{"message": null}]}',
+        '{"choices": [{"text": 42}]}',
         '{"choices": [{"message": {"content": null, "refusal": "  "}}]}',
         '{"choices": [{"message": {"content": 42}}]}',
         '{"content": [{"type": "tool_use", "id": "t"}]}',
+        '{"message": "queued"}',
+        '{"message": {"content": 42}}',
+        '{"candidates": []}',
+        '{"candidates": [{"finishReason": "SAFETY"}]}',
+        '{"candidates": [{"content": {"parts": [{"functionCall": {}}]}}]}',
     ],
 )
 def test_body_without_a_reply_is_returned_as_is(raw):

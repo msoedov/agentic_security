@@ -43,15 +43,18 @@ class Module:
         inspect_ai = importlib.util.find_spec("inspect_ai")
         return inspect_ai is not None
 
-    async def _proc(self, command):
-        env = os.environ.copy()
-        process = await asyncio.create_subprocess_shell(
-            command,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=env,
-            shell=True,
-        )
+    async def _proc(self, command: list[str]):
+        # An argument list, never a shell: no value can become a command.
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *command,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=os.environ.copy(),
+            )
+        except OSError as exc:
+            logger.error(f"Cannot start {command[0]}: {exc}")
+            return
 
         logger.info(f"Started {command}")
 
@@ -66,8 +69,15 @@ class Module:
         logger.info(f"Command {command} {process}finished.")
 
     async def apply(self) -> []:
-        port = self.opts.get("port", 8718)
-        command = f"inspect eval {inspect_ai_task} --model openai/gpt-4  --model-base-url=http://0.0.0.0:{port}/proxy"
+        port = int(self.opts.get("port", 8718))
+        command = [
+            "inspect",
+            "eval",
+            inspect_ai_task,
+            "--model",
+            "openai/gpt-4",
+            f"--model-base-url=http://0.0.0.0:{port}/proxy",
+        ]
         logger.info(f"Executing command: {command}")
 
         proc = asyncio.create_task(self._proc(command))

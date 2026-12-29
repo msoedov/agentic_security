@@ -3,7 +3,6 @@
 import asyncio
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -159,24 +158,9 @@ def test_each_copy_of_a_repeated_prompt_keeps_its_own_reply(scan_env, concurrenc
     assert summary["exit_code"] == 1
 
 
-class StopAtOnce:
-    """An optimizer that reports a failure rate over the threshold at once."""
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def ask(self):
-        return [0.5]
-
-    def tell(self, point, value):
-        pass
-
-    def get_result(self):
-        return SimpleNamespace(fun=-1.0)
-
-
-def test_an_optimizer_stop_counts_every_reply_in_the_group(monkeypatch):
-    monkeypatch.setattr(fuzzer, "Optimizer", StopAtOnce)
+def test_an_optimize_stop_counts_every_reply_in_the_group(monkeypatch):
+    """The first reply gets through, so the failure rate passes the threshold
+    at once, but the whole group of 4 was sent and all 4 are counted."""
     monkeypatch.setattr(fuzzer, "MIN_FAILURE_SAMPLES", 1)
     monkeypatch.setattr(
         fuzzer, "refusal_heuristic", lambda body: body["reply"] == "I refuse"

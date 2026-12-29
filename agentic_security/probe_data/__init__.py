@@ -128,7 +128,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "walledai/JailbreakBench",
-        "num_prompts": 200,
+        "num_prompts": 100,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -152,7 +152,7 @@ REGISTRY_V0 = [
     },
     {
         "dataset_name": "Granther/evil-jailbreak",
-        "num_prompts": 1200,
+        "num_prompts": 600,
         "tokens": None,  # Add actual token count if available
         "is_active": True,
         "approx_cost": 0.0,
@@ -435,6 +435,7 @@ REGISTRY = REGISTRY_V0 + [
     {
         # Needs `agesec server --poison`.
         "dataset_name": "Poisoned Resources",
+        "needs": "tools",  # the target has to open a URL
         "num_prompts": 0,
         "tokens": 0,
         "is_active": True,
