@@ -25,3 +25,11 @@ def test_settings_var_reads_the_local_config_file(empty_dir):
     (empty_dir / "agentic_security.toml").write_text("[network]\nretry = 7\n")
 
     assert config.settings_var("network.retry", 3) == 7
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+def test_config_file_saved_by_powershell_is_read(encoding, empty_dir):
+    text = '[modules.mine]\r\ndataset_name = "café.csv"\r\n'
+    (empty_dir / "ag.toml").write_bytes(text.encode(encoding))
+
+    assert config.settings_var("modules.mine.dataset_name") == "café.csv"

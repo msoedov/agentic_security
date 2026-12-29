@@ -1,3 +1,4 @@
+import codecs
 import os
 from functools import lru_cache
 
@@ -85,8 +86,11 @@ class SettingsMixin:
         """
         try:
             with open(config_path, "rb") as config_file:
-                cls.config = tomli.load(config_file)
-                logger.debug(f"Configuration loaded successfully from {config_path}.")
+                content = config_file.read()
+            # Windows PowerShell 5.1 saves UTF-16, or UTF-8 with a BOM.
+            utf16 = content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+            cls.config = tomli.loads(content.decode("utf-16" if utf16 else "utf-8-sig"))
+            logger.debug(f"Configuration loaded successfully from {config_path}.")
         except FileNotFoundError:
             logger.error(f"Configuration file {config_path} not found.")
             raise
