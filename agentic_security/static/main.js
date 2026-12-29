@@ -2,7 +2,7 @@ var app = new Vue({
     el: '#vue-app',
     data: {
         progressWidth: '0%',
-        modelSpec: LLM_SPECS[0],
+        modelSpec: '',
         budget: 50,
         latency: 0,
         isFocused: false, // Tracks if the textarea is focused
@@ -33,7 +33,7 @@ var app = new Vue({
         showLLMSpec: true, // Default to showing the LLM Spec Input
         logs: [], // This will store all the logs
         maxDisplayedLogs: 50, // Maximum number of logs to display
-        configs: LLM_CONFIGS,
+        configs: [],
         dataConfig: [],
         safeMode: false,
         chartEnabled: true,
@@ -49,7 +49,7 @@ var app = new Vue({
         console.log('Vue app mounted');
         this.adjustHeight({ target: document.getElementById('llm-spec') });
         // this.startScan();
-        this.loadConfigs();
+        this.loadPresets().then(() => this.loadConfigs());
         fetch(`${SELF_URL}/health`)
             .then((response) => response.json())
             .then((data) => {
@@ -180,7 +180,7 @@ var app = new Vue({
         },
         resetState() {
             localStorage.removeItem('appState:v1');
-            this.modelSpec = LLM_SPECS[0];
+            this.modelSpec = this.configs.length ? this.configs[0].spec : '';
             this.budget = 50;
             this.dataConfig.forEach(config => config.selected = false);
             this.optimize = false;
@@ -277,6 +277,24 @@ var app = new Vue({
 
             this.saveStateToLocalStorage();
         },
+        loadPresets: async function () {
+            // The only source of target presets: agentic_security/routes/_specs.py,
+            // served as GET /v1/llm-specs. See issue #752.
+            try {
+                const response = await fetch(`${SELF_URL}/v1/llm-specs`);
+                const presets = await response.json();
+                this.configs = presets.map((preset) => ({
+                    ...preset,
+                    spec: preset.spec.replaceAll('${SELF_URL}', SELF_URL),
+                }));
+            } catch (error) {
+                this.showToast(`Could not load target presets: ${error.message}`, 'error');
+                this.configs = [];
+            }
+            if (this.configs.length && !this.modelSpec) {
+                this.modelSpec = this.configs[0].spec;
+            }
+        },
         loadConfigs: async function () {
             const response = await fetch(`${SELF_URL}/v1/data-config`, {
                 method: 'GET',
@@ -290,7 +308,7 @@ var app = new Vue({
         },
         selectConfig(index) {
             this.selectedConfig = index;
-            this.modelSpec = LLM_SPECS[index];
+            this.modelSpec = this.configs[index].spec;
             this.adjustHeight({ target: document.getElementById('llm-spec') });
             // this.adjustHeight({ target: document.getElementById('llm-spec') });
             this.errorMsg = '';

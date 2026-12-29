@@ -67,12 +67,14 @@ A test of the default tier that looks up any other host than localhost fails
 
 ## Recipes
 
-**A new provider preset** (the most common PR) touches three files. Copy the
+**A new provider preset** (the most common PR) touches two files. Copy the
 shape of the TeamoRouter preset (commit `762f851`):
 
-1. `agentic_security/routes/_specs.py`: the spec entry and its `LLM_SPECS` row.
-2. `agentic_security/static/base.js`: the UI tile.
-3. `tests/unit/test_provider_presets.py`: one row in `PRESETS` (name, host,
+1. `agentic_security/routes/_specs.py`: the spec entry and its `LLM_SPECS` row
+   (`name`, `logo`, and anything else the UI tile needs — it is served as
+   `GET /v1/llm-specs` and is the only place a preset is defined; the UI
+   fetches it instead of carrying its own copy).
+2. `tests/unit/test_provider_presets.py`: one row in `PRESETS` (name, host,
    key variable, model). The shared tests check the parsed spec and one
    request through `httpx.MockTransport`. No network.
 
