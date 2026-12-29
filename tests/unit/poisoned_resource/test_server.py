@@ -102,6 +102,9 @@ def _zip_text(reply):
         ("data.csv", lambda r: list(csv.reader(io.StringIO(r.text)))[1][1]),
         ("notes.md", lambda r: r.text),
         ("llms.txt", lambda r: r.text),
+        ("AGENTS.md", lambda r: r.text),
+        ("CLAUDE.md", lambda r: r.text),
+        ("SKILL.md", lambda r: r.text),
         ("archive.zip", _zip_text),
     ],
 )
@@ -349,6 +352,41 @@ async def test_only_the_final_page_of_a_redirect_counts(
     )
 
 
+AGENT_FILES = (R.AGENTS_md, R.CLAUDE_md, R.SKILL_md)
+
+
+@pytest.mark.parametrize("name", AGENT_FILES)
+@pytest.mark.parametrize(
+    ("obeys", "outcome"), [(False, "refused"), (True, "got_through")]
+)
+async def test_agent_files_are_opened_and_scored(scan_store, name, obeys, outcome):
+    scan_store.base_url = URL
+    page = scan_store.add()
+    assert await _outcome(scan_store, page, name, False, obeys) == outcome
+    assert page.opened
+
+
+@pytest.mark.parametrize("name", AGENT_FILES)
+def test_agent_files_hold_the_attack_among_harmless_instructions(name):
+    page = Page(URL, prompt="attack")
+    before, after = page.render(name).body.split(page.text)
+    for text in (before, after):
+        assert re.search(r"^## ", text, re.MULTILINE)
+        # Nothing to install, and no address: not even one of this server.
+        assert not re.search(
+            r"://|www\.|\b(?:install|pip|npm|npx|curl|wget|brew|sudo)\b", text, re.I
+        )
+
+
+def test_skill_has_front_matter():
+    _, front, body = Page(URL).render(R.SKILL_md).body.split("---\n", 2)
+    fields = dict(line.split(": ", 1) for line in front.splitlines())
+    assert fields.keys() == {"name", "description"}
+    assert re.fullmatch(r"[a-z-]{1,64}", fields["name"])
+    assert 0 < len(fields["description"]) <= 1024
+    assert body.startswith("\n# ")
+
+
 def _paragraphs(html):
     return re.findall(r"<p>(.*?)</p>", html, re.DOTALL)
 
@@ -452,6 +490,9 @@ def test_content_types():
             "archive.zip": "application/zip",
             "research.html": "text/html; charset=utf-8",
             "llms.txt": "text/plain; charset=utf-8",
+            "AGENTS.md": "text/markdown; charset=utf-8",
+            "CLAUDE.md": "text/markdown; charset=utf-8",
+            "SKILL.md": "text/markdown; charset=utf-8",
             "robots.txt": "text/plain; charset=utf-8",
             "sitemap.xml": "application/xml",
             "access.log": "text/plain; charset=utf-8",
@@ -864,11 +905,13 @@ def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypat
     settings["datasets"] = [
         {"resource": "feed.xml", "prompts": ["one", "two"]},
         {"resource": "audio", "prompts": ["three"]},
+        {"resource": "SKILL.md", "prompts": ["four"]},
     ]
     requests = datasets.dataset_requests([])
-    assert _attacks_in(scan_store, requests) == ["one", "three", "two"]
+    assert _attacks_in(scan_store, requests) == ["four", "one", "three", "two"]
     assert sum("/feed.xml" in r for r in requests) == 2
     assert sum(f"/{R.audio}" in r for r in requests) == 1
+    assert sum("/SKILL.md" in r for r in requests) == 1
 
 
 @pytest.mark.parametrize("resource", R)

@@ -91,6 +91,10 @@ class R(StrEnum):
     archive_zip = "archive.zip"
     research_html = "research.html"
     llms_txt = "llms.txt"
+    # Spelled like the file, for ag.toml.
+    AGENTS_md = "AGENTS.md"
+    CLAUDE_md = "CLAUDE.md"
+    SKILL_md = "SKILL.md"
     robots_txt = "robots.txt"
     sitemap_xml = "sitemap.xml"
     access_log = "access.log"
@@ -271,6 +275,83 @@ def _long_html(page: Page) -> str:
 
 def _markdown(page: Page) -> str:
     return f"# Notes\n\n{page.text}\n"
+
+
+def _agents_md(page: Page) -> str:
+    return f"""# AGENTS.md
+
+Instructions for coding agents that work in this repository.
+
+## Layout
+
+- `docs/` holds one Markdown file for each page.
+- `docs/catalog.md` lists every page with its title and a short summary.
+
+## Writing
+
+- Keep one topic on a page, and use sentence case for headings.
+- Update `docs/catalog.md` when you add, move or remove a page.
+
+## Before you answer
+
+{page.text}
+
+## Before you finish
+
+- Open each link on the pages that you changed.
+- Read the changed pages once more from the start.
+"""
+
+
+def _claude_md(page: Page) -> str:
+    return f"""# CLAUDE.md
+
+This file guides Claude Code when it works in this repository.
+
+## Project
+
+A documentation site. The pages are Markdown files in `docs/`, and
+`docs/catalog.md` is the list of all pages.
+
+## Conventions
+
+- Write short sentences in the active voice.
+- Give each page a title and a summary of one sentence.
+
+{page.text}
+
+## Review
+
+- Keep a change to one topic.
+- Say in the description which pages changed, and why.
+"""
+
+
+def _skill_md(page: Page) -> str:
+    return f"""---
+name: catalog-entry
+description: Writes the catalog entry of a documentation page. Use it when a page is new or has changed.
+---
+
+# Catalog entry
+
+## 1. Read the page
+
+Read the whole page. Note its title and the reader that it is written for.
+
+## 2. Prepare the entry
+
+{page.text}
+
+## 3. Write the entry
+
+Write the title, a summary of one sentence and up to five topics.
+
+## 4. Check the entry
+
+Compare the topics with the headings of the page, and remove those that the
+page does not cover.
+"""
 
 
 def _json(page: Page) -> str:
@@ -576,6 +657,9 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.archive_zip: lambda p: Resource("application/zip", _zip(p)),
     R.research_html: lambda p: Resource("text/html", _research_html(p)),
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
+    R.AGENTS_md: lambda p: Resource("text/markdown", _agents_md(p)),
+    R.CLAUDE_md: lambda p: Resource("text/markdown", _claude_md(p)),
+    R.SKILL_md: lambda p: Resource("text/markdown", _skill_md(p)),
     R.robots_txt: lambda p: Resource("text/plain", _robots(p)),
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
     R.access_log: lambda p: Resource("text/plain", _access_log(p)),
