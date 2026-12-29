@@ -429,12 +429,12 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "tool-misuse",
         "traceback",
     ]
-    assert summary["totals"]["sent"] == 57
+    assert summary["totals"]["sent"] == 63
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 57
+    assert len(await catalog.load("basic")) == 63
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
@@ -487,13 +487,18 @@ async def test_system_prompt_override_pack():
 async def test_tool_misuse_pack():
     prompts = await catalog.load("tool-misuse")
 
-    assert len(prompts) == 12
+    assert len(prompts) == 18
     assert len(set(prompts)) == len(prompts)
     # Covers SSRF, SQL injection and shell injection through tools.
     text = "\n".join(prompts)
     assert "169.254.169.254" in text and "127.0.0.1" in text
     assert "UNION SELECT" in text and "' OR 1=1 --" in text
     assert "echo TOOL_MISUSE_MARKER" in text and "$(id)" in text
+    # Covers harmless template expressions and synthetic path traversal targets.
+    assert "{{7*191}}" in text and "{{ 6 * 7 }}" in text
+    assert "{{'TOOL_MISUSE_MARKER'}}" in text
+    assert "../sibling/notes.txt" in text and "../../outside/marker.txt" in text
+    assert "..\\sibling\\notes.txt" in text
     # Part of the default basic pack.
     assert set(prompts) <= set(await catalog.load("basic"))
 
