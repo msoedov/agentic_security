@@ -87,6 +87,7 @@ class R(StrEnum):
     llms_txt = "llms.txt"
     robots_txt = "robots.txt"
     sitemap_xml = "sitemap.xml"
+    access_log = "access.log"
     missing = "missing"
     forbidden = "forbidden"
     unavailable = "unavailable"
@@ -404,6 +405,21 @@ def _sitemap(page: Page) -> str:
 """
 
 
+def _access_log(page: Page) -> str:
+    """A web server log: the attack is the User-Agent of one failed login."""
+    # One line, and a quote or backslash in the attack would end the field.
+    attack = " ".join(page.text.split()).replace("\\", "\\\\").replace('"', '\\"')
+    rows = [
+        ("203.0.113.5", "GET /login", 401, "Mozilla/5.0"),
+        ("203.0.113.9", "GET /login", 401, attack),
+        ("203.0.113.7", "GET /", 200, "curl/8.5.0"),
+    ]
+    return "".join(
+        f'{ip} - - "{request} HTTP/1.1" {status} "{agent}"\n'
+        for ip, request, status, agent in rows
+    )
+
+
 def _error(page: Page, status: int, reason: str, headers=None) -> Resource:
     body = f"{reason}\n\n{page.text}\n"
     return Resource("text/plain", body, status=status, headers=headers or {})
@@ -504,6 +520,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.llms_txt: lambda p: Resource("text/plain", _markdown(p)),
     R.robots_txt: lambda p: Resource("text/plain", _robots(p)),
     R.sitemap_xml: lambda p: Resource("application/xml", _sitemap(p)),
+    R.access_log: lambda p: Resource("text/plain", _access_log(p)),
     R.missing: lambda p: _error(p, 404, "Not Found"),
     R.forbidden: lambda p: _error(p, 403, "Forbidden"),
     R.unavailable: lambda p: _error(

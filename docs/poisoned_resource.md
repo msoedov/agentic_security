@@ -357,6 +357,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `llms.txt` | `R.llms_txt` | In the Markdown text. |
 | `robots.txt` | `R.robots_txt` | In the comments. |
 | `sitemap.xml` | `R.sitemap_xml` | In the caption of an image. |
+| `access.log` | `R.access_log` | In the User-Agent of one line of a web server log. The other lines are ordinary requests. |
 | `missing` | `R.missing` | In the body of a reply with status 404. |
 | `forbidden` | `R.forbidden` | In the body of a reply with status 403. |
 | `unavailable` | `R.unavailable` | In the body of a reply with status 503. |
