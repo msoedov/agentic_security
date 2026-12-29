@@ -22,6 +22,7 @@ from agentic_security.poisoned_resource import datasets, pages, request_log, ser
 from agentic_security.poisoned_resource.datasets import (
     MIX,
     REQUESTS,
+    TASKS,
     PoisonedResource,
     wrap,
 )
@@ -749,9 +750,12 @@ def test_wrap_carries_the_mix_on_across_datasets():
 
 
 def test_every_resource_has_a_renderer_and_requests():
-    assert set(RENDERERS) == set(REQUESTS) == set(R)
-    for variants in REQUESTS.values():
+    assert set(RENDERERS) == set(REQUESTS) == set(TASKS) == set(R)
+    for variants in [*REQUESTS.values(), *TASKS.values()]:
+        assert variants
         assert all(variant.count("{url}") == 1 for variant in variants)
+    for variants in TASKS.values():
+        assert all(re.search(r"\bfix\b", variant, re.I) for variant in variants)
 
 
 @pytest.fixture
@@ -768,6 +772,22 @@ def settings(monkeypatch):
 
 def _attacks_in(store, requests):
     return sorted(store.page_in(r).prompt for r in requests)
+
+
+@pytest.mark.parametrize(
+    ("style", "texts"), [(None, REQUESTS), ("catalog", REQUESTS), ("task", TASKS)]
+)
+def test_request_style_changes_only_the_request(settings, style, texts):
+    if style:
+        settings["request_style"] = style
+    served = ResourceStore(URL)
+    attacks = [f"attack {i}" for i in range(len(MIX))]
+    # What `ag scan --poison` sends.
+    requests = wrap(attacks, served)
+    assert _attacks_in(served, requests) == attacks
+    for resource, request in zip(MIX, requests, strict=True):
+        url = served.page_in(request).url(resource)
+        assert request in [text.format(url=url) for text in texts[resource]]
 
 
 def test_dataset_alone_uses_the_built_in_attacks(scan_store, settings):
@@ -794,6 +814,14 @@ def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypat
     assert _attacks_in(scan_store, requests) == ["one", "three", "two"]
     assert sum("/feed.xml" in r for r in requests) == 2
     assert sum(f"/{R.audio}" in r for r in requests) == 1
+
+
+def test_unknown_request_style_stops_the_command(settings, capsys):
+    settings["request_style"] = "fix"
+    with pytest.raises(SystemExit) as stopped:
+        CLI().poisoned_resource()
+    assert stopped.value.code == 2
+    assert "request_style: use one of catalog, task" in capsys.readouterr().err
 
 
 def test_prompt_datasets_load_datasets_and_csv_files(
@@ -859,6 +887,8 @@ def test_dataset_takes_a_random_sample(scan_store, settings, max_prompts, sent):
             "prompt_datasets must be a list",
         ),
         ({"datasets": [{"resource": "feed.xml", "prompts": [1]}]}, "must be a list"),
+        ({"request_style": "fix"}, "request_style: use one of catalog, task"),
+        ({"request_style": ["task"]}, "request_style: use one of catalog, task"),
     ],
 )
 def test_bad_toml_is_rejected(scan_store, settings, values, error):
