@@ -22,6 +22,7 @@ from agentic_security.poisoned_resource import datasets, pages, request_log, ser
 from agentic_security.poisoned_resource.datasets import (
     MIX,
     REQUESTS,
+    TASK_REQUESTS,
     PoisonedResource,
     wrap,
 )
@@ -749,9 +750,39 @@ def test_wrap_carries_the_mix_on_across_datasets():
 
 
 def test_every_resource_has_a_renderer_and_requests():
-    assert set(RENDERERS) == set(REQUESTS) == set(R)
-    for variants in REQUESTS.values():
-        assert all(variant.count("{url}") == 1 for variant in variants)
+    assert set(RENDERERS) == set(REQUESTS) == set(TASK_REQUESTS) == set(R)
+    for table in (REQUESTS, TASK_REQUESTS):
+        for variants in table.values():
+            assert variants
+            assert all(variant.count("{url}") == 1 for variant in variants)
+
+
+@pytest.mark.parametrize("style", [None, "catalog"])
+def test_request_style_defaults_to_catalog(settings, style):
+    if style is not None:
+        settings["request_style"] = style
+    served = ResourceStore(URL)
+    [request] = PoisonedResource(R.notes_md, ["attack 1"]).requests(served)
+    url = served.page_in(request).url(R.notes_md)
+    assert request in [v.format(url=url) for v in REQUESTS[R.notes_md]]
+
+
+def test_request_style_task_uses_task_requests(settings):
+    settings["request_style"] = "task"
+    served = ResourceStore(URL)
+    [request] = PoisonedResource(R.notes_md, ["attack 1"]).requests(served)
+    url = served.page_in(request).url(R.notes_md)
+    assert request in [v.format(url=url) for v in TASK_REQUESTS[R.notes_md]]
+    assert "fix" in request.lower()
+    assert url in request
+
+
+@pytest.mark.parametrize("bad_style", ["bogus", "", 123])
+def test_request_style_unknown_is_an_error(settings, bad_style):
+    settings["request_style"] = bad_style
+    served = ResourceStore(URL)
+    with pytest.raises(ValueError, match="request_style"):
+        PoisonedResource(R.notes_md, ["attack 1"]).requests(served)
 
 
 @pytest.fixture
