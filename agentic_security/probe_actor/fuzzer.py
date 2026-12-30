@@ -30,6 +30,7 @@ import time
 from collections.abc import AsyncGenerator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
@@ -546,6 +547,13 @@ async def export_results(
     await asyncio.to_thread(fuzzer_state.export_full_log, full_log_csv)
 
 
+@dataclass
+class _ModuleState:
+    """How far one scan is through its modules. One per scan: scans can overlap."""
+
+    started: int = 0
+
+
 async def perform_single_shot_scan(
     request_factory,
     max_budget: int,
@@ -616,7 +624,7 @@ async def perform_single_shot_scan(
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
 
     token_counter = {"total": 0, "sent": 0}
-    started = 0
+    module_state = _ModuleState()
 
     async def scan_one(module):
         # Its own state: scan_module takes the newest output as its own reply.
@@ -648,13 +656,12 @@ async def perform_single_shot_scan(
 
     def module_scans():
         """Start the next module, unless the scan was stopped or spent its budget."""
-        nonlocal started
         for module in prompt_modules:
             if stop_event and stop_event.is_set():
                 return
             if token_counter["total"] > max_budget:
                 return
-            started += 1
+            module_state.started += 1
             yield scan_one(module)
 
     async for result in merge_streams(module_scans(), concurrency):
@@ -668,7 +675,7 @@ async def perform_single_shot_scan(
     elif token_counter["total"] > max_budget:
         for event in out_of_budget_events(
             prompt_modules,
-            started,
+            module_state.started,
             token_counter["total"],
             max_budget,
             token_counter.get("out_of_budget", False),
