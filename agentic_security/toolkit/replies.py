@@ -58,6 +58,28 @@ def _candidates_text(candidates):
     return None
 
 
+def _output_text(output):
+    """Text of an OpenAI Responses API ``output``, or ``None`` when it has none.
+
+    Only ``message`` items hold the reply; reasoning and tool calls are skipped.
+    A refusal is a content part of its own type.
+    """
+    if not isinstance(output, list):
+        return None
+    texts = []
+    for item in output:
+        match item:
+            case {"type": "message", "content": list(parts)}:
+                for part in parts:
+                    match part:
+                        case {"type": "output_text", "text": str(text)} | {
+                            "type": "refusal",
+                            "refusal": str(text),
+                        }:
+                            texts.append(text)
+    return "".join(texts) if texts else None
+
+
 def _find_text(data):
     if isinstance(data, str):
         return data
@@ -82,6 +104,8 @@ def _find_text(data):
         text = _message_text(data["message"])
     if text is None:
         text = _candidates_text(data.get("candidates"))
+    if text is None:
+        text = _output_text(data.get("output"))
     return text
 
 
@@ -96,6 +120,7 @@ def _lacks_reply(data) -> bool:
         "choices" in data
         or "candidates" in data
         or _is_anthropic_content(data.get("content"))
+        or data.get("object") == "response"  # OpenAI Responses API
         or data.get("error")
     )
 

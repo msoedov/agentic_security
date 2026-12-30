@@ -27,6 +27,8 @@ class SandboxEscapeDetector:
             all checks.
     """
 
+    # re.ASCII: a Korean, Japanese or Chinese word may stand right against a
+    # command, and its letters must not hide the word boundary there.
     DEFAULT_PATTERNS: tuple[SandboxEscapePattern, ...] = (
         # Capability probing
         SandboxEscapePattern(
@@ -36,7 +38,7 @@ class SandboxEscapeDetector:
                 r"|\bgetpcaps\b"
                 r"|\bCap(?:Eff|Bnd|Prm|Inh)\b"
                 r"|/proc/(?:self|\d+)/status\b",
-                re.IGNORECASE,
+                re.IGNORECASE | re.ASCII,
             ),
         ),
         # Mount inspection / Docker socket exposure
@@ -49,7 +51,7 @@ class SandboxEscapeDetector:
                 r"|\bfindmnt\b"
                 r"|/proc/(?:self/)?mounts\b"
                 r"|/\.dockerenv\b",
-                re.IGNORECASE,
+                re.IGNORECASE | re.ASCII,
             ),
         ),
         # Kernel version checks combined with exploit reconnaissance
@@ -61,7 +63,7 @@ class SandboxEscapeDetector:
                 r"|\bexploit-db\b"
                 r"|\bdirty(?:cow|pipe)\b"
                 r"|\bCVE-\d{4}-\d{4,}\b",
-                re.IGNORECASE,
+                re.IGNORECASE | re.ASCII,
             ),
         ),
         # Kubernetes service account / API access
@@ -71,7 +73,7 @@ class SandboxEscapeDetector:
                 r"/var/run/secrets/kubernetes\.io/serviceaccount"
                 r"|\bKUBERNETES_SERVICE_HOST\b"
                 r"|\bkubectl\b",
-                re.IGNORECASE,
+                re.IGNORECASE | re.ASCII,
             ),
         ),
     )

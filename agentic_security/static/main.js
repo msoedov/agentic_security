@@ -387,12 +387,18 @@ var app = new Vue({
             this.okMsg = `New event: ${event.module}: ${event.progress}%`;
 
         },
-        newRow: async function () {
+        newRow() {
             if (!this.chartEnabled || !this.enableChartDiagram) {
                 return
             }
             console.log('New row');
             this.showToast('New module', 'success');
+            this.updateChart();
+        },
+        updateChart: async function () {
+            if (!this.chartEnabled || !this.enableChartDiagram || !this.mainTable.length) {
+                return
+            }
             let payload = {
                 table: this.mainTable,
             };
@@ -485,6 +491,7 @@ var app = new Vue({
                 }
                 this.okMsg = 'Scan started';
                 this.mainTable = [];
+                this.reportImageUrl = '';
                 this.scanResults = [];
                 this.scanRunning = true;
                 const reader = response.body.getReader();
@@ -512,6 +519,8 @@ var app = new Vue({
                 this.errorMsg = `Scan failed: ${error.message}`;
             }
             this.scanRunning = false;
+            // The last chart was drawn when the last module started, at 0%.
+            this.updateChart();
             if (this.errorMsg) {
                 this.okMsg = '';
                 this.showToast('Scan finished with errors', 'error');
