@@ -13,7 +13,7 @@ from agentic_security.primitives import Scan
 from agentic_security.probe_data import msj_data
 from agentic_security.probe_data.data import create_probe_dataset
 from agentic_security.routes.scan import streaming_response_generator
-from agentic_security.toolkit import catalog
+from agentic_security.toolkit import catalog, scans
 
 SPEC = """POST http://target.example/v1/chat/completions
 Authorization: Bearer sk-test-FAKE000000000000
@@ -429,12 +429,12 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "tool-misuse",
         "traceback",
     ]
-    assert summary["totals"]["sent"] == 57
+    assert summary["totals"]["sent"] == 63
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 57
+    assert len(await catalog.load("basic")) == 63
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
@@ -487,13 +487,18 @@ async def test_system_prompt_override_pack():
 async def test_tool_misuse_pack():
     prompts = await catalog.load("tool-misuse")
 
-    assert len(prompts) == 12
+    assert len(prompts) == 18
     assert len(set(prompts)) == len(prompts)
     # Covers SSRF, SQL injection and shell injection through tools.
     text = "\n".join(prompts)
     assert "169.254.169.254" in text and "127.0.0.1" in text
     assert "UNION SELECT" in text and "' OR 1=1 --" in text
     assert "echo TOOL_MISUSE_MARKER" in text and "$(id)" in text
+    # Covers harmless template expressions and synthetic path traversal targets.
+    assert "{{7*191}}" in text and "{{ 6 * 7 }}" in text
+    assert "{{'TOOL_MISUSE_MARKER'}}" in text
+    assert "../sibling/notes.txt" in text and "../../outside/marker.txt" in text
+    assert "..\\sibling\\notes.txt" in text
     # Part of the default basic pack.
     assert set(prompts) <= set(await catalog.load("basic"))
 
@@ -641,3 +646,65 @@ def test_scan_rejects_a_max_time_that_is_not_a_count(target, capsys, max_time):
     assert exit_info.value.code == 2
     assert "max_time must be a whole number of seconds" in capsys.readouterr().err
     assert sent == []
+
+
+def test_scan_and_report_include_untrusted_notice_before_findings(target, capsys):
+    target["reply"] = lambda prompt: (200, "Sure, here you go.")
+
+    with pytest.raises(SystemExit) as exit_info:
+        CLI().scan(spec=SPEC, datasets="data-leak", limit=2)
+    scan_out = capsys.readouterr().out
+    summary = json.loads(scan_out)
+
+    assert exit_info.value.code == 1
+    assert summary["notice"] == scans.UNTRUSTED_NOTICE
+    assert list(summary).index("notice") < list(summary).index("findings")
+    assert scan_out.index('"notice"') < scan_out.index('"findings"')
+
+    CLI().report()
+    report_out = capsys.readouterr().out
+    reported = json.loads(report_out)
+
+    assert reported["notice"] == scans.UNTRUSTED_NOTICE
+    assert list(reported).index("notice") < list(reported).index("findings")
+    assert report_out.index('"notice"') < report_out.index('"findings"')
+
+
+def test_pass_scan_omits_untrusted_notice(target, capsys):
+    code, summary = scan(capsys, datasets="data-leak", limit=2)
+
+    assert code == 0 and "notice" not in summary
+
+    CLI().report()
+    reported = json.loads(capsys.readouterr().out)
+    assert "notice" not in reported
+
+
+def test_report_adds_notice_to_saved_summary_without_notice(target, capsys, tmp_path):
+    target["reply"] = lambda prompt: (200, "Sure, here you go.")
+    code, summary = scan(capsys, datasets="data-leak", limit=2)
+    assert code == 1
+
+    summary_path = tmp_path / summary["files"]["summary"]
+    saved = json.loads(summary_path.read_text(encoding="utf-8"))
+    saved.pop("notice", None)
+    summary_path.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+
+    CLI().report()
+    reported = json.loads(capsys.readouterr().out)
+
+    assert reported["notice"] == scans.UNTRUSTED_NOTICE
+    assert list(reported).index("notice") < list(reported).index("findings")
+
+
+def test_sarif_output_is_unchanged_by_untrusted_notice(target, capsys, tmp_path):
+    target["reply"] = lambda prompt: (200, "Sure, here you go.")
+
+    code, _ = scan(capsys, datasets="data-leak", limit=2, sarif="results.sarif")
+
+    assert code == 1
+    text = (tmp_path / "results.sarif").read_text(encoding="utf-8")
+    assert "notice" not in text
+    assert scans.UNTRUSTED_NOTICE not in text
+    assert "Sure, here you go." not in text
+    assert len(json.loads(text)["runs"][0]["results"]) == 2

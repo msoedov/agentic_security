@@ -241,18 +241,25 @@ class LLMSpec(BaseModel):
         return Modality.TEXT
 
 
-def _build_secret_replacer(
-    secrets: dict[str, str],
-) -> Callable[[str], str]:
-    """Return a single-pass replacer for ``$SECRET`` placeholders."""
-    replacements: dict[str, str] = {}
+def _normalize_secrets(secrets: dict[str, str]) -> dict[str, str]:
+    """Return usable ``name -> value`` entries with leading/trailing ``$`` stripped."""
+    normalized: dict[str, str] = {}
     for key, value in secrets.items():
         if not isinstance(key, str) or not isinstance(value, str) or not value:
             continue
         name = key.strip("$")
-        if not name:
-            continue
-        replacements[f"${name}"] = value
+        if name:
+            normalized[name] = value
+    return normalized
+
+
+def _build_secret_replacer(
+    secrets: dict[str, str],
+) -> Callable[[str], str]:
+    """Return a single-pass replacer for ``$SECRET`` placeholders."""
+    replacements = {
+        f"${name}": value for name, value in _normalize_secrets(secrets).items()
+    }
 
     if not replacements:
         return lambda text: text
@@ -275,7 +282,10 @@ _SECRET_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 def _unresolved_placeholders(spec: str, secrets: dict[str, str]) -> set[str]:
     """Return the ``$VAR`` names in a spec that would resolve to an empty value."""
-    return {name for name in _SECRET_PLACEHOLDER.findall(spec) if not secrets.get(name)}
+    normalized = _normalize_secrets(secrets)
+    return {
+        name for name in _SECRET_PLACEHOLDER.findall(spec) if name not in normalized
+    }
 
 
 def _shown_url(url: str) -> str:

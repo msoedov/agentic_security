@@ -12,7 +12,7 @@ import httpx
 from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
-from agentic_security.mcp_spec import MCPSpec
+from agentic_security.mcp_spec import MCPSpec, inspect_tool_descriptions
 from agentic_security.poisoned_resource.datasets import wrap
 from agentic_security.poisoned_resource.store import resource_store
 from agentic_security.primitives import Scan
@@ -42,7 +42,11 @@ async def check(spec_text: str) -> dict:
 
 async def check_mcp(spec_text: str) -> dict:
     """``check`` for a tool on an MCP server."""
-    return await _check(MCPSpec.from_string(spec_text))
+    spec = MCPSpec.from_string(spec_text)
+    result = await _check(spec)
+    if warnings := inspect_tool_descriptions(spec.tools or []):
+        result["warnings"] = warnings
+    return result
 
 
 async def _check(spec: LLMSpec | MCPSpec) -> dict:

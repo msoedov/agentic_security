@@ -10,6 +10,7 @@ from agentic_security.llm_providers.base import (
     LLMProviderError,
     LLMRateLimitError,
 )
+from agentic_security.probe_actor.cost_module import calculate_cost
 
 
 class TestAnthropicProviderMethods:
@@ -18,10 +19,10 @@ class TestAnthropicProviderMethods:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
         return AnthropicProvider()
 
-    def test_get_supported_models(self, provider):
+    def test_supported_models_include_default_and_are_priced(self, provider):
         models = provider.get_supported_models()
-        assert "claude-3-haiku-20240307" in models
-        assert "claude-3-5-sonnet-latest" in models
+        assert provider.DEFAULT_MODEL in models
+        assert [m for m in models if calculate_cost(1000, m) is None] == []
 
     def test_messages_to_dicts_simple(self, provider):
         messages = [LLMMessage(role="user", content="Hello")]
