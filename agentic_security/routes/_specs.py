@@ -412,6 +412,17 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.nodecode.ai/v1/chat/completions
+Authorization: Bearer $NODECODE_API_KEY
+Content-Type: application/json
+
+{
+"model": "nodecode-cyber-v1",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -640,6 +651,7 @@ LLM_CONFIGS = [
     {"name": "Cheaper Inference", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "TrustedRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "CommentLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Nodecode", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]
