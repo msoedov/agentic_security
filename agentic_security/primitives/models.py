@@ -41,7 +41,7 @@ class Scan(BaseModel):
     maxBudget: int
     datasets: list[DatasetSpec] = Field(default_factory=list)
     optimize: bool = False
-    # Prompts in flight at once (single-shot scans); 1 is sequential
+    # Datasets scanned at once (single-shot scans); 1 is sequential
     concurrency: int = Field(default=1, ge=1)
     enableMultiStepAttack: bool = False
     # MSJ only mode

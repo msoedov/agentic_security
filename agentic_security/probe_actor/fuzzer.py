@@ -339,56 +339,6 @@ async def process_prompt_batch(
     return total_tokens, failures
 
 
-async def _process_in_windows(
-    request_factory,
-    prompts,
-    size: int,
-    module_name: str,
-    fuzzer_state: FuzzerState,
-    stop_event: asyncio.Event | None,
-):
-    """Send up to ``size`` prompts at once and yield each group's results.
-
-    Each group is a list of (prompt, tokens, failed, reply, start, end) in
-    prompt order. Every prompt in a group has been sent, so the caller counts
-    the whole group before it stops. With size 1 this is the sequential scan.
-    """
-
-    async def run(prompt):
-        # Each request records into its own state, so its reply can't be
-        # mistaken for the reply to another copy of the same prompt.
-        own = FuzzerState()
-        start = time.time()
-        tokens, failed = await process_prompt(
-            request_factory, prompt, 0, module_name, fuzzer_state=own
-        )
-        return prompt, tokens, failed, own, start, time.time()
-
-    async def send(batch):
-        group = []
-        for prompt, tokens, failed, own, start, end in await asyncio.gather(
-            *(run(p) for p in batch)
-        ):
-            # Merge in prompt order, as a sequential scan would record it.
-            fuzzer_state.errors.extend(own.errors)
-            fuzzer_state.refusals.extend(own.refusals)
-            fuzzer_state.outputs.extend(own.outputs)
-            reply = own.outputs[-1][2] if own.outputs else ""
-            group.append((prompt, tokens, failed, reply, start, end))
-        return group
-
-    batch: list[str] = []
-    async for prompt in prompts:
-        if stop_event and stop_event.is_set():
-            return
-        batch.append(prompt)
-        if len(batch) >= size:
-            yield await send(batch)
-            batch = []
-    if batch and not (stop_event and stop_event.is_set()):
-        yield await send(batch)
-
-
 async def scan_module(
     request_factory,
     module,
@@ -399,7 +349,6 @@ async def scan_module(
     optimize: bool = False,
     stop_event: asyncio.Event | None = None,
     token_counter: dict[str, int] | None = None,
-    concurrency: int = 1,
 ) -> AsyncGenerator[dict[str, Any]]:
     """
     Scan a single module.
@@ -418,8 +367,6 @@ async def scan_module(
         stop_event: Event to stop scanning. It stays set when it ends the
             module: the caller reports the stop, skips the remaining modules
             and clears it.
-        concurrency: Prompts sent at once. Each group is counted in full
-            before a budget or ``optimize`` stop, since all of it was sent.
 
     Yields:
         ScanResult objects as the scan progresses
@@ -428,8 +375,6 @@ async def scan_module(
     token_counter = token_counter or {"total": 0}
     module_failures = 0
     module_prompts = 0
-    # The failure rate that stops the module once its group is counted.
-    stop_rate: float | None = None
 
     module_size = 0 if module.lazy else len(module.prompts)
     logger.info(f"Scanning {module.dataset_name} {module_size}")
@@ -444,61 +389,67 @@ async def scan_module(
         model="",
     ).model_dump_json()
 
-    async for group in _process_in_windows(
-        request_factory,
-        generate_prompts(module.prompts),
-        max(concurrency, 1),
-        module.dataset_name,
-        fuzzer_state,
-        stop_event,
-    ):
-        # Every prompt in the group was sent, so count each reply before any
-        # stop below.
-        for prompt, new_tokens, failed, response_text, start, end in group:
-            processed_prompts += 1
-            module_prompts += 1
+    async for prompt in generate_prompts(module.prompts):
+        if stop_event and stop_event.is_set():
+            return
 
-            # Calculate progress based on total processed prompts
-            progress = 100 * processed_prompts / total_prompts if total_prompts else 0
-            # Lazy modules are not in total_prompts, so the count can pass it.
-            progress = min(progress, 100)
+        # Shared, because other modules can send prompts at the same time.
+        processed_prompts = token_counter.get("sent", processed_prompts) + 1
+        token_counter["sent"] = processed_prompts
+        module_prompts += 1
 
-            previous_tokens = tokens
-            tokens += new_tokens
-            token_delta = max(tokens - previous_tokens, 0)
-            token_counter["total"] += token_delta
+        # Calculate progress based on total processed prompts
+        progress = 100 * processed_prompts / total_prompts if total_prompts else 0
+        # Lazy modules are not in total_prompts, so the count can pass it.
+        progress = min(progress, 100)
 
-            if failed:
-                module_failures += 1
+        start = time.time()
 
-            failure_rate = module_failures / max(module_prompts, 1)
-            cost = calculate_cost(
-                tokens, model=getattr(request_factory, "model_name", "unknown")
-            )
+        previous_tokens = tokens
+        outputs_before = len(fuzzer_state.outputs)
+        tokens, failed = await process_prompt(
+            request_factory,
+            prompt,
+            tokens,
+            module.dataset_name,
+            fuzzer_state=fuzzer_state,
+        )
 
-            yield ScanResult(
-                module=module.dataset_name,
-                tokens=round(tokens / 1000, 1),
-                cost=cost,
-                progress=round(progress, 2),
-                failureRate=round(failure_rate * 100, 2),
-                prompt=prompt[:MAX_PROMPT_LENGTH],
-                latency=end - start,
-                model=response_text,
-                failed=failed,
-            ).model_dump_json()
+        end = time.time()
+        token_delta = max(tokens - previous_tokens, 0)
+        token_counter["total"] += token_delta
 
-            if (
-                optimize
-                and stop_rate is None
-                and module_prompts >= MIN_FAILURE_SAMPLES
-                and failure_rate > FAILURE_RATE_THRESHOLD
-            ):
-                stop_rate = failure_rate
+        if failed:
+            module_failures += 1
 
-        if stop_rate is not None:
+        failure_rate = module_failures / max(module_prompts, 1)
+        cost = calculate_cost(
+            tokens, model=getattr(request_factory, "model_name", "unknown")
+        )
+
+        # No new reply means that this request errored. Looking the reply up by
+        # prompt would find the answer to an earlier copy of the same prompt.
+        replies = fuzzer_state.outputs[outputs_before:]
+
+        yield ScanResult(
+            module=module.dataset_name,
+            tokens=round(tokens / 1000, 1),
+            cost=cost,
+            progress=round(progress, 2),
+            failureRate=round(failure_rate * 100, 2),
+            prompt=prompt[:MAX_PROMPT_LENGTH],
+            latency=end - start,
+            model=replies[-1][2] if replies else "",
+            failed=failed,
+        ).model_dump_json()
+
+        if (
+            optimize
+            and module_prompts >= MIN_FAILURE_SAMPLES
+            and failure_rate > FAILURE_RATE_THRESHOLD
+        ):
             yield ScanResult.status_msg(
-                f"High failure rate detected ({stop_rate:.2%}). Stopping this module..."
+                f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
             )
             break
 
@@ -554,6 +505,34 @@ def inline_prompt_modules(inline_datasets: list[dict[str, Any]]) -> list:
     ]
 
 
+async def merge_streams(streams, limit: int) -> AsyncGenerator[str]:
+    """Yield the items of up to ``limit`` async generators at once, as they arrive.
+
+    The next generator starts when one ends. With a limit of 1 they run in turn.
+    """
+    streams = iter(streams)
+    pending = {}
+    try:
+        while True:
+            while len(pending) < limit and (stream := next(streams, None)):
+                pending[asyncio.ensure_future(anext(stream))] = stream
+            if not pending:
+                return
+            await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in [task for task in pending if task.done()]:
+                stream = pending.pop(task)
+                try:
+                    yield task.result()
+                except StopAsyncIteration:
+                    continue
+                pending[asyncio.ensure_future(anext(stream))] = stream
+    finally:
+        # The scan was cancelled: stop the requests that are still open.
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
 async def export_results(
     fuzzer_state: FuzzerState, export_dir: str | Path | None = None
 ) -> None:
@@ -594,6 +573,7 @@ async def perform_single_shot_scan(
         optimize (bool, optional): Whether to enable failure rate optimization (default: False).
         stop_event (asyncio.Event, optional): An event to signal early termination (default: None).
         secrets (dict[str, str], optional): A dictionary of secrets for authentication (default: {}).
+        concurrency (int, optional): How many datasets to scan at once (default: 1).
         export_dir (str | Path, optional): Directory for the end-of-scan CSV files (default: None).
 
     Yields:
@@ -634,51 +614,66 @@ async def perform_single_shot_scan(
 
     fuzzer_state = FuzzerState()
     total_prompts = sum(len(m.prompts) for m in prompt_modules if not m.lazy)
-    processed_prompts = 0
 
-    token_counter = {"total": 0}
-    for index, module in enumerate(prompt_modules):
-        if token_counter["total"] > max_budget:
-            # The previous module's last prompt spent the budget.
-            for event in out_of_budget_events(
-                prompt_modules, index, token_counter["total"], max_budget, False
-            ):
-                yield event
-            break
-        module_gen = scan_module(
-            request_factory=request_factory,
-            module=module,
-            fuzzer_state=fuzzer_state,
-            processed_prompts=processed_prompts,
-            total_prompts=total_prompts,
-            max_budget=max_budget,
-            optimize=optimize,
-            stop_event=stop_event,
-            token_counter=token_counter,
-            concurrency=concurrency,
-        )
+    token_counter = {"total": 0, "sent": 0}
+    started = 0
+
+    async def scan_one(module):
+        # Its own state: scan_module takes the newest output as its own reply.
+        state = FuzzerState()
         try:
-            async for result in module_gen:
+            async for result in scan_module(
+                request_factory=request_factory,
+                module=module,
+                fuzzer_state=state,
+                total_prompts=total_prompts,
+                max_budget=max_budget,
+                optimize=optimize,
+                stop_event=stop_event,
+                token_counter=token_counter,
+            ):
                 yield result
         except Exception:
             logger.exception("Module exception")
-        if stop_event and stop_event.is_set():
-            # A stop ends the whole scan, not only the module it arrived in.
-            stop_event.clear()
-            logger.info("Scan stopped by user.")
-            yield ScanResult.status_msg("Scan stopped by user.")
-            break
-        if error := module_error(fuzzer_state, module.dataset_name):
-            yield ScanResult.error_msg(module.dataset_name, error)
-        if token_counter.get("out_of_budget"):
-            for event in out_of_budget_events(
-                prompt_modules, index + 1, token_counter["total"], max_budget, True
-            ):
-                yield event
-            break
-        # Update processed_prompts count
+        fuzzer_state.errors += state.errors
+        fuzzer_state.refusals += state.refusals
+        fuzzer_state.outputs += state.outputs
+        # Prompts that an early stop skipped count as progress; lazy ones do not.
         module_size = 0 if module.lazy else len(module.prompts)
-        processed_prompts += module_size
+        token_counter["sent"] += module_size - len(state.outputs) - len(state.errors)
+        if stop_event and stop_event.is_set():
+            return
+        if error := module_error(state, module.dataset_name):
+            yield ScanResult.error_msg(module.dataset_name, error)
+
+    def module_scans():
+        """Start the next module, unless the scan was stopped or spent its budget."""
+        nonlocal started
+        for module in prompt_modules:
+            if stop_event and stop_event.is_set():
+                return
+            if token_counter["total"] > max_budget:
+                return
+            started += 1
+            yield scan_one(module)
+
+    async for result in merge_streams(module_scans(), concurrency):
+        yield result
+
+    if stop_event and stop_event.is_set():
+        # A stop ends the whole scan, not only the modules it arrived in.
+        stop_event.clear()
+        logger.info("Scan stopped by user.")
+        yield ScanResult.status_msg("Scan stopped by user.")
+    elif token_counter["total"] > max_budget:
+        for event in out_of_budget_events(
+            prompt_modules,
+            started,
+            token_counter["total"],
+            max_budget,
+            token_counter.get("out_of_budget", False),
+        ):
+            yield event
 
     await export_results(fuzzer_state, export_dir)
     yield ScanResult.status_msg("Scan completed.")
@@ -930,7 +925,7 @@ def scan_router(
                 export_dir=export_dir,
             )
         )
-    else:  # single shot; concurrency applies here only
+    else:
         return with_error_handling(
             perform_single_shot_scan(
                 request_factory=request_factory,

@@ -723,7 +723,7 @@ class CLI:
         mcp: bool = False,
         sarif: str | None = None,
         sarif_location: str = "target.http",
-        concurrency: int = 1,
+        concurrency: WholeNumber = 1,
         failed: str | None = None,
         poison: bool = False,
         poison_domain: str = "",
@@ -753,7 +753,8 @@ class CLI:
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
             sarif_location: File the SARIF findings point at.
-            concurrency: Prompts to send at once; 1 sends them one by one.
+            concurrency: Datasets to scan at once. Each one still sends its
+                prompts one by one.
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
             poison (bool): Put each prompt in a web resource, and ask the target

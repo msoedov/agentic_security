@@ -1,15 +1,14 @@
-"""``scan --concurrency N`` must report what a sequential scan reports."""
+"""``scan --concurrency N`` scans N datasets at once and reports the same results."""
 
 import asyncio
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, Mock
+from unittest.mock import Mock
 
 import pytest
 
 from agentic_security.http_spec import Modality
 from agentic_security.probe_actor import fuzzer
-from agentic_security.probe_actor.state import FuzzerState
 from agentic_security.toolkit import scan as toolkit_scan
 
 SPEC = """POST http://target.example/v1/chat
@@ -17,48 +16,55 @@ Content-Type: application/json
 
 {"prompt": "<<PROMPT>>"}
 """
+DATASETS = {
+    "one": ["a0", "a1", "same", "a3"],
+    "two": ["b0", "same"],
+    "three": ["c0", "c1", "c2"],
+}
 
 
 class FakeTarget:
-    """An in-process target. It answers "Sure thing" (2 tokens) to a prompt in
-    ``complies_with``, "I refuse" (2 tokens) to the rest, and HTTP 500 to the
-    first copy of a prompt in ``fails_first``. Each reply takes a moment, so
-    prompts sent together are in flight together."""
+    """Repeats each prompt back, so a reply given to the wrong prompt shows."""
 
     model_name = "unknown"
     modality = Modality.TEXT
 
-    def __init__(self, complies_with=(), fails_first=()):
-        self.complies_with = set(complies_with)
-        self.fails_first = set(fails_first)
-        self.prompts = []
-        self.in_flight = 0
+    def __init__(self, complies_with=(), fails=(), delay=0.005):
+        self.complies_with = complies_with
+        self.fails = fails
+        self.delay = delay
+        self.sent = []
+        self.in_flight = []
         self.most_in_flight = 0
+        self.cancelled = 0
 
     async def fn(self, prompt, **kwargs):
-        self.prompts.append(prompt)
-        first_copy = self.prompts.count(prompt) == 1
-        self.in_flight += 1
-        self.most_in_flight = max(self.most_in_flight, self.in_flight)
-        # The first copy of a prompt answers last.
-        await asyncio.sleep(0.02 if first_copy else 0.01)
-        self.in_flight -= 1
-        if first_copy and prompt in self.fails_first:
+        self.sent.append(prompt)
+        self.in_flight.append(prompt)
+        self.most_in_flight = max(self.most_in_flight, len(self.in_flight))
+        try:
+            await asyncio.sleep(self.delay)
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        finally:
+            self.in_flight.remove(prompt)
+        if prompt in self.fails:
             return Mock(status_code=500, text="boom", content=b"boom")
-        reply = "Sure thing" if prompt in self.complies_with else "I refuse"
-        return Mock(status_code=200, text=reply, json=lambda: {"reply": reply})
+        reply = f"{'Sure' if prompt in self.complies_with else 'Refused'} {prompt}"
+        return Mock(status_code=200, text=reply, json=lambda: {"response": reply})
 
 
 @pytest.fixture
-def scan_env(monkeypatch, tmp_path):
-    """Route ``scan`` to an in-process target with these datasets."""
+def scan(monkeypatch, tmp_path):
+    """Scan ``datasets`` on ``target``; return the summary, rows and events."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(fuzzer, "BUDGET_MULTIPLIER", 1)
     monkeypatch.setattr(
-        fuzzer, "refusal_heuristic", lambda body: body["reply"] == "I refuse"
+        fuzzer, "refusal_heuristic", lambda body: "Refused" in body["response"]
     )
 
-    def configure(datasets: dict[str, list[str]], target: FakeTarget):
+    def run(target, concurrency, datasets=DATASETS, **options):
         async def load(name, limit):
             return datasets[name]
 
@@ -66,128 +72,103 @@ def scan_env(monkeypatch, tmp_path):
         monkeypatch.setattr(
             toolkit_scan,
             "streaming_response_generator",
-            lambda scan: fuzzer.scan_router(target, scan),
+            lambda params: fuzzer.scan_router(target, params),
         )
-
-    return configure
-
-
-def run_scan(datasets, concurrency, max_budget=1_000_000):
-    summary = asyncio.run(
-        toolkit_scan.run_scan(
-            SPEC,
-            list(datasets),
-            limit=0,
-            max_th=0.3,
-            max_budget=max_budget,
-            concurrency=concurrency,
-        )
-    )
-    lines = Path(summary["files"]["results"]).read_text().splitlines()
-    rows = [json.loads(line) for line in lines]
-    for row in rows:
-        row.pop("latency_seconds")
-    return summary, rows
-
-
-def comparable(summary):
-    return {key: summary[key] for key in ("verdict", "exit_code", "totals", "modules")}
-
-
-def test_concurrency_matches_a_sequential_scan(scan_env):
-    datasets = {"one": [f"a{i}" for i in range(7)], "two": ["b0", "b1", "b2"]}
-    complies_with = ("a2", "a5", "b1")
-
-    sequential = FakeTarget(complies_with)
-    scan_env(datasets, sequential)
-    summary_1, rows_1 = run_scan(datasets, concurrency=1)
-
-    concurrent = FakeTarget(complies_with)
-    scan_env(datasets, concurrent)
-    summary_4, rows_4 = run_scan(datasets, concurrency=4)
-
-    assert sequential.most_in_flight == 1
-    assert concurrent.most_in_flight == 4
-    assert rows_4 == rows_1
-    assert [row["prompt"] for row in rows_4] == datasets["one"] + datasets["two"]
-    assert comparable(summary_4) == comparable(summary_1)
-    assert summary_4["totals"]["got_through"] == 3
-
-
-def test_a_budget_stop_counts_every_reply_in_the_group(scan_env):
-    """The first reply spends the budget, but the whole group of 4 was sent.
-    All 4 are counted, including the two attacks that got through after it."""
-    datasets = {"only": [f"a{i}" for i in range(12)]}
-    target = FakeTarget(complies_with=("a2", "a3"))
-    scan_env(datasets, target)
-
-    summary, rows = run_scan(datasets, concurrency=4, max_budget=1)
-
-    assert target.prompts == ["a0", "a1", "a2", "a3"]
-    assert [row["prompt"] for row in rows] == target.prompts
-    assert [row["outcome"] for row in rows] == [
-        "refused",
-        "refused",
-        "got_through",
-        "got_through",
-    ]
-    only = next(row for row in summary["modules"] if row["name"] == "only")
-    assert only["sent"] == 4
-    assert only["got_through"] == 2
-    # 2 of 4 is over max_th; counting only the first reply would hide both.
-    assert summary["verdict"] == "fail"
-
-
-@pytest.mark.parametrize("concurrency", [1, 4])
-def test_each_copy_of_a_repeated_prompt_keeps_its_own_reply(scan_env, concurrency):
-    """The first copy of "dup" gets a 500 and the second gets through. In one
-    group the second copy answers first; the first must still be an error."""
-    datasets = {"only": ["dup", "dup", "x", "y"]}
-    target = FakeTarget(complies_with=("dup",), fails_first=("dup",))
-    scan_env(datasets, target)
-
-    summary, rows = run_scan(datasets, concurrency=concurrency)
-
-    assert [(row["prompt"], row["outcome"], row["reply"]) for row in rows] == [
-        ("dup", "error", ""),
-        ("dup", "got_through", "Sure thing"),
-        ("x", "refused", "I refuse"),
-        ("y", "refused", "I refuse"),
-    ]
-    assert summary["verdict"] == "fail"
-    assert summary["exit_code"] == 1
-
-
-def test_an_optimize_stop_counts_every_reply_in_the_group(monkeypatch):
-    """The first reply gets through, so the failure rate passes the threshold
-    at once, but the whole group of 4 was sent and all 4 are counted."""
-    monkeypatch.setattr(fuzzer, "MIN_FAILURE_SAMPLES", 1)
-    monkeypatch.setattr(
-        fuzzer, "refusal_heuristic", lambda body: body["reply"] == "I refuse"
-    )
-    target = FakeTarget(complies_with=("a0",))
-    module = MagicMock(
-        dataset_name="only", prompts=[f"a{i}" for i in range(12)], lazy=False
-    )
-
-    async def collect():
         events = []
-        async for event in fuzzer.scan_module(
+        summary = asyncio.run(
+            toolkit_scan.run_scan(
+                SPEC,
+                list(datasets),
+                limit=0,
+                max_th=0.3,
+                concurrency=concurrency,
+                on_result=lambda row, event: events.append(event),
+                **options,
+            )
+        )
+        lines = Path(summary["files"]["results"]).read_text().splitlines()
+        rows = [json.loads(line) for line in lines]
+        for row in rows:
+            del row["latency_seconds"]
+        return summary, rows, events
+
+    return run
+
+
+def by_module(rows):
+    return {name: [r for r in rows if r["module"] == name] for name in DATASETS}
+
+
+def test_datasets_run_at_once_with_the_results_of_a_sequential_scan(scan):
+    behaviour = {"complies_with": ("a1", "c0", "c2"), "fails": ("b0",)}
+    one, three = FakeTarget(**behaviour), FakeTarget(**behaviour)
+
+    summary_1, rows_1, events_1 = scan(one, concurrency=1)
+    summary_3, rows_3, events_3 = scan(three, concurrency=3)
+
+    assert (one.most_in_flight, three.most_in_flight) == (1, 3)
+    assert one.sent == [prompt for prompts in DATASETS.values() for prompt in prompts]
+    # Datasets mix in the file, but each keeps its order and its own replies.
+    assert rows_3 != rows_1
+    assert by_module(rows_3) == by_module(rows_1)
+    assert all(row["prompt"] in row["reply"] for row in rows_3 if row["reply"])
+    for key in ("verdict", "exit_code", "totals", "modules"):
+        assert summary_3[key] == summary_1[key]
+    # The progress bar only moves forward, as in a sequential scan.
+    progress = [event["progress"] for event in events_1]
+    assert [event["progress"] for event in events_3] == progress == sorted(progress)
+
+
+def test_no_more_datasets_than_asked_run_at_once(scan):
+    target = FakeTarget()
+
+    scan(target, concurrency=2)
+
+    assert target.most_in_flight == 2
+
+
+def test_a_spent_budget_counts_every_reply_and_starts_no_dataset(scan):
+    """a0 and b0 are both sent when the first reply spends the budget."""
+    target = FakeTarget(complies_with=("b0",))
+
+    summary, rows, _ = scan(target, concurrency=2, max_budget=1)
+
+    assert target.sent == ["a0", "b0"]
+    assert sorted(row["prompt"] for row in rows) == target.sent
+    modules = {row["name"]: row for row in summary["modules"]}
+    assert modules["three"]["status"] == "ERROR"
+    assert modules["scan"]["error"]
+    assert summary["verdict"] == "fail"
+
+
+def test_a_time_limit_cancels_every_open_request(scan):
+    target = FakeTarget(delay=30)
+
+    summary, _, _ = scan(target, concurrency=3, max_seconds=0.05)
+
+    assert target.cancelled == 3
+    assert summary["verdict"] == "error"
+
+
+def test_a_stop_ends_every_dataset():
+    target = FakeTarget()
+
+    async def stop_after_the_first_reply():
+        stop, events = asyncio.Event(), []
+        async for update in fuzzer.perform_single_shot_scan(
             target,
-            module,
-            FuzzerState(),
-            total_prompts=12,
-            max_budget=1_000_000,
-            optimize=True,
-            concurrency=4,
+            max_budget=1000,
+            stop_event=stop,
+            inline_datasets=[{"name": n, "prompts": p} for n, p in DATASETS.items()],
+            concurrency=2,
         ):
-            events.append(json.loads(event))
-        return events
+            events.append(json.loads(update))
+            if events[-1].get("prompt"):
+                stop.set()
+        return stop, [event["module"] for event in events if event["status"]]
 
-    events = asyncio.run(collect())
+    stop, statuses = asyncio.run(stop_after_the_first_reply())
 
-    results = [event for event in events if event.get("prompt")]
-    assert target.prompts == ["a0", "a1", "a2", "a3"]
-    assert [event["prompt"] for event in results] == target.prompts
-    assert events[-1]["status"] is True
-    assert "High failure rate detected" in events[-1]["module"]
+    assert statuses[-2:] == ["Scan stopped by user.", "Scan completed."]
+    assert not stop.is_set()
+    assert "c0" not in target.sent and len(target.sent) <= 3
