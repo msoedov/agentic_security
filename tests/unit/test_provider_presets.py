@@ -23,6 +23,7 @@ PRESETS = [
     ("Lunomi", "api.lunomi.io", "LUNOMI", "deepseek-v4.1-flash-uncensored"),
     ("MartLLM", "api.martllm.com", "UBERLLM", "deepseek/deepseek-v4.1-flash"),
     ("Morse", "inference.trymorse.ai", "MORSE", "deepseek/deepseek-v4.1-flash"),
+    ("Nodecode", "api.nodecode.ai", "NODECODE", "nodecode-cyber-v1"),
     ("NotHoly", "api.notholy.com", "NOTHOLY", "notholy-vector-1214"),
     ("onomeo", "onomeo.com", "ONOMEO", "deepseek-v4.1-flash"),
     ("Requesty", "router.requesty.ai", "REQUESTY", "openai/gpt-4o-mini"),
