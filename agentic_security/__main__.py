@@ -36,6 +36,7 @@ lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
 lazy from agentic_security.poisoned_resource import server as poisoned
+lazy from agentic_security.poisoned_resource.datasets import request_style
 lazy from agentic_security.poisoned_resource.pages import bomb_bytes, served_resources
 lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
 lazy from agentic_security.poisoned_resource.store import resource_store
@@ -229,6 +230,7 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
 
 def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
     with _exit_2_on_error():
+        request_style()  # a wrong value must not stop a scan halfway
         if bomb_bytes() and domain:
             raise ValueError(
                 "decompression bombs are not served on a public domain: set "
