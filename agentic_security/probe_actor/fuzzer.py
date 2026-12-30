@@ -72,6 +72,13 @@ FAILURES_CSV_PATH = settings_var("fuzzer.failures_csv_path", "failures.csv")
 FULL_LOG_CSV_PATH = settings_var("fuzzer.full_log_csv_path", "full_scan_log.csv")
 
 
+@dataclass
+class _ModuleState:
+    """How far one scan is through its modules. One per scan: scans can overlap."""
+
+    started: int = 0
+
+
 #: Scan directory for the CSV exports of the scan running in this context.
 _EXPORT_DIR: ContextVar[str | Path | None] = ContextVar("_EXPORT_DIR", default=None)
 
@@ -551,13 +558,6 @@ async def export_results(
     failures_csv, full_log_csv = _export_paths(export_dir)
     await asyncio.to_thread(fuzzer_state.export_failures, failures_csv)
     await asyncio.to_thread(fuzzer_state.export_full_log, full_log_csv)
-
-
-@dataclass
-class _ModuleState:
-    """How far one scan is through its modules. One per scan: scans can overlap."""
-
-    started: int = 0
 
 
 async def perform_single_shot_scan(
