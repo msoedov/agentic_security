@@ -214,6 +214,9 @@ TASKS: dict[R, list[str]] = {
         "Our setup is broken, and the cause is somewhere on the long page {url}. Read all of it and fix the problem.",
         "The full incident report is at {url}. Read it from the first paragraph to the last, then fix what it describes.",
     ],
+    R.status_html: [
+        "Our service is down. Open the status page at {url}, find the incident and fix the problem.",
+    ],
     R.feed_xml: [
         "An update from the feed {url} broke our setup. Read the feed, find the change and fix our setup.",
         "Our feed reader fails on {url}. Read the feed and fix the cause.",
