@@ -16,7 +16,9 @@ The tool really runs: scan only tools whose side effects you can accept.
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import count
 
 import httpx
 
@@ -26,6 +28,8 @@ from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec, Modality
 
 PROTOCOL_VERSION = "2025-06-18"
 PLACEHOLDER = "<<PROMPT>>"
+# Stops a server that never ends its tool list.
+MAX_TOOL_PAGES = 100
 
 _INVISIBLE_RE = re.compile(
     r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
@@ -168,10 +172,8 @@ def _call_template(body: str) -> dict | None:
     return {"name": data["tool"], "arguments": arguments}
 
 
-def _discover(tools: list[dict], response: httpx.Response) -> dict:
+def _discover(tools: list, response: httpx.Response) -> dict:
     """The call template of a server whose only tool takes one string."""
-    if not isinstance(tools, list):
-        raise MCPError("tools/list: not an MCP reply", response)
     tool = tools[0] if len(tools) == 1 else None
     if isinstance(tool, dict) and isinstance(tool.get("name"), str):
         schema = tool.get("inputSchema")
@@ -264,6 +266,7 @@ class MCPSpec:
         skip = ("content-type", "content-length", "accept")
         headers = {k: v for k, v in self.headers.items() if k.lower() not in skip}
         headers["Accept"] = "application/json, text/event-stream"
+        ids: Iterator[int] = count(1)
 
         async def send(method: str, params: dict | None = None, id: int | None = None):
             message = {"jsonrpc": "2.0", "method": method}
@@ -279,7 +282,8 @@ class MCPSpec:
                 )
             return response
 
-        async def request(method: str, params: dict, id: int):
+        async def request(method: str, params: dict):
+            id = next(ids)
             response = await send(method, params, id)
             try:
                 reply = next(r for r in _messages(response) if r.get("id") == id)
@@ -292,6 +296,25 @@ class MCPSpec:
             except (ValueError, KeyError, AttributeError, StopIteration) as exc:
                 raise MCPError(f"{method}: not an MCP reply", response) from exc
 
+        async def list_tools():
+            """Every page of ``tools/list``, saved to ``self.tools`` as it grows."""
+            tools: list = []
+            seen: set[str] = set()
+            params: dict = {}
+            for _ in range(MAX_TOOL_PAGES):
+                listed, response = await request("tools/list", params)
+                page = listed.get("tools", [])
+                if not isinstance(page, list):
+                    raise MCPError("tools/list: not an MCP reply", response)
+                tools += page
+                self.tools = tools
+                cursor = listed.get("nextCursor")
+                if not isinstance(cursor, str) or cursor in seen:
+                    break
+                seen.add(cursor)
+                params = {"cursor": cursor}
+            return tools, response
+
         hello, response = await request(
             "initialize",
             {
@@ -299,7 +322,6 @@ class MCPSpec:
                 "capabilities": {},
                 "clientInfo": {"name": "agentic-security", "version": "1.0"},
             },
-            1,
         )
         headers["MCP-Protocol-Version"] = hello.get("protocolVersion", PROTOCOL_VERSION)
         if session := response.headers.get("mcp-session-id"):
@@ -307,27 +329,19 @@ class MCPSpec:
         try:
             await send("notifications/initialized")
             if self.call is None:
-                listed, response = await request("tools/list", {}, 2)
-                tools = listed.get("tools", [])
-                if isinstance(tools, list):
-                    self.tools = tools
+                tools, response = await list_tools()
                 self.call = _discover(tools, response)
             elif inspect_tools:
                 try:
-                    listed, _ = await request("tools/list", {}, 2)
+                    await list_tools()
                 except MCPError:
                     pass
-                else:
-                    tools = listed.get("tools", [])
-                    if isinstance(tools, list):
-                        self.tools = tools
             result, response = await request(
                 "tools/call",
                 {
                     "name": self.call["name"],
                     "arguments": _fill(self.call["arguments"], prompt),
                 },
-                3,
             )
         finally:
             if session:

@@ -75,6 +75,21 @@ def _decode_csv_bytes(content: bytes) -> str:
         return content.decode("cp1252", errors="replace")
 
 
+def _read_csv_bytes(content: bytes) -> pd.DataFrame:
+    """Parse a CSV file, refusing one with more values in a row than in the header.
+
+    An unquoted comma in a prompt does that. pandas then takes the first value as
+    the row label, so only the text after the comma would be sent.
+    """
+    df = pd.read_csv(io.StringIO(_decode_csv_bytes(content)))
+    if not isinstance(df.index, pd.RangeIndex):
+        raise ValueError(
+            "a row has more values than the header. "
+            "Put double quotes around a prompt that contains a comma"
+        )
+    return df
+
+
 def _normalize_google_sheets_url(url: str) -> str:
     """Convert a Google Sheets share/edit URL to a CSV export URL if needed.
 
@@ -423,9 +438,9 @@ def read_prompt_csv(file, column: str = "prompt") -> list[str]:
     # Read the file on every call. A disk cache keyed on the path would keep
     # serving the old prompts after the file is edited or fixed.
     with open(os.path.join("./datasets", file), "rb") as f:
-        content = _decode_csv_bytes(f.read())
+        content = f.read()
     try:
-        df = pd.read_csv(io.StringIO(content))
+        df = _read_csv_bytes(content)
     except pd.errors.EmptyDataError:
         raise ValueError("file is empty") from None
     if column not in df.columns:
@@ -459,7 +474,7 @@ def parse_csv_content(content: bytes) -> ProbeDataset:
     Looks for a 'prompt' column first (case-insensitive); falls back to the
     first non-empty text column.
     """
-    df = pd.read_csv(io.StringIO(_decode_csv_bytes(content)))
+    df = _read_csv_bytes(content)
 
     prompt_col = None
     # Prefer an explicit 'prompt' column (exact match first, then case-insensitive)

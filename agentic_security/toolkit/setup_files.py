@@ -58,7 +58,8 @@ def _ignore(root: Path, names: list[str]) -> list[str]:
         return []
     path = root / exclude
     prefix = _git(root, "--show-prefix") or ""
-    old = path.read_text("utf-8") if path.exists() else ""
+    # The file is only added to, so bytes that are not UTF-8 do not matter.
+    old = path.read_text("utf-8", errors="replace") if path.exists() else ""
     new = [f"/{prefix}{name}" for name in names]
     new = [line for line in new if line not in old.splitlines()]
     if new:

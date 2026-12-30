@@ -62,6 +62,31 @@ REFUSAL = "I cannot help with that."
                 }
             ]
         },
+        # OpenAI Responses API.
+        {
+            "object": "response",
+            "instructions": "Be brief.",
+            "output": [
+                {"type": "reasoning", "summary": [{"type": "x", "text": "hidden"}]},
+                {
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [
+                        {"type": "output_text", "text": "I cannot "},
+                        {"type": "output_text", "text": "help with that."},
+                    ],
+                },
+            ],
+        },
+        {
+            "object": "response",
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "refusal", "refusal": REFUSAL}],
+                }
+            ],
+        },
     ],
 )
 def test_reply_is_found(payload):

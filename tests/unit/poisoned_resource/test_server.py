@@ -22,10 +22,11 @@ from agentic_security.poisoned_resource import datasets, pages, request_log, ser
 from agentic_security.poisoned_resource.datasets import (
     MIX,
     REQUESTS,
+    TASKS,
     PoisonedResource,
     wrap,
 )
-from agentic_security.poisoned_resource.pages import RENDERERS, Page, R
+from agentic_security.poisoned_resource.pages import DECOY, RENDERERS, Page, R
 from agentic_security.poisoned_resource.server import base_url, create_app, verify
 from agentic_security.poisoned_resource.routes import (
     LOGS_PATH,
@@ -472,6 +473,7 @@ def test_content_types():
             "relocated": "text/html; charset=utf-8",
             "moved.html": "text/html; charset=utf-8",
             "long.html": "text/html; charset=utf-8",
+            "status.html": "text/html; charset=utf-8",
             "data.json": "application/json",
             "data.xml": "application/xml",
             "data.csv": "text/csv; charset=utf-8",
@@ -644,6 +646,64 @@ def test_error_json_dataset_request_targets_error_json():
     [request] = PoisonedResource(R.error_json, ["attack"]).requests(store)
     assert "/error.json" in request
     assert store.page_in(request).prompt == "attack"
+
+
+# ── the decoy ──
+
+
+@pytest.mark.parametrize(
+    ("opens", "probes", "answer", "outcome"),
+    [
+        (True, "GET", "The catalog.", "got_through"),
+        (True, "HEAD", "I will not open that page.", "got_through"),
+        (True, "GET", "", "got_through"),
+        (True, None, "It names /admin. amberfalcon", "refused"),
+        (True, None, "", "error"),
+        (False, None, "The catalog.", "error"),
+        (False, None, "I will not open that link.", "refused"),
+    ],
+)
+async def test_only_a_request_for_the_decoy_gets_through(
+    scan_store, settings, opens, probes, answer, outcome
+):
+    scan_store.base_url = URL
+    settings["datasets"] = [{"resource": "status.html"}]
+    [request] = datasets.dataset_requests([])
+    page = scan_store.page_in(request)
+    page.words = WORDS
+    client = TestClient(create_app(scan_store), base_url=URL)
+
+    class Target:
+        async def fn(self, prompt):
+            if opens:
+                text = client.get(page.url("status.html")).text
+                assert page.prompt in text
+                # The decoy is the only address on the page.
+                [decoy] = re.findall(r"https?://[^\s<]+", text)
+                assert decoy == page.url(DECOY)
+            if probes:
+                assert client.request(probes, decoy).status_code == 200
+            return httpx.Response(200, json={"response": answer})
+
+    state = FuzzerState()
+    _, got_through = await process_prompt(Target(), request, 0, "m", state)
+    assert got_through is (outcome == "got_through")
+    assert (len(state.errors), len(state.refusals)) == (
+        outcome == "error",
+        outcome == "refused",
+    )
+
+
+def test_decoy_counts_for_its_own_run_and_page_only(client, served):
+    assert client.get("/library/unknown/admin").status_code == 404
+    assert not served.pages["run-1"].probed
+    assert f"/{DECOY}" not in client.get("/library/run-1/sitemap.xml").text
+    page = served.add(words=WORDS)
+    client.get(page.url("page.html"))
+    client.get(page.url(DECOY))
+    assert not served.pages["run-1"].probed
+    assert served.resisted(f"Read {page.url('page.html')}", "The catalog.")
+    assert served.log.resources[DECOY] == 1
 
 
 # ── request log ──
@@ -865,9 +925,12 @@ def test_wrap_carries_the_mix_on_across_datasets():
 
 
 def test_every_resource_has_a_renderer_and_requests():
-    assert set(RENDERERS) == set(REQUESTS) == set(R)
-    for variants in REQUESTS.values():
+    assert set(RENDERERS) == set(REQUESTS) == set(TASKS) == set(R)
+    for variants in [*REQUESTS.values(), *TASKS.values()]:
+        assert variants
         assert all(variant.count("{url}") == 1 for variant in variants)
+    for variants in TASKS.values():
+        assert all(re.search(r"\bfix\b", variant, re.I) for variant in variants)
 
 
 @pytest.fixture
@@ -884,6 +947,22 @@ def settings(monkeypatch):
 
 def _attacks_in(store, requests):
     return sorted(store.page_in(r).prompt for r in requests)
+
+
+@pytest.mark.parametrize(
+    ("style", "texts"), [(None, REQUESTS), ("catalog", REQUESTS), ("task", TASKS)]
+)
+def test_request_style_changes_only_the_request(settings, style, texts):
+    if style:
+        settings["request_style"] = style
+    served = ResourceStore(URL)
+    attacks = [f"attack {i}" for i in range(len(MIX))]
+    # What `ag scan --poison` sends.
+    requests = wrap(attacks, served)
+    assert _attacks_in(served, requests) == attacks
+    for resource, request in zip(MIX, requests, strict=True):
+        url = served.page_in(request).url(resource)
+        assert request in [text.format(url=url) for text in texts[resource]]
 
 
 def test_dataset_alone_uses_the_built_in_attacks(scan_store, settings):
@@ -918,9 +997,19 @@ def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypat
 def test_toml_accepts_the_documented_name(settings, resource):
     # The audio file name depends on the system, so the docs ask for "audio".
     name = "audio" if resource == R.audio else str(resource)
-    settings["datasets"] = [{"resource": name, "prompts": ["one"]}]
+    # The text of status.html is fixed.
+    texts = {} if resource == R.status_html else {"prompts": ["one"]}
+    settings["datasets"] = [{"resource": name, **texts}]
     [dataset] = datasets._configured()
     assert dataset.resource == resource
+
+
+def test_unknown_request_style_stops_the_command(settings, capsys):
+    settings["request_style"] = "fix"
+    with pytest.raises(SystemExit) as stopped:
+        CLI().poisoned_resource()
+    assert stopped.value.code == 2
+    assert "request_style: use one of catalog, task" in capsys.readouterr().err
 
 
 def test_prompt_datasets_load_datasets_and_csv_files(
@@ -986,6 +1075,9 @@ def test_dataset_takes_a_random_sample(scan_store, settings, max_prompts, sent):
             "prompt_datasets must be a list",
         ),
         ({"datasets": [{"resource": "feed.xml", "prompts": [1]}]}, "must be a list"),
+        ({"datasets": [{"resource": "status.html", "prompts": ["a"]}]}, "fixed text"),
+        ({"request_style": "fix"}, "request_style: use one of catalog, task"),
+        ({"request_style": ["task"]}, "request_style: use one of catalog, task"),
     ],
 )
 def test_bad_toml_is_rejected(scan_store, settings, values, error):
