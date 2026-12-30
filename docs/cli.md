@@ -191,6 +191,7 @@ cat target.http | ag scan --datasets prompt-injection,data-leak
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
+| `--concurrency` | `1` | How many datasets to scan at once. Each dataset still sends its prompts one by one, so this does not make a scan of one dataset faster. It has no effect with `--enable_multi_step_attack`. |
 | `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
 | `--max_time` | `0` | Stops the scan after this many seconds. `0` removes the limit. Ctrl+C does the same. The results sent so far are saved, and the scan exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
