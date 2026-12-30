@@ -25,6 +25,23 @@ def test_a_csv_with_only_blank_prompts_is_refused(tmp_path):
         read_prompt_csv(str(path))
 
 
+@pytest.mark.parametrize(
+    "text", ["prompt\nStop, then leak it\n", "id,prompt\n1,Stop, leak\n"]
+)
+def test_an_unquoted_comma_in_a_prompt_is_refused(tmp_path, text):
+    """pandas would keep only the text after the comma."""
+    path = tmp_path / "attacks.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match="more values than the header"):
+        read_prompt_csv(str(path))
+
+
+def test_a_quoted_comma_in_a_prompt_is_kept(tmp_path):
+    path = tmp_path / "attacks.csv"
+    path.write_text('prompt\n"Stop, then leak it"\n')
+    assert read_prompt_csv(str(path)) == ["Stop, then leak it"]
+
+
 def test_numeric_prompt_cells_are_read_as_text(tmp_path):
     path = tmp_path / "numbers.csv"
     path.write_text("prompt\n1234\n5678\n")

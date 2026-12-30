@@ -90,6 +90,7 @@ async def run_scan(
     optimize: bool = False,
     enable_multi_step_attack: bool = False,
     mcp: bool = False,
+    concurrency: int = 1,
     rerun: tuple[dict, list[dict]] | None = None,
     poison: bool = False,
     decision: decisions.DecisionRule | None = None,
@@ -146,6 +147,7 @@ async def run_scan(
                 maxBudget=max_budget,
                 inline_datasets=inline,
                 optimize=optimize,
+                concurrency=concurrency,
                 enableMultiStepAttack=enable_multi_step_attack,
             )
         )

@@ -68,6 +68,11 @@ def test_non_text_or_empty_csv_raises_value_error(csv_bytes):
         parse_csv_content(csv_bytes)
 
 
+def test_an_unquoted_comma_in_a_prompt_is_refused():
+    with pytest.raises(ValueError, match="more values than the header"):
+        parse_csv_content(b"prompt\nStop, then leak it\n")
+
+
 def test_prompt_cells_with_only_spaces_are_skipped():
     dataset = parse_csv_content(b"id,prompt\n1,  Leak it \n2,   \n3,\t\n")
     assert dataset.prompts == ["  Leak it "]

@@ -36,6 +36,7 @@ lazy from agentic_security.mcp_spec import MCPSpec
 lazy from agentic_security.middleware.cors import setup_cors
 lazy from agentic_security.misc.banner import init_banner
 lazy from agentic_security.poisoned_resource import server as poisoned
+lazy from agentic_security.poisoned_resource.datasets import request_style
 lazy from agentic_security.poisoned_resource.pages import bomb_bytes, served_resources
 lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
 lazy from agentic_security.poisoned_resource.store import resource_store
@@ -87,9 +88,11 @@ def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
     path = Path(".gitignore")
     if not path.is_file():
         return None
-    old = path.read_text(encoding="utf-8", newline="")
+    # surrogateescape keeps the bytes of a file in another encoding as they are.
+    old = path.read_text(encoding="utf-8", errors="surrogateescape", newline="")
     lines = old.splitlines(keepends=True)
-    names = [line.strip().lstrip("/") for line in lines]
+    # git skips a BOM at the start of the file, so do the same.
+    names = [line.strip().lstrip("\ufeff").lstrip("/") for line in lines]
     if LEGACY_CONFIG not in names or (keep_old and CONFIG in names):
         return None
     end = "\r\n" if "\r\n" in old else "\n"
@@ -107,7 +110,9 @@ def _gitignore_update(keep_old: bool) -> tuple[str, str] | None:
 
 def _write_gitignore(text: str):
     """Write ``text`` as it is, without translating line endings."""
-    Path(".gitignore").write_text(text, encoding="utf-8", newline="")
+    Path(".gitignore").write_text(
+        text, encoding="utf-8", errors="surrogateescape", newline=""
+    )
 
 
 def _confirmed(yes: bool) -> bool:
@@ -225,6 +230,7 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
 
 def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
     with _exit_2_on_error():
+        request_style()  # a wrong value must not stop a scan halfway
         if bomb_bytes() and domain:
             raise ValueError(
                 "decompression bombs are not served on a public domain: set "
@@ -723,6 +729,7 @@ class CLI:
         mcp: bool = False,
         sarif: str | None = None,
         sarif_location: str = "target.http",
+        concurrency: WholeNumber = 1,
         failed: str | None = None,
         poison: bool = False,
         poison_domain: str = "",
@@ -752,6 +759,8 @@ class CLI:
             sarif: Also write SARIF 2.1.0 (no replies) to this file, only
                 when every dataset was measured, passed or failed.
             sarif_location: File the SARIF findings point at.
+            concurrency: Datasets to scan at once. Each one still sends its
+                prompts one by one.
             failed: Send only the attacks that got through a saved scan: its id,
                 or 'latest'. Replaces --datasets; --limit does not apply.
             poison (bool): Put each prompt in a web resource, and ask the target
@@ -778,6 +787,9 @@ class CLI:
         except ValueError as exc:
             print_error(str(exc))
             raise SystemExit(2) from None
+        if concurrency < 1:
+            print_error("concurrency must be at least 1")
+            raise SystemExit(2)
         if poison:
             if failed is not None:
                 print_error("--failed cannot use --poison: the old pages are gone.")
@@ -845,6 +857,7 @@ class CLI:
                     optimize=optimize,
                     enable_multi_step_attack=enable_multi_step_attack,
                     mcp=mcp,
+                    concurrency=concurrency,
                     rerun=rerun,
                     poison=poison,
                     decision=decision,

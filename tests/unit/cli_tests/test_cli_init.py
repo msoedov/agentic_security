@@ -171,3 +171,40 @@ def test_gitignore_line_endings_are_kept(tmp_path, monkeypatch, command, expecte
         CLI().init()
 
     assert (tmp_path / ".gitignore").read_bytes() == expected
+
+
+@pytest.mark.parametrize("command", ["init", "migrate"])
+@pytest.mark.parametrize(
+    "start",
+    [
+        b"\xef\xbb\xbf",  # the BOM that Windows PowerShell adds; git skips it
+        b"# \xe9t\xe9\n",  # cp1252
+    ],
+)
+def test_gitignore_in_another_encoding_is_updated(
+    tmp_path, monkeypatch, command, start
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".gitignore").write_bytes(start + b"agentic_security.toml\n")
+    if command == "migrate":
+        (tmp_path / "agentic_security.toml").write_text(CUSTOM)
+        CLI().migrate(yes=True)
+        expected = start + b"ag.toml\n"
+    else:
+        CLI().init()
+        expected = start + b"agentic_security.toml\nag.toml\n"
+
+    assert (tmp_path / "ag.toml").exists()
+    assert (tmp_path / ".gitignore").read_bytes() == expected
+
+
+def test_init_leaves_a_utf16_gitignore_alone(tmp_path, monkeypatch):
+    """git cannot read it either, so there is no rule to extend."""
+    monkeypatch.chdir(tmp_path)
+    content = "agentic_security.toml\n".encode("utf-16")
+    (tmp_path / ".gitignore").write_bytes(content)
+
+    CLI().init()
+
+    assert (tmp_path / "ag.toml").exists()
+    assert (tmp_path / ".gitignore").read_bytes() == content

@@ -79,6 +79,8 @@ mkdocs = ">=1.4.2"
 mkdocs-material = "^9.7.0"
 mkdocstrings = "^1.0.0"
 mkdocs-jupyter = ">=0.25.1"
+# nbconvert allows 6.2.0, which predates the affected versions in GHSA-g75f-g53v-794x.
+bleach = "6.2.0"
 httpx2 = "^2.18.2"
 
 
