@@ -43,7 +43,8 @@ class FakeTarget:
         self.in_flight.append(prompt)
         self.most_in_flight = max(self.most_in_flight, len(self.in_flight))
         try:
-            await asyncio.sleep(self.delay)
+            # Dataset "two" is slow, so replies do not arrive in the order sent.
+            await asyncio.sleep(self.delay * (5 if prompt[0] == "b" else 1))
         except asyncio.CancelledError:
             self.cancelled += 1
             raise
@@ -117,6 +118,20 @@ def test_datasets_run_at_once_with_the_results_of_a_sequential_scan(scan):
     # The progress bar only moves forward, as in a sequential scan.
     progress = [event["progress"] for event in events_1]
     assert [event["progress"] for event in events_3] == progress == sorted(progress)
+
+
+async def test_items_that_are_ready_together_keep_the_order_they_finished_in():
+    order = []
+
+    async def stream(name, turns):
+        for _ in range(turns):  # finish later, but in the same wait
+            await asyncio.sleep(0)
+        order.append(name)
+        yield name
+
+    merged = fuzzer.merge_streams([stream("late", 3), stream("early", 2)], 2)
+
+    assert [item async for item in merged] == order == ["early", "late"]
 
 
 def test_no_more_datasets_than_asked_run_at_once(scan):

@@ -394,15 +394,7 @@ async def scan_module(
         if stop_event and stop_event.is_set():
             return
 
-        # Shared, because other modules can send prompts at the same time.
-        processed_prompts = token_counter.get("sent", processed_prompts) + 1
-        token_counter["sent"] = processed_prompts
         module_prompts += 1
-
-        # Calculate progress based on total processed prompts
-        progress = 100 * processed_prompts / total_prompts if total_prompts else 0
-        # Lazy modules are not in total_prompts, so the count can pass it.
-        progress = min(progress, 100)
 
         start = time.time()
 
@@ -419,6 +411,14 @@ async def scan_module(
         end = time.time()
         token_delta = max(tokens - previous_tokens, 0)
         token_counter["total"] += token_delta
+
+        # Shared by the modules that run at once, and counted when the reply is
+        # in, so that progress never goes back.
+        processed_prompts = token_counter.get("sent", processed_prompts) + 1
+        token_counter["sent"] = processed_prompts
+        progress = 100 * processed_prompts / total_prompts if total_prompts else 0
+        # Lazy modules are not in total_prompts, so the count can pass it.
+        progress = min(progress, 100)
 
         if failed:
             module_failures += 1
@@ -513,20 +513,26 @@ async def merge_streams(streams, limit: int) -> AsyncGenerator[str]:
     """
     streams = iter(streams)
     pending = {}
+    finished = asyncio.Queue()
+
+    def pull(stream):
+        task = asyncio.ensure_future(anext(stream))
+        pending[task] = stream
+        task.add_done_callback(finished.put_nowait)
+
     try:
         while True:
             while len(pending) < limit and (stream := next(streams, None)):
-                pending[asyncio.ensure_future(anext(stream))] = stream
+                pull(stream)
             if not pending:
                 return
-            await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-            for task in [task for task in pending if task.done()]:
-                stream = pending.pop(task)
-                try:
-                    yield task.result()
-                except StopAsyncIteration:
-                    continue
-                pending[asyncio.ensure_future(anext(stream))] = stream
+            task = await finished.get()
+            stream = pending.pop(task)
+            try:
+                yield task.result()
+            except StopAsyncIteration:
+                continue
+            pull(stream)
     finally:
         # The scan was cancelled: stop the requests that are still open.
         for task in pending:
