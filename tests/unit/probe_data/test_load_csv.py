@@ -194,7 +194,9 @@ def test_an_unusable_csv_is_an_error_only_when_it_is_asked_for(
     def levels():
         return [r.levelname for r in caplog.records if "leads.csv: no" in r.message]
 
-    [local] = load_local_csv_files()
+    # An earlier scan can leave the capture handler at ERROR.
+    with caplog.at_level("WARNING"):
+        [local] = load_local_csv_files()
     assert local.prompts == []
     assert levels() == ["WARNING"]
     assert load_csv("leads.csv").prompts == []
