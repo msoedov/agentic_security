@@ -56,6 +56,41 @@ def _decode_host(host: str | bytes | None) -> str | None:
     return host
 
 
+def _alternate_ipv4(host: str) -> ipaddress.IPv4Address | None:
+    """Parse inet_aton-style IPv4 forms (``127.1``, ``0x7f000001``).
+
+    Resolvers accept these as loopback, so safe mode must classify them
+    the same way instead of treating a local target as remote. Anything
+    ambiguous or out of range returns None (fail closed).
+    """
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4:
+        return None
+    values = []
+    for part in parts:
+        try:
+            if part.lower().startswith("0x"):
+                values.append(int(part, 16))
+            elif len(part) > 1 and part.startswith("0"):
+                values.append(int(part, 8))
+            elif part.isdigit():
+                values.append(int(part, 10))
+            else:
+                return None
+        except ValueError:
+            return None
+    # inet_aton: leading parts are single bytes, the last part fills the rest.
+    if any(value > 255 for value in values[:-1]):
+        return None
+    last_bits = 8 * (5 - len(values))
+    if values[-1] >= 1 << last_bits:
+        return None
+    packed = values[-1]
+    for index, value in enumerate(values[:-1]):
+        packed += value << (24 - 8 * index)
+    return ipaddress.IPv4Address(packed)
+
+
 def is_local(host: str | bytes | None) -> bool:
     if isinstance(host, bytes):
         try:
@@ -64,7 +99,9 @@ def is_local(host: str | bytes | None) -> bool:
             return False
     if host in (None, ""):
         return True
-    if host.removesuffix(".").lower() == "localhost":
+    name = host.removesuffix(".").lower()
+    # RFC 6761: localhost and any *.localhost name are loopback.
+    if name == "localhost" or name.endswith(".localhost"):
         return True
     candidate = str(host)
     if candidate.startswith("[") and candidate.endswith("]"):
@@ -72,7 +109,8 @@ def is_local(host: str | bytes | None) -> bool:
     try:
         ip = ipaddress.ip_address(candidate.split("%")[0])
     except ValueError:
-        return False
+        alternate = _alternate_ipv4(candidate)
+        return bool(alternate and alternate.is_loopback)
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
     return ip.is_loopback

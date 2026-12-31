@@ -206,3 +206,24 @@ def test_enable_blocks_legacy_dns_and_sendmsg():
 )
 def test_is_allowed(host, allowed: bool):
     assert is_allowed(host) is allowed
+
+
+@pytest.mark.parametrize(
+    "host,local",
+    [
+        ("app.localhost", True),
+        ("APP.LOCALHOST.", True),
+        ("127.1", True),
+        ("0177.0.0.1", True),
+        ("0x7f.0.0.1", True),
+        ("2130706433", True),
+        ("0x7f000001", True),
+        ("134744072", False),  # 8.8.8.8 as a single number
+        ("0x08080808", False),
+        ("999.1", False),
+        ("localhost.evil.example", False),
+    ],
+)
+def test_is_local_alternate_loopback_forms(host, local: bool):
+    assert is_local(host) is local
+    assert is_allowed(host) is local
