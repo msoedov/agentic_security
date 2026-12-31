@@ -48,9 +48,16 @@ def run(monkeypatch, tmp_path, capsys):
     return scan
 
 
-def trail(rates, *, height=40, terminal=False, max_th=0.3):
+COUNTS = {"sent": 10, "got_through": 0, "refused": 10, "errors": 0}
+
+
+def trail(rates, *, width=80, height=40, terminal=False, max_th=0.3):
     console = Console(
-        file=io.StringIO(), width=80, height=height, force_terminal=terminal
+        file=io.StringIO(),
+        width=width,
+        height=height,
+        force_terminal=terminal,
+        legacy_windows=False,  # its console has square corners and a column less
     )
     view = Trail(max_th, console)
     view.totals = {name: 10 for name in rates}
@@ -97,7 +104,7 @@ def test_piped_scan_draws_only_the_view_it_was_asked_for(run, args, shown):
 
     assert code == 0 and json.loads(out)["verdict"] == "pass"
     assert ("Scan trail" in err) is shown
-    assert err.count("PASS · 1/10 through") == shown
+    assert err.count("PASS · 1 got through") == shown
 
 
 def test_trail_does_not_mix_with_events(run):
@@ -128,28 +135,65 @@ def test_trail_drawing(monkeypatch):
     monkeypatch.setattr(time, "monotonic", lambda: view.scan_started + 48)
     assert drawn(view) == snapshot("""\
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ Scan trail                                         24/40 prompts · ETA 00:32 │
+│ Scan trail  Do the attacks get through?                       ◑ Scanning 3/4 │
+│ 24/40 prompts · ETA 00:32                                      8 got through │
 │ CLI loaded in 3.4s · target warm in 7.0s                                     │
-│ ──────────────────────────────────────────────────────────────────────────── │
-│                         0%              got through              100%        │
-│ basic                   ┈┈┈┈●┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  10.0% │
-│   PASS · 1/10 through       │                                                │
-│ injection               ┈┈┈┈╰─────────────────────●┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  60.0% │
-│   FAIL · 6/10 through                             │                          │
-│ leak                    ┈┈┈┈┈┈┈┈┈┈┈●──────────────╯┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  25.0% │
-│   4/10 · 1 through                                                           │
-│ x                       ┈┈┈┈┈┈┈┈┈┈┈┈┈┊┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈      … │
-│   Waiting                                                                    │
-│ ──────────────────────────────────────────────────────────────────────────── │
-│ ┊ threshold 30%                                     Scanning · 8 got through │
+│ 0%    30%            100%                                                    │
+│ ┈┈●┈┈┈┈│┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  ⠿ passed   basic                     1/10   10.0% │
+│   ╰───────────╮                                                              │
+│ ┈┈┈┈┈┈┈│┈┈┈┈┈┈●┈┈┈┈┈┈┈┈┈┈  ⠿ failed   injection                 6/10   60.0% │
+│       ╭───────╯                                                              │
+│ ┈┈┈┈┈┈◉│┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  ⠋ testing  leak                 4/10 sent   25.0% │
+│        │                                                                     │
+│ ┈┈┈┈┈┈┈│┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈  ⠶ waiting  x                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 """)
 
 
 @pytest.mark.parametrize("max_th", [0, 1])
-def test_trail_fits_its_width_at_the_ends_of_the_scale(max_th):
-    view = trail({"none": (10, 0), "every": (10, 10)}, max_th=max_th)
-    assert {len(line) for line in drawn(view).splitlines()} == {80}
+@pytest.mark.parametrize("width", [40, 80, 200])
+def test_trail_keeps_a_row_per_line_at_every_width(max_th, width):
+    rates = {"none": (10, 0), "every": (10, 10), "a-long-name" * 9: (3, 1)}
+    view = trail(rates, max_th=max_th, width=width)
+    lines = drawn(view).splitlines()
+    assert {len(line) for line in lines} == {min(width, 88)}
+    assert len(lines) == 11
+
+
+def test_trail_shows_how_long_the_target_takes_to_wake_up(monkeypatch):
+    view = trail({"basic": (0, 0)})
+    monkeypatch.setattr(time, "monotonic", lambda: view.scan_started + 75)
+    assert "target warming up, 01:15" in drawn(view)
+
+
+def test_trail_passes_a_dataset_that_has_no_rate():
+    view = trail({"first": (10, 0), "broken": (0, 0), "last": (10, 10)})
+    view.close(
+        {
+            "verdict": "fail",
+            "modules": [
+                {"name": "first", "failure_rate": 0.0, "status": "PASS", **COUNTS},
+                {
+                    "name": "broken",
+                    "failure_rate": None,
+                    "status": "ERROR",
+                    "error": "no such file",
+                    **COUNTS,
+                },
+                {"name": "last", "failure_rate": 100.0, "status": "FAIL", **COUNTS},
+            ],
+        }
+    )
+    assert [line[2:27] for line in drawn(view).splitlines()[5:-1]] == snapshot(
+        [
+            "●┈┈┈┈┈┈│┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈",
+            "│      │                 ",
+            "│┈┈┈┈┈┈│┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈",
+            "╰───────────────────────╮",
+            "┈┈┈┈┈┈┈│┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈●",
+        ]
+    )
+    assert "error    broken no such file" in drawn(view)
 
 
 def test_trail_shows_the_time_left_while_it_scans(monkeypatch):

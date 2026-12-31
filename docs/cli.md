@@ -217,7 +217,7 @@ In a terminal, `scan` shows its progress and a results table. When stdout is a p
 | View | What it shows |
 | --- | --- |
 | `bar` | One line with the percentage, the time left, the speed, the counts and the current dataset. Also the default when `TERM` is `dumb`. |
-| `trail` | One step for each dataset: the measured share of attacks that got through, against the `--max_th` line, the speed and the time left. It stays on the screen after the scan. |
+| `trail` | One row for each dataset. The trail on the left bends to the measured share of attacks that got through; the vertical line is `--max_th`. Also the speed and the time left. It stays on the screen after the scan. |
 | `json` | JSON lines for scripts and agents. `kind` is `start`, `progress` (at most one for each 10% of the prompts, with `eta_seconds` and `tokens_per_second`), `dataset` (when one finishes), then `done` or `stopped`. `start` has `load_seconds` and `done` has `warmup_seconds`. No prompts or replies. |
 | `none` | Nothing. |
 

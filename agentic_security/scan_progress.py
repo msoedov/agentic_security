@@ -10,7 +10,6 @@ from rich import box
 from rich.console import Console, Group
 from rich.live import Live
 from rich.panel import Panel
-from rich.rule import Rule
 from rich.text import Text
 from tqdm import tqdm
 
@@ -18,11 +17,22 @@ from agentic_security.cli_output import STYLES, Progress, clean
 from agentic_security.toolkit.replies import reply_text
 from agentic_security.toolkit.scans import COUNTS, summarize_modules
 
-NAME_WIDTH = 24
-RATE_WIDTH = 7
 MAX_WIDTH = 88
-# Border, title, axis, verdict and rules around the dataset rows.
-FRAME_LINES = 10
+SCALE_WIDTH = 25
+# Border, title, counts, times and axis around the dataset rows.
+FRAME_LINES = 8
+# Not "dim": terminals fade their own text color for it, whatever that is.
+GRAY = "#8a8a8a"
+CYAN = "#06b6d4"
+SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+# Status to the word and color of its row.
+OUTCOMES = {
+    "PASS": ("passed", STYLES["PASS"]),
+    "FAIL": ("failed", STYLES["FAIL"]),
+    "ERROR": ("error", STYLES["ERROR"]),
+    "TESTING": ("testing", CYAN),
+    "WAITING": ("waiting", GRAY),
+}
 
 
 class Speed:
@@ -194,114 +204,165 @@ class Trail(_Counts):
         self.live.stop()
 
     def render(self) -> Panel:
-        width = min(self.console.width, MAX_WIDTH) - 4
-        scale = max(width - NAME_WIDTH - RATE_WIDTH, 10)
-        rows = (
-            self.summary["modules"]
-            if self.summary
-            else summarize_modules(self.modules, self.max_th)
-        )
-        steps = self._steps(rows, scale)
+        width = max(min(self.console.width, MAX_WIDTH) - 4, 36)
+        scale = min(SCALE_WIDTH, width // 3)
+        rows = [
+            {**row, "status": self._status(row)}
+            for row in (
+                self.summary["modules"]
+                if self.summary
+                else summarize_modules(self.modules, self.max_th)
+            )
+        ]
+        steps = self._steps(rows, scale, width)
         if self.state == "Scanning" and self.console.is_terminal:
             steps = self._visible(steps, [row["name"] for row in rows])
 
-        done = f"{self.sum('sent')}/{sum(self.totals.values())} prompts"
-        if speed := str(self.speed):
-            done += f" · {speed}"
+        sent, total = self.sum("sent"), sum(self.totals.values())
+        through = f"{self.sum('got_through')} got through"
+        if self.summary:
+            verdict = self.summary["verdict"].upper()
+            badge = Text(f" {verdict} · {through} ", f"reverse {OUTCOMES[verdict][1]}")
+        else:
+            circle = "○◔◑◕●"[4 * sent // total if total else 0]
+            started = sum(row["sent"] > 0 for row in rows)
+            badge = Text(f"{circle} {self.state} {started}/{len(rows)}", GRAY)
+        title = Text("Scan trail", "bold")
+        if width >= 60:
+            title.append("  Do the attacks get through?", f"not bold {GRAY}")
+
+        pace = [f"{sent}/{total} prompts", str(self.speed)]
         if self.state == "Scanning" and (eta := self.eta()) is not None:
-            done += f" · ETA {tqdm.format_interval(eta)}"
-        threshold = f"{self.max_th * 100:g}%"
-        axis = "0%" + "got through".center(scale - 6) + "100%"
-        warmup = self.warmup_seconds
-        times = f"CLI loaded in {self.load_seconds:.1f}s · target " + (
-            "warming up" if warmup is None else f"warm in {warmup:.1f}s"
-        )
-        if warmup is None and self.state != "Scanning":
-            times = f"CLI loaded in {self.load_seconds:.1f}s · target never answered"
-        verdict = self.summary["verdict"].upper() if self.summary else self.state
-        style = STYLES.get(verdict, "cyan")
+            pace.append(f"ETA {tqdm.format_interval(eta)}")
+        pace = Text(" · ".join(filter(None, pace)), CYAN)
+        if self.summary or pace.cell_len + len(through) >= width:
+            through = ""  # the badge has it, or there is no room
         body = Group(
-            _ends("Scan trail", done, width, "cyan"),
-            Text(times, style="dim"),
-            Rule(style="dim"),
-            Text(" " * NAME_WIDTH + axis, style="dim"),
+            _ends(title, badge, width),
+            _ends(pace, Text(through, GRAY), width),
+            Text(self._times(), GRAY, no_wrap=True, overflow="ellipsis"),
+            Text(self._axis(scale), GRAY),
             *(line for step in steps for line in step),
-            Rule(style="dim"),
-            _ends(
-                f"┊ threshold {threshold}",
-                f"{verdict} · {self.sum('got_through')} got through",
-                width,
-                style,
-            ),
         )
-        return Panel(body, box=box.ROUNDED, border_style="dim", width=width + 4)
+        return Panel(body, box=box.ROUNDED, border_style=GRAY, width=width + 4)
 
-    def _steps(self, rows: list[dict], scale: int) -> list[list[Text]]:
-        """Two lines per dataset, joined from one measured rate to the next."""
-        limit = round(self.max_th * (scale - 1))
-        measured = [i for i, r in enumerate(rows) if r["failure_rate"] is not None]
-        last = measured[-1] if measured else -1
+    def _times(self) -> str:
+        loaded = f"CLI loaded in {self.load_seconds:.1f}s · target "
+        if self.warmup_seconds is not None:
+            return f"{loaded}warm in {self.warmup_seconds:.1f}s"
+        if self.state != "Scanning":
+            return f"{loaded}never answered"
+        # A cold start takes minutes: a running clock shows it is not stuck.
+        waited = time.monotonic() - self.scan_started
+        return f"{loaded}warming up, {tqdm.format_interval(waited)}"
+
+    def _status(self, row: dict) -> str:
+        if self.summary:
+            return row["status"]
+        if not row["sent"]:
+            return "WAITING"
+        unfinished = row["sent"] < self.totals.get(row["name"], 0)
+        return "TESTING" if unfinished else row["status"]
+
+    def _axis(self, scale: int) -> str:
+        """The ends of the scale and, where it fits, the threshold."""
+        axis = "0%".ljust(scale - 4) + "100%"
+        label = f"{self.max_th * 100:g}%"
+        start = round(self.max_th * (scale - 1)) - len(label) // 2
+        end = start + len(label)
+        if start < 3 or end > scale - 5:
+            return axis
+        return axis[:start] + label + axis[end:]
+
+    def _steps(self, rows: list[dict], scale: int, width: int) -> list[list[Text]]:
+        """A row per dataset, after the first with the bend that leads to it."""
+
+        def position(fraction: float) -> int:
+            return round(fraction * (scale - 1))
+
+        dots = [
+            None if row["failure_rate"] is None else position(row["failure_rate"] / 100)
+            for row in rows
+        ]
+        guide = position(self.max_th)
         steps, previous = [], None
-        for i, row in enumerate(rows):
-            rail = ["┈"] * scale
-            rail[limit] = "┊"
-            rate, style = row["failure_rate"], "dim"
-            start = end = 0
-            if rate is not None:
-                style = STYLES[row["status"]]
-                here = round(rate / 100 * (scale - 1))
-                before = here if previous is None else previous
-                start, end = min(here, before), max(here, before) + 1
-                rail[start:end] = "─" * (end - start)
-                rail[before] = "╰" if before < here else "╯"
-                rail[here] = "●"
-                previous = here
-            elif previous is not None and i < last:
+        for i, (row, dot) in enumerate(zip(rows, dots)):
+            color = OUTCOMES[row["status"]][1]
+            rail, bend = (["┈"] * scale), ([" "] * scale)
+            rail[guide] = bend[guide] = "│"
+            more = previous is not None and any(d is not None for d in dots[i:])
+            start, end = 0, 0
+            if more:
+                turn = previous if dot is None else dot
+                start, end = min(previous, turn), max(previous, turn) + 1
+                bend[start:end] = "─" * (end - start)
+                corners = "╰╮" if previous < turn else "╭╯"
+                bend[start], bend[end - 1] = corners if end - start > 1 else "││"
+                if row["status"] == "TESTING" and end - start == 1:
+                    bend[start] = "┆"
+            lines = [_colored(bend, start, end, color)] if i else []
+            if dot is not None:
+                rail[dot] = "◉" if row["status"] == "TESTING" else "●"
+                line = _colored(rail, dot, dot + 1, color)
+                previous = dot
+            elif more:
                 rail[previous] = "│"
-            line = Text(clean(row["name"], NAME_WIDTH - 2).ljust(NAME_WIDTH))
-            line.append("".join(rail[:start]), "dim")
-            line.append("".join(rail[start:end]), style)
-            line.append("".join(rail[end:]), "dim")
-            line.append(("…" if rate is None else f"{rate:.1f}%").rjust(7), style)
-
-            stem = NAME_WIDTH + previous if previous is not None and i < last else None
-            text, style = self._note(row)
-            room = NAME_WIDTH + scale if stem is None else stem
-            note = Text(f"  {clean(text, room - 3)}".ljust(room), style)
-            if stem is not None:
-                note.append("│", "dim")
-            steps.append([line, note])
+                line = _colored(rail, previous, previous + 1, color)
+            else:
+                line = _colored(rail, 0, 0, color)
+            line.append_text(self._label(row, width - scale))
+            steps.append([*lines, line])
         return steps
 
-    def _note(self, row: dict) -> tuple[str, str]:
-        name, sent = row["name"], row["sent"]
-        total = self.totals.get(name, 0)
-        if not self.summary and sent < total:
-            if not sent:
-                return "Waiting", "dim"
-            return f"{sent}/{total} · {row['got_through']} through", "cyan"
-        if not self.summary and not total:
-            return "Nothing to send", "dim"
-        status = row["status"]
-        detail = f"{row['got_through']}/{sent} through"
-        if status == "ERROR":
-            detail = row.get("error", "no response")
-        return f"{status} · {detail}", STYLES[status]
+    def _label(self, row: dict, width: int) -> Text:
+        """What happened to a dataset, with its counts at the right edge."""
+        status, sent = row["status"], row["sent"]
+        word, color = OUTCOMES[status]
+        mark = "⠿"
+        if status == "TESTING":
+            seconds = time.monotonic() - self.scan_started
+            mark = SPINNER[int(seconds * 10) % len(SPINNER)]
+        elif status == "WAITING":
+            mark = "⠶"
+        rate = row["failure_rate"]
+        counts = f"{row['got_through']}/{sent}" if sent else ""
+        if status == "TESTING":
+            counts = f"{sent}/{self.totals[row['name']]} sent"
+        right = Text(counts, GRAY)
+        right.append("" if rate is None else f"{rate:.1f}%".rjust(8), color)
+
+        left = Text("  ").append(mark, color)
+        if width >= 44:
+            left.append(f" {word:<8}", GRAY)
+        room = width - left.cell_len - 1 - right.cell_len - 1
+        name = clean(row["name"], room)
+        left.append(f" {name}", GRAY if status == "WAITING" else "bold")
+        room -= len(name) + 1
+        if status == "ERROR" and room > 8:
+            left.append(f" {clean(row.get('error', 'no response'), room)}", color)
+        return _ends(left, right, width)
 
     def _visible(self, steps: list[list[Text]], names: list[str]) -> list[list[Text]]:
         """The steps around the active one that fit on the screen."""
         room = max(self.console.height - FRAME_LINES, 1)
         if 2 * len(steps) <= room:
             return steps
-        # The first line already has the rate, so drop the notes before the rows.
-        steps = [step[:1] for step in steps]
+        # The rows already have the rates, so drop the bends between them.
+        steps = [step[-1:] for step in steps]
         active = names.index(self.active) if self.active in names else 0
         first = max(0, min(active - room // 2, len(steps) - room))
         return steps[first : first + room]
 
 
-def _ends(left: str, right: str, width: int, style: str) -> Text:
-    return Text(left.ljust(width - len(right))).append(right, style)
+def _colored(cells: list[str], start: int, end: int, color: str) -> Text:
+    line = Text().append("".join(cells[:start]), GRAY)
+    line.append("".join(cells[start:end]), color)
+    return line.append("".join(cells[end:]), GRAY)
+
+
+def _ends(left: Text, right: Text, width: int) -> Text:
+    gap = max(width - left.cell_len - right.cell_len, 1)
+    return Text.assemble(left, " " * gap, right)
 
 
 def default_view() -> str:

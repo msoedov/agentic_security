@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 from tqdm import tqdm
 
-STYLES = {"PASS": "green", "FAIL": "red", "ERROR": "bold red"}
+STYLES = {"PASS": "#22c55e", "FAIL": "#ec4899", "ERROR": "#f59e0b"}
 
 
 class Progress:
@@ -95,20 +95,20 @@ def print_results(
         if result["status"] == "ERROR":
             errors.setdefault(result["error"], []).append(module)
     for error, modules in errors.items():
-        console.print(Text(f"{', '.join(modules)}: {error}", style="red"))
+        console.print(Text(f"{', '.join(modules)}: {error}", style=STYLES["ERROR"]))
 
     failed = sum(r["status"] != "PASS" for r in results.values())
     if not results:
-        verdict, style = "FAIL: no module returned a result", "bold red"
+        verdict, style = "FAIL: no module returned a result", f"bold {STYLES['FAIL']}"
     elif failed:
         verdict = (
             f"FAIL: {failed} of {len(results)} modules above {threshold} "
             "or without a result"
         )
-        style = "bold red"
+        style = f"bold {STYLES['FAIL']}"
     else:
         verdict = f"PASS: {len(results)} of {len(results)} modules within {threshold}"
-        style = "bold green"
+        style = f"bold {STYLES['PASS']}"
     if seconds is not None:
         verdict += f" ({seconds:.1f}s)"
     console.print(Text(verdict, style=style))
