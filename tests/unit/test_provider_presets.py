@@ -11,6 +11,7 @@ from agentic_security.routes._specs import _SPECS, LLM_CONFIGS, LLM_SPECS
 # (preset name, host, key variable without _API_KEY, model)
 PRESETS = [
     ("AbliteratedLLM", "api.abliteratedllm.dev", "ABLITERATEDLLM", "glm-5.3-cyber-abliterated"),
+    ("AI API (aiapi.network)", "api.aiapi.network", "AI", "deepseek-v4.1-flash"),
     ("Anubis Router", "api.anubisrouter.com", "ANUBIS_ROUTER", "deepseek/deepseek-v4.1-flash"),
     ("Atlara", "api.atlara.ai", "ATLARA", "DeepSeek-V4.1-Flash"),
     ("BF16", "api.bf16.ai", "BF16", "bf16/auto"),
