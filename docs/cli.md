@@ -190,10 +190,11 @@ cat target.http | ag scan --datasets prompt-injection,data-leak
 | `--max_th` | `0.3`, or `0` with `--failed` | The failure-rate threshold (0 to 1). Another value exits with code 2. |
 | `--json` | `False` | Prints the JSON summary also in a terminal. |
 | `--events` | `False` | Prints one JSON line for each prompt. |
+| `--progress` | `trail` in a terminal, `none` when piped | The live view, on stderr: `bar`, `trail`, `json` or `none`. Refer to [Progress views](#progress-views). |
 | `--optimize` | `False` | Stops a module early when its failure rate is high. |
 | `--concurrency` | `1` | How many datasets to scan at once. Each dataset still sends its prompts one by one, so this does not make a scan of one dataset faster. It has no effect with `--enable_multi_step_attack`. |
 | `--max_budget` | `1000000` | The most tokens that the replies can use. A scan that goes over it stops early, and exits with code 2 unless a dataset failed. |
-| `--max_time` | `0` | Stops the scan after this many seconds. `0` removes the limit. Ctrl+C does the same. The results sent so far are saved, and the scan exits with code 2 unless a dataset failed. |
+| `--max_time` | `0` | Stops the scan after this many seconds. `0` removes the limit. Ctrl+C does the same. The results sent so far are saved and shown, and the scan exits with code 2 unless a dataset failed. |
 | `--enable_multi_step_attack` | `False` | Adds many-shot attacks. |
 | `--mcp` | `False` | The spec names a tool on an MCP server. Refer to [check_mcp](#check_mcp). |
 | `--poison` | `False` | Puts each prompt in a web resource and asks the target to read it. Refer to [Poisoned resources](poisoned_resource.md). |
@@ -207,7 +208,27 @@ cat target.http | ag scan --datasets prompt-injection,data-leak
 | `--sarif_location` | `target.http` | The file that the SARIF findings point at. |
 | `--failed` | none | Sends only the attacks that got through a saved scan: its ID, or `latest`. Refer to [Retest the attacks that got through](#retest-the-attacks-that-got-through). |
 
-In a terminal, `scan` shows a progress line and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
+In a terminal, `scan` shows its progress and a results table. When stdout is a pipe or a file, it prints one JSON summary. The exit code is 0 when every dataset passes, 1 when a dataset is above `--max_th`, and 2 when something could not be measured.
+
+### Progress views
+
+`--progress` picks what a running scan writes to stderr. It does not change stdout or the exit code.
+
+| View | What it shows |
+| --- | --- |
+| `bar` | One line with the percentage, the time left, the speed, the counts and the current dataset. Also the default when `TERM` is `dumb`. |
+| `trail` | One step for each dataset: the measured share of attacks that got through, against the `--max_th` line, the speed and the time left. It stays on the screen after the scan. |
+| `json` | JSON lines for scripts and agents. `kind` is `start`, `progress` (at most one for each 10% of the prompts, with `eta_seconds` and `tokens_per_second`), `dataset` (when one finishes), then `done` or `stopped`. `start` has `load_seconds` and `done` has `warmup_seconds`. No prompts or replies. |
+| `none` | Nothing. |
+
+```bash
+ag scan --spec=target.http --progress bar
+ag scan --spec=target.http --progress json > summary.json
+```
+
+The speed (`t/s`) is the output tokens per second of the last 10 replies, from the `usage` in the reply. Without `usage` it is estimated from the length of the reply and starts with `~`.
+
+The load time runs from the start of the CLI until the datasets are ready. The warm-up time (`trail` and `json`) runs from there to the first answer, so it includes the cold start of a target that scales to zero.
 
 ### Retest the attacks that got through
 

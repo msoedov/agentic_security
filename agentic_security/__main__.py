@@ -5,6 +5,7 @@ import json as json_lib
 import logging
 import os
 import sys
+import time
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
@@ -21,7 +22,7 @@ lazy import datasets as hf_datasets
 lazy import uvicorn
 lazy from setproctitle import setproctitle
 
-lazy from agentic_security import safe_mode
+lazy from agentic_security import safe_mode, scan_progress
 lazy from agentic_security.app import app
 lazy from agentic_security.config import (
     CONFIG,
@@ -46,6 +47,8 @@ lazy from agentic_security.toolkit import decisions as decision_tests
 lazy from agentic_security.toolkit import scan as toolkit
 lazy from agentic_security.toolkit.sarif import all_measured, write_sarif
 lazy from agentic_security.toolkit.setup_files import setup_project
+
+STARTED = time.monotonic()
 
 ALIASES = {"s": "server", "i": "init", "datasets": "ls"}
 
@@ -721,6 +724,7 @@ class CLI:
         all: bool = False,
         json: Annotated[bool, Parameter(alias="-j")] = False,
         events: bool = False,
+        progress: Literal["bar", "trail", "json", "none"] | None = None,
         safe: bool = False,
         max_budget: WholeNumber = 1_000_000,
         max_time: WholeNumber = 0,
@@ -751,6 +755,9 @@ class CLI:
             all (bool): Scan every dataset.
             json (bool): Print the JSON summary. Default when piped.
             events (bool): Print one JSON line per prompt instead.
+            progress: Live view on stderr: bar (one line), trail (each dataset's
+                rate against the threshold), json (a few lines, for agents) or
+                none. Default: trail in a terminal, none when piped.
             safe (bool): Only connect to loopback, Hugging Face and font hosts,
                 and drop env vars other than a few system ones.
             max_time: Stop after this many seconds and save what was sent; 0 for
@@ -837,13 +844,21 @@ class CLI:
                 _warn_unknown_goal(llm_spec, decision.goal)
             _quiet_dataset_bars()
             _errors_only()
-            progress = None if quiet else cli_output.Progress()
+            view = scan_progress.create(
+                progress or ("none" if quiet else scan_progress.default_view()),
+                max_th,
+            )
+
+            def on_start(totals):
+                if view:
+                    view.start(totals, time.monotonic() - STARTED)
 
             def on_result(row, event):
                 if events:
                     print(json_lib.dumps(row), flush=True)
-                if progress:
-                    progress.update(event)
+                # A known attack that was not sent has no event.
+                if view and event:
+                    view.update({**event, **row})
 
             async def run():
                 scanning = partial(
@@ -852,6 +867,7 @@ class CLI:
                     names,
                     limit=limit,
                     max_th=max_th,
+                    on_start=on_start,
                     on_result=on_result,
                     max_budget=max_budget,
                     optimize=optimize,
@@ -878,11 +894,12 @@ class CLI:
                     )
                 return result
 
+            summary = None
             try:
                 summary = _run_poisoned(run()) if poison else asyncio.run(run())
             finally:
-                if progress:
-                    progress.close()
+                if view:
+                    view.close(summary)
 
         # Written first, so a failure shows in the verdict printed below.
         if sarif:

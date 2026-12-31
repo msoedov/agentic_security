@@ -73,6 +73,10 @@ stdout is one JSON summary: `id`, `verdict`, `totals`, `modules`, `notice`
 in `files.results`, one JSON object per line. `--events` streams them to stdout
 instead.
 
+`--progress json` reports a long scan on stderr while it runs: a JSON line per
+10% of the prompts (with `eta_seconds` and `tokens_per_second`) and per finished
+dataset, without prompts or replies.
+
 Exit code: 0 passed, 1 a dataset is above `--max_th` (default 0.3), 2 something
 could not be measured (bad spec, unreachable target, dataset did not load, or
 the scan used up `--max_budget` or `--max_time` before it sent every prompt).

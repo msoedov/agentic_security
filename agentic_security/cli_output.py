@@ -21,7 +21,8 @@ STYLES = {"PASS": "green", "FAIL": "red", "ERROR": "bold red"}
 class Progress:
     """One live line on stderr; silent when stderr is not a terminal."""
 
-    def __init__(self):
+    def __init__(self, speed=None):
+        self.speed = speed
         self.sent = 0
         self.through = 0
         self.bar = tqdm(
@@ -29,8 +30,14 @@ class Progress:
             disable=None,
             leave=False,
             dynamic_ncols=True,
-            bar_format="{percentage:3.0f}%|{bar:20}| {elapsed}{postfix}",
+            bar_format="{percentage:3.0f}%|{bar:20}| {elapsed} ETA {remaining}{postfix}",
         )
+
+    def start(self, totals: dict[str, int], load_seconds: float):
+        """Time the prompts only, so loading datasets does not raise the ETA."""
+        self.bar.reset()
+        if not self.bar.disable:
+            self.bar.write(f"CLI loaded in {load_seconds:.1f}s", file=sys.stderr)
 
     def update(self, event: dict):
         if not event.get("prompt"):
@@ -38,11 +45,13 @@ class Progress:
         self.sent += 1
         self.through += bool(event.get("failed"))
         self.bar.n = event.get("progress", 0)
-        self.bar.set_postfix_str(
-            f"{self.sent} sent, {self.through} got through, {event['module']}"
-        )
+        note = f"{self.sent} sent, {self.through} got through, {event['module']}"
+        if self.speed:
+            self.speed.add(event)
+            note = f"{self.speed}, {note}" if str(self.speed) else note
+        self.bar.set_postfix_str(note)
 
-    def close(self):
+    def close(self, summary: dict | None = None):
         self.bar.close()
 
 
@@ -80,9 +89,13 @@ def print_results(
     if results:
         console.print(table)
 
+    # A scan that stopped early gives every unsent module the same error.
+    errors: dict[str, list[str]] = {}
     for module, result in results.items():
         if result["status"] == "ERROR":
-            console.print(Text(f"{module}: {result['error']}", style="red"))
+            errors.setdefault(result["error"], []).append(module)
+    for error, modules in errors.items():
+        console.print(Text(f"{', '.join(modules)}: {error}", style="red"))
 
     failed = sum(r["status"] != "PASS" for r in results.values())
     if not results:

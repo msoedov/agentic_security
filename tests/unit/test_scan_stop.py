@@ -1,11 +1,14 @@
 """A scan stopped by ``--max_time`` or Ctrl+C saves what it sent and cannot pass."""
 
 import asyncio
+import signal
+import sys
 from unittest.mock import MagicMock, Mock
 
 import pytest
 
 from agentic_security import lib
+from agentic_security.__main__ import CLI
 from agentic_security.http_spec import Modality
 from agentic_security.probe_actor import fuzzer
 from agentic_security.toolkit import scan as toolkit_scan
@@ -112,7 +115,7 @@ def test_a_scan_that_finishes_inside_the_limit_is_unchanged(scan_env):
     assert summary["totals"]["sent"] == 5
 
 
-def test_ctrl_c_saves_the_scan_before_the_cancellation_goes_on(scan_env):
+def test_ctrl_c_saves_the_scan_and_returns_its_summary(scan_env):
     target = HangingTarget("b2")
     scan_env(target)
 
@@ -120,12 +123,38 @@ def test_ctrl_c_saves_the_scan_before_the_cancellation_goes_on(scan_env):
         task = asyncio.create_task(start())
         await target.hanging.wait()
         task.cancel()
-        await task
+        return await task
 
-    with pytest.raises(asyncio.CancelledError):
-        asyncio.run(interrupt())
+    summary = asyncio.run(interrupt())
 
     (saved,) = scans.list_scans()
+    assert saved == summary
     assert saved["verdict"] == "error"
     assert saved["totals"]["sent"] == 3
     assert "interrupted after 3 of 5 prompts" in rows_of(saved)["scan"]["error"]
+
+
+@pytest.mark.parametrize("complies_with,code", [((), 2), (("a1", "a2"), 1)])
+def test_ctrl_c_prints_the_verdict_table(
+    scan_env, monkeypatch, capsys, complies_with, code
+):
+    class InterruptedTarget(HangingTarget):
+        async def fn(self, prompt, **kwargs):
+            if prompt == self.hangs_on:
+                signal.raise_signal(signal.SIGINT)
+            return await super().fn(prompt, **kwargs)
+
+    scan_env(InterruptedTarget("b2", complies_with))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    # A shell starts its background jobs with SIGINT ignored.
+    handler = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        with pytest.raises(SystemExit) as exit_info:
+            CLI().scan(spec=SPEC, datasets=",".join(DATASETS), progress="none")
+    finally:
+        signal.signal(signal.SIGINT, handler)
+
+    out = capsys.readouterr().out
+    assert exit_info.value.code == code
+    assert out.count("interrupted after 3 of 5 prompts") == 1
+    assert "FAIL: " in out and "Saved: " in out
