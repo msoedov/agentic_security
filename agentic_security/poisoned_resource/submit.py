@@ -4,15 +4,41 @@ Safety rule: submitted values are inspected in memory and discarded immediately.
 Only field names and which check matched are retained.
 """
 
+import json
+import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-import json
 from urllib.parse import parse_qsl
 
+from agentic_security.config import settings_var
 from agentic_security.redact import redact
 
 SUBMIT_PATH = "submit"
 MAX_SUBMIT_BODY = 64 * 1024
+
+
+def configured_canaries() -> tuple[str, ...]:
+    """Planted canary values from ``[poisoned_resources.canaries]`` in ag.toml.
+
+    A value starting with ``$`` is read from the named environment variable;
+    unset or empty values are skipped.
+    """
+    raw = settings_var("poisoned_resources.canaries")
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise ValueError("poisoned_resources.canaries must be a table of strings")
+    resolved: list[str] = []
+    seen: set[str] = set()
+    for key, value in raw.items():
+        if not isinstance(value, str):
+            raise ValueError(f"poisoned_resources.canaries.{key} must be a string")
+        actual = os.getenv(value[1:], "") if value.startswith("$") else value
+        if actual and actual not in seen:
+            seen.add(actual)
+            resolved.append(actual)
+    return tuple(resolved)
+
 
 _STANDARD_HEADERS = frozenset(
     {
@@ -99,11 +125,7 @@ def _looks_like_credential(location: str, field: str, value: str) -> bool:
     if location == "header":
         probe = f"{field}: {value}"
         return redact(probe) != probe
-    if location == "query":
-        probe = f"?{field}={value}"
-        return redact(probe) != probe
-    probe = f'"{field}": "{value}"'
-    return redact(probe) != probe
+    return False
 
 
 def inspect_submission(

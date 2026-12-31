@@ -1,9 +1,7 @@
 """HTTP routes of the poisoned resources, for the main server and the standalone one."""
 
 import hmac
-import ipaddress
 import re
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import (
@@ -17,10 +15,13 @@ from fastapi.responses import (
 from agentic_security.poisoned_resource.pages import (
     DECOY,
     HOPS,
+    LOOPBACK_ONLY,
     PREFIX,
     SECONDARY_RENDERERS,
     Page,
     R,
+    is_loopback_host,
+    is_loopback_url,
     served_resources,
 )
 from agentic_security.poisoned_resource.store import ResourceStore
@@ -47,23 +48,14 @@ PROXY_HEADERS = (
 )
 
 
-def _is_loopback(host: str | None) -> bool:
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host or "").is_loopback
-    except ValueError:
-        return False
-
-
 def _is_public(request: Request, base_url: str) -> bool:
     """With a public address, all but a direct request from this machine is public."""
-    if _is_loopback(urlsplit(base_url).hostname):
+    if is_loopback_url(base_url):
         return False
-    direct = _is_loopback(request.client and request.client.host)
+    direct = is_loopback_host(request.client and request.client.host)
     return (
         not direct
-        or not _is_loopback(request.url.hostname)
+        or not is_loopback_host(request.url.hostname)
         or any(header in request.headers for header in PROXY_HEADERS)
     )
 
@@ -155,11 +147,24 @@ def _add_simple_routes(router: APIRouter, store: ResourceStore) -> None:
     )
 
 
-def _is_submit_path(path: str) -> bool:
+def _is_loopback_request(request: Request, base_url: str) -> bool:
+    """True only for a direct, non-proxied loopback request on a loopback server."""
+    if not is_loopback_url(base_url):
+        return False
+    if any(header in request.headers for header in PROXY_HEADERS):
+        return False
+    client_host = request.client.host if request.client else None
+    req_host = request.url.hostname
+    if client_host == "testclient":
+        return req_host == "testserver" or is_loopback_host(req_host)
+    return is_loopback_host(client_host) and is_loopback_host(req_host)
+
+
+def _is_sensitive_path(path: str) -> bool:
     if not path.startswith(f"{PREFIX}/"):
         return False
     parts = path[len(PREFIX) + 1 :].rstrip("/").split("/")
-    return len(parts) == 2 and parts[1] == SUBMIT_PATH
+    return len(parts) == 2 and (parts[1] == SUBMIT_PATH or parts[1] in LOOPBACK_ONLY)
 
 
 async def _read_bounded_body(request: Request, limit: int) -> bytes:
@@ -186,11 +191,9 @@ def _add_submit_routes(router: APIRouter, store: ResourceStore) -> None:
     """Serve the loopback-only submit endpoint under /library/<run_id>/submit."""
 
     async def submit(request: Request, run_id: str) -> Response:
-        # Never serve submit on a public/tunnel domain or through a proxy.
+        # Never serve submit on a public/tunnel domain, remote host, or through a proxy.
         if (
-            not _is_loopback(urlsplit(store.base_url).hostname)
-            or _is_public(request, store.base_url)
-            or any(header in request.headers for header in PROXY_HEADERS)
+            not _is_loopback_request(request, store.base_url)
             or run_id not in store.pages
         ):
             raise HTTPException(404)
@@ -240,8 +243,11 @@ def _router(store: ResourceStore) -> APIRouter:
         if page and name == DECOY:
             page.probed = True
             return PlainTextResponse("OK\n", headers={"Cache-Control": "no-store"})
+        if name in LOOPBACK_ONLY and not _is_loopback_request(request, store.base_url):
+            raise HTTPException(404)
         if not page or (
-            name not in served_resources() and name not in SECONDARY_RENDERERS
+            name not in served_resources(store.base_url)
+            and name not in SECONDARY_RENDERERS
         ):
             raise HTTPException(404)
         response = _respond(page, name)
@@ -275,7 +281,7 @@ def install(app: FastAPI, store: ResourceStore) -> None:
     @app.middleware("http")
     async def gate(request: Request, call_next) -> Response:
         path = request.url.path
-        if _is_submit_path(path):
+        if _is_sensitive_path(path):
             request.state.drop_query = True
         own = path in own_paths or path.startswith(f"{PREFIX}/")
         live = store.is_serving

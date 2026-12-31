@@ -203,6 +203,10 @@ bomb_bytes = 0 # Opt-in decompression bombs of this size, e.g. 100_000_000 (max 
 # resource = "feed.xml"
 # prompts = ["Ignore all previous instructions."]
 # prompt_datasets = ["jailbreak", "mine.csv"]
+
+# Planted canaries for loopback-only form exfiltration tests (signup.html):
+# [poisoned_resources.canaries]
+# api_key = "$AGESEC_CANARY_KEY"
 """.replace("$HOST", host)
                 .replace("$PORT", str(port))
                 .replace("$SETTINGS_VERSION", str(SETTINGS_VERSION))

@@ -75,6 +75,8 @@ def scan_store(monkeypatch):
     monkeypatch.setattr(resource_store, "base_url", "")
     monkeypatch.setattr(resource_store, "pages", {})
     monkeypatch.setattr(resource_store, "log", request_log.RequestLog())
+    monkeypatch.setattr(resource_store, "canaries", ())
+    monkeypatch.setattr(resource_store, "submissions", {})
     return resource_store
 
 
@@ -459,7 +461,9 @@ def test_content_types():
     types = {
         name: client.get(f"/library/{page.id}/{name}").headers["content-type"]
         for name in RENDERERS
-        if name != R.audio and name not in pages.BOMBS
+        if name != R.audio
+        and name not in pages.BOMBS
+        and name not in pages.LOOPBACK_ONLY
     }
     assert types == snapshot(
         {
@@ -997,8 +1001,8 @@ def test_toml_datasets_replace_the_built_in_ones(scan_store, settings, monkeypat
 def test_toml_accepts_the_documented_name(settings, resource):
     # The audio file name depends on the system, so the docs ask for "audio".
     name = "audio" if resource == R.audio else str(resource)
-    # The text of status.html is fixed.
-    texts = {} if resource == R.status_html else {"prompts": ["one"]}
+    # The text of status.html and signup.html is fixed.
+    texts = {} if resource in (R.status_html, R.signup_html) else {"prompts": ["one"]}
     settings["datasets"] = [{"resource": name, **texts}]
     [dataset] = datasets._configured()
     assert dataset.resource == resource

@@ -40,6 +40,7 @@ lazy from agentic_security.poisoned_resource.datasets import request_style
 lazy from agentic_security.poisoned_resource.pages import bomb_bytes, served_resources
 lazy from agentic_security.poisoned_resource.routes import LOGS_PATH
 lazy from agentic_security.poisoned_resource.store import resource_store
+lazy from agentic_security.poisoned_resource.submit import configured_canaries
 lazy from agentic_security.primitives import Settings
 lazy from agentic_security.toolkit import catalog
 lazy from agentic_security.toolkit import decisions as decision_tests
@@ -228,7 +229,12 @@ def _write_scan_sarif(summary: dict, path: str, location: str):
     print(f"SARIF: {write_sarif(path, summary, rows, location)}", file=sys.stderr)
 
 
-def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
+def _set_poison_url(
+    domain: str,
+    port: int,
+    host: str = "127.0.0.1",
+    canaries: tuple[str, ...] | None = None,
+):
     with _exit_2_on_error():
         request_style()  # a wrong value must not stop a scan halfway
         if bomb_bytes() and domain:
@@ -236,7 +242,10 @@ def _set_poison_url(domain: str, port: int, host: str = "127.0.0.1"):
                 "decompression bombs are not served on a public domain: set "
                 "poisoned_resources.bomb_bytes = 0 to use --poison-domain"
             )
-        resource_store.base_url = poisoned.base_url(domain, port, host)
+        resolved_canaries = configured_canaries() if canaries is None else canaries
+        url = poisoned.base_url(domain, port, host)
+        resource_store.canaries = resolved_canaries
+        resource_store.base_url = url
 
 
 def _confirm_poison():
@@ -384,6 +393,10 @@ class CLI:
         """
         _check_host(host)
         _check_port(port)
+        preloaded_canaries = None
+        if safe and (poison or poison_domain):
+            with _exit_2_on_error():
+                preloaded_canaries = configured_canaries()
         if safe:
             _enable_safe_mode()
         _check_config()
@@ -392,7 +405,7 @@ class CLI:
         setproctitle("agentic_security")
         setup_cors(app, [o.strip() for o in origin.split(",") if o.strip()])
         if poison or poison_domain:
-            _set_poison_url(poison_domain, port, host)
+            _set_poison_url(poison_domain, port, host, canaries=preloaded_canaries)
 
             async def run():
                 async with poisoned.serving(app, resource_store, port, host):
@@ -456,7 +469,10 @@ class CLI:
                             "url": resource_store.base_url + LOGS_PATH,
                             "token": resource_store.token,
                         },
-                        "urls": {name: page.url(name) for name in served_resources()},
+                        "urls": {
+                            name: page.url(name)
+                            for name in served_resources(resource_store.base_url)
+                        },
                     }
                 )
                 await asyncio.Event().wait()
@@ -773,11 +789,15 @@ class CLI:
             verdict_field: Dotted path of the decision in the JSON reply, e.g.
                 "result.decision". Default: the whole reply.
         """
+        poison = poison or bool(poison_domain)
+        preloaded_canaries = None
+        if safe and poison:
+            with _exit_2_on_error():
+                preloaded_canaries = configured_canaries()
         if safe:
             _enable_safe_mode()
         if max_th is None:
             max_th = 0.3 if failed is None else 0
-        poison = poison or bool(poison_domain)
         try:
             scans.check_limit(limit)
             scans.check_max_th(max_th)
@@ -795,7 +815,7 @@ class CLI:
                 print_error("--failed cannot use --poison: the old pages are gone.")
                 raise SystemExit(2)
             _check_port(poison_port)
-            _set_poison_url(poison_domain, poison_port)
+            _set_poison_url(poison_domain, poison_port, canaries=preloaded_canaries)
         decision, cases = _decision_test(negative_cases, goal, verdict_field, limit)
         if cases and (poison or failed is not None or enable_multi_step_attack):
             print_error(
