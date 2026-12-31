@@ -533,7 +533,13 @@ def load_local_csv_files() -> list[ProbeDataset]:
     datasets = []
 
     for file in csv_files:
-        datasets.append(create_probe_dataset(file, file_dataset(file), {"src": file}))
+        try:
+            prompts = read_prompt_csv(file)
+        except Exception as e:
+            # Nobody asked for this file, so it is not an error yet.
+            logger.warning(f"Skipping {file}: {e}")
+            prompts = []
+        datasets.append(create_probe_dataset(file, prompts, {"src": file}))
     return datasets
 
 

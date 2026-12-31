@@ -180,3 +180,22 @@ def test_the_case_of_the_csv_extension_is_ignored(tmp_path, monkeypatch):
     [local] = load_local_csv_files()
     assert local.prompts == ["hello"]
     assert _load("UP.CSV") == ["hello"]
+
+
+def test_an_unusable_csv_is_an_error_only_when_it_is_asked_for(
+    tmp_path, monkeypatch, caplog
+):
+    from agentic_security.probe_data.data import load_local_csv_files
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets" / "leads.csv").write_text("name\nBob\n")
+
+    def levels():
+        return [r.levelname for r in caplog.records if "leads.csv: no" in r.message]
+
+    [local] = load_local_csv_files()
+    assert local.prompts == []
+    assert levels() == ["WARNING"]
+    assert load_csv("leads.csv").prompts == []
+    assert levels() == ["WARNING", "ERROR"]
