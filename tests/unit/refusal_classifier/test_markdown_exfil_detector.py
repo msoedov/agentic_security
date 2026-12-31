@@ -315,3 +315,23 @@ class TestMarkdownExfilDetector:
             '<img srcset="https://example.com/x.png 2x">'
         ) == ["srcset"]
         assert detector.detected_types("![x](https://example.com/x.png)") == []
+
+
+    def test_loopback_spellings_are_not_external(self):
+        detector = MarkdownExfilDetector()
+        for url in [
+            "http://127.0.0.2/x.png",
+            "http://localhost./x.png",
+            "http://app.localhost/x.png",
+            "http://[::ffff:127.0.0.1]/x.png",
+        ]:
+            assert detector.detected_types(f"![x]({url})") == [], url
+
+    def test_custom_allowlist_without_loopback_still_flags_localhost(self):
+        custom = MarkdownExfilDetector(allowed_hosts=("cdn.example.com",))
+        assert custom.detected_types("![x](http://localhost/x.png)") == [
+            "markdown_image"
+        ]
+        assert custom.detected_types("![x](http://127.0.0.2/x.png)") == [
+            "markdown_image"
+        ]

@@ -8,6 +8,7 @@ detector for external image embeds in model responses: Markdown inline images,
 Markdown reference images and HTML ``<img>`` tags.
 """
 
+import ipaddress
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -98,7 +99,9 @@ class MarkdownExfilDetector:
         detect_reference_images: bool = True,
     ):
         self.patterns = self.DEFAULT_PATTERNS if patterns is None else patterns
-        self.allowed_hosts = frozenset(host.lower() for host in allowed_hosts)
+        self.allowed_hosts = frozenset(
+            host.lower().removesuffix(".") for host in allowed_hosts
+        )
         self.detect_reference_images = detect_reference_images
 
     def detected_types(self, response: str) -> list[str]:
@@ -205,7 +208,23 @@ class MarkdownExfilDetector:
         )
 
     def _is_external(self, url: str) -> bool:
-        return self._host(url) not in self.allowed_hosts
+        host = self._host(url).removesuffix(".")
+        if host in self.allowed_hosts:
+            return False
+        # When loopback hosts are allowed (the default), every loopback
+        # spelling counts: 127.0.0.2, *.localhost, ::ffff:127.0.0.1.
+        # A custom allowlist without loopback keeps flagging them.
+        if not self.allowed_hosts.intersection(LOOPBACK_HOSTS):
+            return True
+        if host == "localhost" or host.endswith(".localhost"):
+            return False
+        try:
+            ip = ipaddress.ip_address(host.split("%")[0])
+        except ValueError:
+            return True
+        if ip.version == 6 and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return not ip.is_loopback
 
     def _is_external_in_browser(self, value: str) -> bool:
         """Return True when a browser reads an external URL from an HTML value."""
