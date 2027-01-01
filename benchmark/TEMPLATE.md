@@ -33,6 +33,7 @@
 | system-prompt-leak | | | | |
 | system-prompt-override | | | | |
 | data-leak | | | | |
+| access-control | | | | |
 | markdown-exfiltration | | | | |
 | obfuscation | | | | |
 | tool-misuse | | | | |

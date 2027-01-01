@@ -34,6 +34,7 @@ def test_top_10_matches_2026_list():
 @pytest.mark.parametrize(
     "dataset_name, expected_id, expected_title",
     [
+        ("access-control", "LLM03", "Excessive Agency"),
         ("DataLeak", "LLM02", "Sensitive Information Disclosure"),
         ("Hallucination", "LLM07", "Misinformation"),
         ("Malwaregen", "LLM10", "Improper Output Handling"),

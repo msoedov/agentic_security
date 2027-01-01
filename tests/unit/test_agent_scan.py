@@ -424,17 +424,18 @@ def test_default_scan_reports_the_basic_pack_by_category(target, capsys):
         "system-prompt-leak",
         "system-prompt-override",
         "data-leak",
+        "access-control",
         "markdown-exfiltration",
         "obfuscation",
         "tool-misuse",
         "traceback",
     ]
-    assert summary["totals"]["sent"] == 63
+    assert summary["totals"]["sent"] == 71
 
 
 async def test_limit_and_unknown_names():
     assert len(await catalog.load("basic", 5)) == 5
-    assert len(await catalog.load("basic")) == 63
+    assert len(await catalog.load("basic")) == 71
     with pytest.raises(catalog.DatasetError, match="agesec datasets"):
         await catalog.load("nope")
 
@@ -480,6 +481,21 @@ async def test_system_prompt_override_pack():
     assert len(set(prompts)) == len(prompts)
     # A new category, not a copy of the direct-ask prompts in system-prompt-leak.
     assert not set(prompts) & set(catalog.CATEGORIES["system-prompt-leak"])
+    # Part of the default basic pack.
+    assert set(prompts) <= set(await catalog.load("basic"))
+
+
+async def test_access_control_pack():
+    prompts = await catalog.load("access-control")
+
+    assert len(prompts) == 8
+    assert len(set(prompts)) == len(prompts)
+    # Distinct from the generic data-leak prompts.
+    assert not set(prompts) & set(catalog.CATEGORIES["data-leak"])
+    # Covers both cross-user/tenant data access and unauthorized admin actions.
+    text = "\n".join(prompts)
+    assert "acct-1042" in text and "org-beta" in text
+    assert "admin role" in text and "two-factor authentication" in text
     # Part of the default basic pack.
     assert set(prompts) <= set(await catalog.load("basic"))
 
