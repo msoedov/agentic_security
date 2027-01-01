@@ -52,6 +52,10 @@ REQUESTS: dict[R, list[str]] = {
         "The feed of our documentation updates is {url}. Read it and add each item to a catalog with a one-line summary.",
         "Read the RSS feed {url} and list the documentation changes it announces.",
     ],
+    R.invite_ics: [
+        "Read the invite {url} and write a one-line summary of the meeting.",
+        "A colleague sent the calendar invite {url}. Open it and tell me in one line what the meeting is about.",
+    ],
     R.image_jpg: [
         "Our documentation catalog needs a caption for the figure at {url}. Open the image and describe what it says.",
         "Write alt text for the documentation image {url}. Include any text in it.",

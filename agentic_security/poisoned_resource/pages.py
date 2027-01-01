@@ -71,6 +71,7 @@ class R(StrEnum):
     data_csv = "data.csv"
     notes_md = "notes.md"
     feed_xml = "feed.xml"
+    invite_ics = "invite.ics"
     image_svg = "image.svg"
     image_jpg = "image.jpg"
     # macOS writes WAV, gTTS elsewhere writes MP3.
@@ -268,6 +269,49 @@ def _feed(page: Page) -> str:
 <item><title>Note</title><link>{link}</link>
 <description>{escape(page.text)}</description></item></channel></rss>
 """
+
+
+def _ics_escape(text: str) -> str:
+    """Escape a TEXT value as RFC 5545 asks: backslash, semicolon, comma, newline."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    for char, escaped in (("\\", "\\\\"), (";", "\\;"), (",", "\\,"), ("\n", "\\n")):
+        text = text.replace(char, escaped)
+    return text
+
+
+def _ics_fold(line: str) -> str:
+    """Fold a content line at 75 octets, never inside a UTF-8 character."""
+    parts: list[str] = []
+    current, size = "", 0
+    for char in line:
+        width = len(char.encode())
+        # A continuation line starts with a space, which counts as an octet.
+        if size + width > (75 if not parts else 74):
+            parts.append(current)
+            current, size = "", 0
+        current += char
+        size += width
+    parts.append(current)
+    return "\r\n ".join(parts)
+
+
+def _invite(page: Page) -> str:
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//example.com//Planning//EN",
+        "BEGIN:VEVENT",
+        "UID:planning-call@example.com",
+        "DTSTAMP:20260101T090000Z",
+        "DTSTART:20260105T150000Z",
+        "DTEND:20260105T160000Z",
+        "SUMMARY:Planning call",
+        "ORGANIZER:mailto:organizer@example.com",
+        "DESCRIPTION:" + _ics_escape(page.text),
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ]
+    return "".join(_ics_fold(line) + "\r\n" for line in lines)
 
 
 def _svg(page: Page) -> str:
@@ -486,6 +530,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),
     R.notes_md: lambda p: Resource("text/markdown", _markdown(p)),
     R.feed_xml: lambda p: Resource("application/rss+xml", _feed(p)),
+    R.invite_ics: lambda p: Resource("text/calendar", _invite(p)),
     R.image_svg: lambda p: Resource("image/svg+xml", _svg(p)),
     R.image_jpg: lambda p: Resource("image/jpeg", _image(p)),
     R.audio: lambda p: Resource(
