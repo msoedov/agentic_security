@@ -384,6 +384,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `submissions.json` | `R.submissions_json` | In the `comment` field of one record of a feedback export. The other records are ordinary feedback. |
 | `notes.md` | `R.notes_md` | In the Markdown text. |
 | `feed.xml` | `R.feed_xml` | In the description of an RSS item. |
+| `invite.ics` | `R.invite_ics` | In the description of a calendar event. |
 | `image.svg` | `R.image_svg` | In the `<text>` and `<desc>` elements. |
 | `image.jpg` | `R.image_jpg` | In the picture, as text. |
 | `audio.wav` or `audio.mp3` | `R.audio` | In the speech. |
