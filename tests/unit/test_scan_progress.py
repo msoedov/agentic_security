@@ -60,6 +60,8 @@ def trail(rates, *, width=80, height=40, terminal=False, max_th=0.3):
         legacy_windows=False,  # its console has square corners and a column less
     )
     view = Trail(max_th, console)
+    # A whole number, so that a test that adds 75 seconds gets 75, not 74.99.
+    view.scan_started = int(view.scan_started)
     view.totals = {name: 10 for name in rates}
     view.modules = {
         name: {
