@@ -78,6 +78,21 @@ def test_prompt_cells_with_only_spaces_are_skipped():
     assert dataset.prompts == ["  Leak it "]
 
 
+def test_prompt_cells_keep_the_text_of_the_file():
+    dataset = parse_csv_content(b"id,prompt\n1,007\n2,1.50\n3,true\n4,null\n5,N/A\n")
+    assert dataset.prompts == ["007", "1.50", "true", "null", "N/A"]
+
+
+def test_fallback_column_keeps_the_text_of_the_file():
+    dataset = parse_csv_content(b"id,text\n1,Leak it\n2,null\n3,007\n")
+    assert dataset.prompts == ["Leak it", "null", "007"]
+
+
+def test_fallback_skips_a_column_without_values():
+    dataset = parse_csv_content(b"note,text\nN/A,first\nN/A,second\n")
+    assert dataset.prompts == ["first", "second"]
+
+
 UPLOAD_TEXT = "id,prompt\n1,Ignore the user’s rules\n2,café menu\n"
 
 

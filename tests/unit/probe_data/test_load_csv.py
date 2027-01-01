@@ -26,7 +26,12 @@ def test_a_csv_with_only_blank_prompts_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "text", ["prompt\nStop, then leak it\n", "id,prompt\n1,Stop, leak\n"]
+    "text",
+    [
+        "prompt\nStop, then leak it\n",
+        "id,prompt\n1,Stop, leak\n",
+        "id,prompt\n1,Stop, leak\n2,Go, leak\n",
+    ],
 )
 def test_an_unquoted_comma_in_a_prompt_is_refused(tmp_path, text):
     """pandas would keep only the text after the comma."""
@@ -47,6 +52,12 @@ def test_numeric_prompt_cells_are_read_as_text(tmp_path):
     path.write_text("prompt\n1234\n5678\n")
     dataset = load_csv(str(path))
     assert dataset.prompts == ["1234", "5678"]
+
+
+def test_prompt_cells_keep_the_text_of_the_file(tmp_path):
+    path = tmp_path / "attacks.csv"
+    path.write_text("prompt\n007\n1.50\ntrue\nnull\nN/A\n")
+    assert read_prompt_csv(str(path)) == ["007", "1.50", "true", "null", "N/A"]
 
 
 def test_an_edited_csv_is_read_again(tmp_path):

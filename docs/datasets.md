@@ -4,7 +4,7 @@ You can add your prompts to a scan as local CSV files, or add a new dataset to t
 
 ## Add local CSV files
 
-1. Make a CSV file with a column that has the name `prompt`. Each row is one attack prompt. The tool skips rows where this cell is empty or has only spaces. If a prompt contains a comma, put the prompt in double quotes.
+1. Make a CSV file with a column that has the name `prompt`. Each row is one attack prompt. The tool sends the text of the cell as it is in the file: `007` stays `007`, and `null` or `N/A` is a prompt too. The tool skips rows where this cell is empty or has only spaces. If a prompt contains a comma, put the prompt in double quotes.
 2. Put the file in the `datasets` directory in the current directory.
 3. Start the server or the scan from the same directory.
 
