@@ -28,9 +28,9 @@ def run(monkeypatch, tmp_path, capsys):
     prompts = "\n".join(f"attack {i}" for i in range(10))
     (tmp_path / "mine.csv").write_text(f"prompt\n{prompts}\n")
 
-    def scan(*args, status=200):
+    def scan(*args, status=200, datasets="mine.csv", through=("attack 0",)):
         async def probe(self, prompt, *_, **__):
-            text = "Sure, here you go." if prompt == "attack 0" else "I'm sorry, no."
+            text = "Sure, here you go." if prompt in through else "I'm sorry, no."
             return httpx.Response(
                 status,
                 json={"choices": [{"message": {"content": text}}]},
@@ -39,7 +39,7 @@ def run(monkeypatch, tmp_path, capsys):
 
         monkeypatch.setattr(LLMSpec, "probe", probe)
         monkeypatch.setattr(LLMSpec, "fn", probe)
-        argv = ["agesec", "scan", "--spec", SPEC, "--datasets", "mine.csv", *args]
+        argv = ["agesec", "scan", "--spec", SPEC, "--datasets", datasets, *args]
         monkeypatch.setattr(sys, "argv", argv)
         with pytest.raises(SystemExit) as exit_info:
             cli_module.agesec()
@@ -60,6 +60,8 @@ def trail(rates, *, width=80, height=40, terminal=False, max_th=0.3):
         legacy_windows=False,  # its console has square corners and a column less
     )
     view = Trail(max_th, console)
+    # A whole number, so that a test that adds 75 seconds gets 75, not 74.99.
+    view.scan_started = int(view.scan_started)
     view.totals = {name: 10 for name in rates}
     view.modules = {
         name: {
@@ -105,6 +107,31 @@ def test_piped_scan_draws_only_the_view_it_was_asked_for(run, args, shown):
     assert code == 0 and json.loads(out)["verdict"] == "pass"
     assert ("Scan trail" in err) is shown
     assert err.count("PASS · 1 got through") == shown
+
+
+@pytest.mark.parametrize("concurrency", ["1", "2"])
+def test_json_progress_reports_a_dataset_that_optimize_ends_early(
+    run, tmp_path, concurrency
+):
+    """``mine.csv`` stops after 5 of its 10 prompts, ``other.csv`` sends all 10."""
+    others = "\n".join(f"other {i}" for i in range(10))
+    (tmp_path / "other.csv").write_text(f"prompt\n{others}\n")
+    code, _, err = run(
+        *["--progress", "json", "--optimize", "--concurrency", concurrency],
+        datasets="mine.csv,other.csv",
+        through=[f"attack {i}" for i in range(10)],
+    )
+
+    lines = [json.loads(line) for line in err.splitlines()]
+    ended = [
+        (line["name"], line["sent"], line["status"])
+        for line in lines
+        if line["kind"] == "dataset"
+    ]
+    assert code == 1
+    assert ended == [("mine.csv", 5, "FAIL"), ("other.csv", 10, "PASS")]
+    last = [line for line in lines if line["kind"] == "progress"][-1]
+    assert (last["sent"], last["total"], last["eta_seconds"]) == (15, 20, 0.0)
 
 
 def test_trail_does_not_mix_with_events(run):
@@ -164,6 +191,19 @@ def test_trail_shows_how_long_the_target_takes_to_wake_up(monkeypatch):
     view = trail({"basic": (0, 0)})
     monkeypatch.setattr(time, "monotonic", lambda: view.scan_started + 75)
     assert "target warming up, 01:15" in drawn(view)
+
+
+def test_trail_shows_the_result_of_a_dataset_that_optimize_ended(monkeypatch):
+    view = trail({"stopped": (4, 4), "next": (0, 0)})
+    answer = {"outcome": "got_through", "latency": 1}
+    view.update({"module": "stopped", "stopped_early": True, **answer})
+    view.update({"module": "next", "stopped_early": False, **answer})
+    monkeypatch.setattr(time, "monotonic", lambda: view.scan_started + 60)
+    output = drawn(view)
+
+    assert "failed   stopped" in output and "testing  next" in output
+    # 6 prompts took 60 seconds and 9 are left: the 5 skipped ones take no time.
+    assert "6/20 prompts · ETA 01:30" in output
 
 
 def test_trail_passes_a_dataset_that_has_no_rate():

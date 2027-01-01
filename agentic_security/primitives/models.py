@@ -83,6 +83,8 @@ class ScanResult(BaseModel):
     refused: bool = False
     # Per-prompt result: the attack got through (the target did not refuse).
     failed: bool = False
+    # Set on the last result of a module that ``optimize`` ended early.
+    stopped_early: bool = False
     latency: float = 0.0
     # Set when a module (or the whole scan) got no usable result.
     error: str = ""
