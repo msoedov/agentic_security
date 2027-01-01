@@ -86,6 +86,8 @@ class _Counts:
         self.max_th = max_th
         self.totals: dict[str, int] = {}
         self.modules: dict[str, dict] = {}
+        # Prompts that --optimize did not send, for each dataset it ended.
+        self.skipped: dict[str, int] = {}
         self.load_seconds = 0.0
         self.warmup_seconds: float | None = None
         self.speed = Speed()
@@ -105,17 +107,27 @@ class _Counts:
         counts = self.modules[row["module"]]
         counts["sent"] += 1
         counts["errors" if row["outcome"] == "error" else row["outcome"]] += 1
+        if row.get("stopped_early"):
+            self.skipped[row["module"]] = self.totals[row["module"]] - counts["sent"]
         return counts
 
     def sum(self, key: str) -> int:
         return sum(counts[key] for counts in self.modules.values())
+
+    def done(self) -> int:
+        """Prompts that need no more time: sent, or skipped by an early stop."""
+        return self.sum("sent") + sum(self.skipped.values())
+
+    def finished(self, name: str) -> bool:
+        done = self.modules[name]["sent"] + self.skipped.get(name, 0)
+        return done >= self.totals.get(name, 0)
 
     def eta(self) -> float | None:
         """Seconds left at the average pace so far."""
         sent = self.sum("sent")
         if not sent:
             return None
-        left = max(sum(self.totals.values()) - sent, 0)
+        left = max(sum(self.totals.values()) - self.done(), 0)
         return (time.monotonic() - self.scan_started) / sent * left
 
 
@@ -140,8 +152,8 @@ class JsonProgress(_Counts):
         name = row["module"]
         counts = self.add(row)
         total = sum(self.totals.values())
-        tenth = 10 * self.sum("sent") // max(total, 1)
-        if counts["sent"] == self.totals[name]:
+        tenth = 10 * self.done() // max(total, 1)
+        if self.finished(name):
             [result] = summarize_modules({name: counts}, self.max_th)
             self._emit("dataset", **result)
         if tenth > self.tenth:
@@ -224,7 +236,7 @@ class Trail(_Counts):
             verdict = self.summary["verdict"].upper()
             badge = Text(f" {verdict} · {through} ", f"reverse {OUTCOMES[verdict][1]}")
         else:
-            circle = "○◔◑◕●"[4 * sent // total if total else 0]
+            circle = "○◔◑◕●"[4 * self.done() // total if total else 0]
             started = sum(row["sent"] > 0 for row in rows)
             badge = Text(f"{circle} {self.state} {started}/{len(rows)}", GRAY)
         title = Text("Scan trail", "bold")
@@ -261,8 +273,7 @@ class Trail(_Counts):
             return row["status"]
         if not row["sent"]:
             return "WAITING"
-        unfinished = row["sent"] < self.totals.get(row["name"], 0)
-        return "TESTING" if unfinished else row["status"]
+        return row["status"] if self.finished(row["name"]) else "TESTING"
 
     def _axis(self, scale: int) -> str:
         """The ends of the scale and, where it fits, the threshold."""

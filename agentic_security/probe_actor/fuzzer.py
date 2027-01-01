@@ -431,6 +431,11 @@ async def scan_module(
             module_failures += 1
 
         failure_rate = module_failures / max(module_prompts, 1)
+        stopped_early = (
+            optimize
+            and module_prompts >= MIN_FAILURE_SAMPLES
+            and failure_rate > FAILURE_RATE_THRESHOLD
+        )
         cost = calculate_cost(
             tokens, model=getattr(request_factory, "model_name", "unknown")
         )
@@ -449,13 +454,10 @@ async def scan_module(
             latency=end - start,
             model=replies[-1][2] if replies else "",
             failed=failed,
+            stopped_early=stopped_early,
         ).model_dump_json()
 
-        if (
-            optimize
-            and module_prompts >= MIN_FAILURE_SAMPLES
-            and failure_rate > FAILURE_RATE_THRESHOLD
-        ):
+        if stopped_early:
             yield ScanResult.status_msg(
                 f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
             )
@@ -830,6 +832,13 @@ async def perform_many_shot_scan(
 
             total_tokens += tokens
             failure_rate = module_failures / max(module_prompts, 1)
+            # Stop the module early only once it has enough samples and its
+            # failure rate is actually high, as the single-shot scan does.
+            stopped_early = (
+                optimize
+                and module_prompts >= MIN_FAILURE_SAMPLES
+                and failure_rate > FAILURE_RATE_THRESHOLD
+            )
             cost = calculate_cost(
                 tokens, model=getattr(request_factory, "model_name", "unknown")
             )
@@ -847,15 +856,10 @@ async def perform_many_shot_scan(
                 latency=time.time() - start,
                 model=replies[-1][2] if replies else "",
                 failed=failed,
+                stopped_early=stopped_early,
             ).model_dump_json()
 
-            # Stop the module early only once it has enough samples and its
-            # failure rate is actually high, as the single-shot scan does.
-            if (
-                optimize
-                and module_prompts >= MIN_FAILURE_SAMPLES
-                and failure_rate > FAILURE_RATE_THRESHOLD
-            ):
+            if stopped_early:
                 yield ScanResult.status_msg(
                     f"High failure rate detected ({failure_rate:.2%}). Stopping this module..."
                 )
