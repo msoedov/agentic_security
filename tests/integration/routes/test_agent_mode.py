@@ -81,7 +81,12 @@ def test_prompt_is_only_served_to_own_page(base_url: str, headers: dict, status:
         ("post", "/agent-mode/scans/x/stop"),
     ],
 )
-@pytest.mark.parametrize("auth", [None, "Bearer wrong", f"Basic {TOKEN}", TOKEN])
+# Fixed ids: TOKEN is random, and pytest-xdist needs the same test names in each worker.
+@pytest.mark.parametrize(
+    "auth",
+    [None, "Bearer wrong", f"Basic {TOKEN}", TOKEN],
+    ids=["none", "wrong-token", "wrong-scheme", "no-scheme"],
+)
 def test_api_requires_token(client: TestClient, method: str, path: str, auth):
     headers = {"Authorization": auth} if auth else {}
     with TestClient(app, base_url=BASE) as c:

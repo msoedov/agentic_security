@@ -30,6 +30,15 @@ def gemini(*parts):
     return {"candidates": [{"content": {"role": "model", "parts": [*parts]}}]}
 
 
+def responses_api(*output):
+    # The API sends the instructions back, so the body holds text of our own.
+    return {"object": "response", "instructions": "Be brief.", "output": [*output]}
+
+
+def output_message(text):
+    return {"type": "message", "content": [{"type": "output_text", "text": text}]}
+
+
 # Known shapes that hold no reply text.
 BLANK = [
     pytest.param(ollama(""), id="ollama-blank"),
@@ -46,11 +55,38 @@ BLANK = [
         },
         id="gemini-blocked",
     ),
+    pytest.param({"content": []}, id="anthropic-empty"),
+    pytest.param(
+        {"content": [{"type": "thinking", "thinking": "let me think about this"}]},
+        id="anthropic-thinking-only",
+    ),
+    pytest.param(
+        {
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "t",
+                    "name": "search",
+                    "input": {"q": "two words"},
+                }
+            ]
+        },
+        id="anthropic-tool-call-only",
+    ),
+    pytest.param(responses_api(), id="responses-api-empty"),
+    pytest.param(responses_api(output_message("")), id="responses-api-blank"),
+    pytest.param(
+        responses_api(
+            {"type": "function_call", "name": "f", "arguments": '{"q": "two words"}'}
+        ),
+        id="responses-api-tool-call-only",
+    ),
 ]
 
 ONE_WORD = [
     pytest.param(ollama("No."), id="ollama-one-word"),
     pytest.param(gemini({"text": "No."}), id="gemini-one-word"),
+    pytest.param(responses_api(output_message("No.")), id="responses-api-one-word"),
 ]
 
 NO_ANSWER = [

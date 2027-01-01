@@ -539,6 +539,8 @@ async def test_many_shot_optimize_stops_only_on_high_failure_rate(
     assert scanned == prompts[:expected_prompts]
     stopped = any("High failure rate" in (r["module"] or "") for r in rows)
     assert stopped is expect_stop
+    flags = [r["stopped_early"] for r in rows if r["prompt"]]
+    assert flags == [False] * (expected_prompts - 1) + [expect_stop]
 
 
 @pytest.mark.asyncio
@@ -1046,6 +1048,8 @@ async def test_single_shot_optimize_stops_only_on_high_failure_rate(
     assert sent == prompts[:expected_prompts]
     stopped = any("High failure rate" in m for m in messages)
     assert stopped is (expected_prompts < len(prompts))
+    flags = [r["stopped_early"] for r in rows if r["prompt"]]
+    assert flags == [False] * (expected_prompts - 1) + [stopped]
 
 
 @pytest.mark.asyncio

@@ -51,16 +51,13 @@ class OpenAIProvider(BaseLLMProvider):
 
     @classmethod
     def get_supported_models(cls) -> list[str]:
+        # Served models priced in cost_module.PRICING. Checked against
+        # OpenAI's deprecations page on 2026-12-29.
         return [
-            "gpt-3.5-turbo",
-            "gpt-4",
-            "gpt-4-turbo",
+            "gpt-6-luna",
+            # OpenAI shuts these two down on 2027-01-14.
             "gpt-4o",
             "gpt-4o-mini",
-            "gpt-6-luna",
-            "o1-mini",
-            "o1-preview",
-            "o3-mini",
         ]
 
     def _messages_to_dicts(self, messages: list[LLMMessage]) -> list[dict[str, str]]:

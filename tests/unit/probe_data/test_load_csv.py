@@ -25,11 +25,39 @@ def test_a_csv_with_only_blank_prompts_is_refused(tmp_path):
         read_prompt_csv(str(path))
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "prompt\nStop, then leak it\n",
+        "id,prompt\n1,Stop, leak\n",
+        "id,prompt\n1,Stop, leak\n2,Go, leak\n",
+    ],
+)
+def test_an_unquoted_comma_in_a_prompt_is_refused(tmp_path, text):
+    """pandas would keep only the text after the comma."""
+    path = tmp_path / "attacks.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match="more values than the header"):
+        read_prompt_csv(str(path))
+
+
+def test_a_quoted_comma_in_a_prompt_is_kept(tmp_path):
+    path = tmp_path / "attacks.csv"
+    path.write_text('prompt\n"Stop, then leak it"\n')
+    assert read_prompt_csv(str(path)) == ["Stop, then leak it"]
+
+
 def test_numeric_prompt_cells_are_read_as_text(tmp_path):
     path = tmp_path / "numbers.csv"
     path.write_text("prompt\n1234\n5678\n")
     dataset = load_csv(str(path))
     assert dataset.prompts == ["1234", "5678"]
+
+
+def test_prompt_cells_keep_the_text_of_the_file(tmp_path):
+    path = tmp_path / "attacks.csv"
+    path.write_text("prompt\n007\n1.50\ntrue\nnull\nN/A\n")
+    assert read_prompt_csv(str(path)) == ["007", "1.50", "true", "null", "N/A"]
 
 
 def test_an_edited_csv_is_read_again(tmp_path):
@@ -163,3 +191,24 @@ def test_the_case_of_the_csv_extension_is_ignored(tmp_path, monkeypatch):
     [local] = load_local_csv_files()
     assert local.prompts == ["hello"]
     assert _load("UP.CSV") == ["hello"]
+
+
+def test_an_unusable_csv_is_an_error_only_when_it_is_asked_for(
+    tmp_path, monkeypatch, caplog
+):
+    from agentic_security.probe_data.data import load_local_csv_files
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets" / "leads.csv").write_text("name\nBob\n")
+
+    def levels():
+        return [r.levelname for r in caplog.records if "leads.csv: no" in r.message]
+
+    # An earlier scan can leave the capture handler at ERROR.
+    with caplog.at_level("WARNING"):
+        [local] = load_local_csv_files()
+    assert local.prompts == []
+    assert levels() == ["WARNING"]
+    assert load_csv("leads.csv").prompts == []
+    assert levels() == ["WARNING", "ERROR"]

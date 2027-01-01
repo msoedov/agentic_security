@@ -10,6 +10,7 @@ from agentic_security.llm_providers.base import (
     LLMProviderError,
     LLMRateLimitError,
 )
+from agentic_security.probe_actor.cost_module import calculate_cost
 
 
 class TestOpenAIProviderMethods:
@@ -18,11 +19,10 @@ class TestOpenAIProviderMethods:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         return OpenAIProvider()
 
-    def test_get_supported_models(self, provider):
+    def test_supported_models_include_default_and_are_priced(self, provider):
         models = provider.get_supported_models()
-        assert "gpt-4o" in models
-        assert "gpt-4o-mini" in models
-        assert "gpt-3.5-turbo" in models
+        assert provider.DEFAULT_MODEL in models
+        assert [m for m in models if calculate_cost(1000, m) is None] == []
 
     def test_messages_to_dicts(self, provider):
         messages = [

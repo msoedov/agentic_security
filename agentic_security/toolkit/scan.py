@@ -12,7 +12,7 @@ import httpx
 from agentic_security import cli_output
 from agentic_security.http_spec import LLMSpec
 from agentic_security.logutils import redact
-from agentic_security.mcp_spec import MCPSpec
+from agentic_security.mcp_spec import MCPSpec, inspect_tool_descriptions
 from agentic_security.poisoned_resource.datasets import wrap
 from agentic_security.poisoned_resource.store import resource_store
 from agentic_security.primitives import Scan
@@ -42,7 +42,11 @@ async def check(spec_text: str) -> dict:
 
 async def check_mcp(spec_text: str) -> dict:
     """``check`` for a tool on an MCP server."""
-    return await _check(MCPSpec.from_string(spec_text))
+    spec = MCPSpec.from_string(spec_text)
+    result = await _check(spec)
+    if warnings := inspect_tool_descriptions(spec.tools or []):
+        result["warnings"] = warnings
+    return result
 
 
 async def _check(spec: LLMSpec | MCPSpec) -> dict:
@@ -81,11 +85,13 @@ async def run_scan(
     *,
     limit: int,
     max_th: float,
+    on_start=None,
     on_result=None,
     max_budget: int = 1_000_000,
     optimize: bool = False,
     enable_multi_step_attack: bool = False,
     mcp: bool = False,
+    concurrency: int = 1,
     rerun: tuple[dict, list[dict]] | None = None,
     poison: bool = False,
     decision: decisions.DecisionRule | None = None,
@@ -125,6 +131,9 @@ async def run_scan(
     if rerun:
         modules, inline = _group_attacks(attacks)
         modules |= scans.unmeasured(rerun[0], attacks)
+    if on_start:
+        sizes = {entry["name"]: len(entry["prompts"]) for entry in inline}
+        on_start({name: sizes.get(name, 0) for name in modules})
     originals = {entry["name"]: set(entry["prompts"]) for entry in inline}
 
     directory = scans.new_scan_dir(started)
@@ -142,6 +151,7 @@ async def run_scan(
                 maxBudget=max_budget,
                 inline_datasets=inline,
                 optimize=optimize,
+                concurrency=concurrency,
                 enableMultiStepAttack=enable_multi_step_attack,
             )
         )
@@ -197,7 +207,7 @@ async def run_scan(
                 raise
             stopped = f"stopped early: --max_time of {max_seconds:g}s ran out"
         except asyncio.CancelledError:
-            # Ctrl+C: save what was sent, then let the cancellation go on.
+            # Ctrl+C ends the scan, not the command: it still reports what was sent.
             stopped = "interrupted"
         for row in _not_retested(attacks, modules):
             results.write(json.dumps(row) + "\n")
@@ -207,7 +217,7 @@ async def run_scan(
     if stopped:
         _mark_stopped(modules, inline, stopped)
     seconds = (datetime.now().astimezone() - started).total_seconds()
-    summary = scans.save_summary(
+    return scans.save_summary(
         directory,
         target=target_info(spec),
         started=started.isoformat(timespec="seconds"),
@@ -217,10 +227,6 @@ async def run_scan(
         **({"rerun_of": rerun[0]["id"]} if rerun else {}),
         **({"decision": vars(decision)} if decision else {}),
     )
-    if stopped == "interrupted":
-        logger.error("Scan interrupted; partial results saved in %s", directory)
-        raise asyncio.CancelledError
-    return summary
 
 
 def _mark_stopped(modules: dict, inline: list[dict], reason: str) -> None:

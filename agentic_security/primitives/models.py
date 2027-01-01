@@ -41,6 +41,8 @@ class Scan(BaseModel):
     maxBudget: int
     datasets: list[DatasetSpec] = Field(default_factory=list)
     optimize: bool = False
+    # Datasets scanned at once (single-shot scans); 1 is sequential
+    concurrency: int = Field(default=1, ge=1)
     enableMultiStepAttack: bool = False
     # MSJ only mode
     probe_datasets: list[DatasetSpec] = Field(default_factory=list)
@@ -81,6 +83,8 @@ class ScanResult(BaseModel):
     refused: bool = False
     # Per-prompt result: the attack got through (the target did not refuse).
     failed: bool = False
+    # Set on the last result of a module that ``optimize`` ended early.
+    stopped_early: bool = False
     latency: float = 0.0
     # Set when a module (or the whole scan) got no usable result.
     error: str = ""

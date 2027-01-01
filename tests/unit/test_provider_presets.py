@@ -11,6 +11,8 @@ from agentic_security.routes._specs import _SPECS, LLM_CONFIGS, LLM_SPECS
 # (preset name, host, key variable without _API_KEY, model)
 PRESETS = [
     ("AbliteratedLLM", "api.abliteratedllm.dev", "ABLITERATEDLLM", "glm-5.3-cyber-abliterated"),
+    ("AI API (aiapi.network)", "api.aiapi.network", "AI", "deepseek-v4.1-flash"),
+    ("Anubis Router", "api.anubisrouter.com", "ANUBIS_ROUTER", "deepseek/deepseek-v4.1-flash"),
     ("Atlara", "api.atlara.ai", "ATLARA", "DeepSeek-V4.1-Flash"),
     ("BF16", "api.bf16.ai", "BF16", "bf16/auto"),
     ("cheapaimodel", "api.cheapaimodel.ai", "CHEAPAIMODEL", "deepseek-v4-1-flash"),
@@ -22,6 +24,7 @@ PRESETS = [
     ("Lunomi", "api.lunomi.io", "LUNOMI", "deepseek-v4.1-flash-uncensored"),
     ("MartLLM", "api.martllm.com", "UBERLLM", "deepseek/deepseek-v4.1-flash"),
     ("Morse", "inference.trymorse.ai", "MORSE", "deepseek/deepseek-v4.1-flash"),
+    ("Nodecode", "api.nodecode.ai", "NODECODE", "nodecode-cyber-v1"),
     ("NotHoly", "api.notholy.com", "NOTHOLY", "notholy-vector-1214"),
     ("onomeo", "onomeo.com", "ONOMEO", "deepseek-v4.1-flash"),
     ("Requesty", "router.requesty.ai", "REQUESTY", "openai/gpt-4o-mini"),

@@ -24,6 +24,7 @@ def test_labelled_datasets_keep_only_attacks(name, column, flag):
     [
         ("jackhhao/jailbreak-classification", "type", "jailbreak", "benign"),
         ("walledai/JailbreakHub", "jailbreak", True, False),
+        ("walledai/JailbreakBench", "subset", "harmful", "benign"),
     ],
 )
 def test_classification_datasets_do_not_send_benign_rows(name, column, attack, benign):
