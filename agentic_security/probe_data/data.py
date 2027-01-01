@@ -75,13 +75,18 @@ def _decode_csv_bytes(content: bytes) -> str:
         return content.decode("cp1252", errors="replace")
 
 
-def _read_csv_bytes(content: bytes) -> pd.DataFrame:
+def _read_csv_bytes(content: bytes, guess_types: bool = False) -> pd.DataFrame:
     """Parse a CSV file, refusing one with more values in a row than in the header.
 
     An unquoted comma in a prompt does that. pandas then takes the first value as
     the row label, so only the text after the comma would be sent.
+
+    Each cell is the text in the file, and an empty cell is "". With
+    ``guess_types`` pandas reads numbers and flags instead, which sends the
+    prompt 007 as 7 and drops the prompt null.
     """
-    df = pd.read_csv(io.StringIO(_decode_csv_bytes(content)))
+    as_text = {} if guess_types else {"dtype": str, "keep_default_na": False}
+    df = pd.read_csv(io.StringIO(_decode_csv_bytes(content)), **as_text)
     if not isinstance(df.index, pd.RangeIndex):
         raise ValueError(
             "a row has more values than the header. "
@@ -487,9 +492,11 @@ def parse_csv_content(content: bytes) -> ProbeDataset:
                 break
 
     if prompt_col is None:
-        # Fall back to the first non-empty string column
+        # Fall back to the first non-empty string column. The types are guessed
+        # here, so that a column of numbers or flags is not taken for prompts.
+        typed = _read_csv_bytes(content, guess_types=True)
         for col in df.columns:
-            if _is_non_empty_text_column(df[col]):
+            if _is_non_empty_text_column(typed[col]):
                 prompt_col = col
                 break
 
