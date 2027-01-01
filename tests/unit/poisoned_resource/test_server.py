@@ -480,6 +480,7 @@ def test_content_types():
             "submissions.json": "application/json",
             "notes.md": "text/markdown; charset=utf-8",
             "feed.xml": "application/rss+xml",
+            "issue.json": "application/json",
             "image.svg": "image/svg+xml",
             "image.jpg": "image/jpeg",
             "headers": "text/plain; charset=utf-8",
