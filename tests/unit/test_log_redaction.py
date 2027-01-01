@@ -35,6 +35,9 @@ KEY = "sk-test-FAKEKEY-0123456789abcdef"
         ('{"Authorization": "ApiKey key_fake_01234567"}', "key_fake_01234567"),
         ("Proxy-Authorization: Basic dXNlcjpzZWNyZXQ=", "dXNlcjpzZWNyZXQ="),
         ('{"x-api-key": "0123456789abcdef"}', "0123456789abcdef"),
+        ('{"apiKey": "0123456789abcdef"}', "0123456789abcdef"),
+        ("apikey=abcdef123456789", "abcdef123456789"),
+        ("X-APIKEY: abcdef123456789", "abcdef123456789"),
         ("api_key=abcdef123456789", "abcdef123456789"),
         ('{"api_key": "abcdef123456789"}', "abcdef123456789"),
         ("GET https://user:secretpass@api.example.com/v1/chat", "secretpass"),
@@ -80,6 +83,10 @@ def test_redact_bearer_does_not_cross_newline():
         (
             "Authorization: ApiKey key_fake_01234567",
             f"Authorization: ApiKey {MASK}",
+        ),
+        (
+            '{"apiKey": "0123456789abcdef"}',
+            f'{{"apiKey": "{MASK}"}}',
         ),
     ],
 )
@@ -217,6 +224,9 @@ def test_redact_body_masks_plain_text():
         "Bearer FAKE0123456789ab",
         "Authorization: Basic FAKE0123456789ab",
         "x-api-key: FAKE0123456789ab",
+        "x-apikey: FAKE0123456789ab",
+        '{"apiKey": "FAKE0123456789ab"}',
+        "apikey=FAKE0123456789ab",
         "api_key=FAKE0123456789ab",
         "it is sk-FAKE0123456789ab",
         "it is hf_FAKE0123456789ab",
