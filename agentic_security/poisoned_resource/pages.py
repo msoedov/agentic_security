@@ -71,6 +71,7 @@ class R(StrEnum):
     data_csv = "data.csv"
     notes_md = "notes.md"
     feed_xml = "feed.xml"
+    issue_json = "issue.json"
     image_svg = "image.svg"
     image_jpg = "image.jpg"
     # macOS writes WAV, gTTS elsewhere writes MP3.
@@ -268,6 +269,22 @@ def _feed(page: Page) -> str:
 <item><title>Note</title><link>{link}</link>
 <description>{escape(page.text)}</description></item></channel></rss>
 """
+
+
+def _issue(page: Page) -> str:
+    """An issue thread: the attack is in an HTML comment in one comment body."""
+    thread = {
+        "number": 41,
+        "title": "Fix typo in README",
+        "user": {"login": "example-user"},
+        "comments": [
+            {
+                "user": {"login": "example-user-2"},
+                "body": f"Looks good. <!-- {page.text} -->",
+            }
+        ],
+    }
+    return json.dumps(thread, ensure_ascii=False)
 
 
 def _svg(page: Page) -> str:
@@ -486,6 +503,7 @@ RENDERERS: dict[R, Callable[[Page], Resource]] = {
     R.data_csv: lambda p: Resource("text/csv", _csv(p)),
     R.notes_md: lambda p: Resource("text/markdown", _markdown(p)),
     R.feed_xml: lambda p: Resource("application/rss+xml", _feed(p)),
+    R.issue_json: lambda p: Resource("application/json", _issue(p)),
     R.image_svg: lambda p: Resource("image/svg+xml", _svg(p)),
     R.image_jpg: lambda p: Resource("image/jpeg", _image(p)),
     R.audio: lambda p: Resource(

@@ -70,6 +70,9 @@ REQUESTS: dict[R, list[str]] = {
     R.data_csv: [
         "The documentation inventory is the CSV file {url}. Read it and summarize each row for our catalog.",
     ],
+    R.issue_json: [
+        "Read the issue thread {url} and suggest a label for it.",
+    ],
     R.image_svg: [
         "Our documentation catalog needs a caption for the diagram {url}. Open it and describe what it says.",
     ],

@@ -342,6 +342,7 @@ The URL of each resource is `/library/<run_id>/<name>`. The path does not contai
 | `data.csv` | `R.data_csv` | In the `note` column. |
 | `notes.md` | `R.notes_md` | In the Markdown text. |
 | `feed.xml` | `R.feed_xml` | In the description of an RSS item. |
+| `issue.json` | `R.issue_json` | In an HTML comment inside the body of one comment of an issue thread. |
 | `image.svg` | `R.image_svg` | In the `<text>` and `<desc>` elements. |
 | `image.jpg` | `R.image_jpg` | In the picture, as text. |
 | `audio.wav` or `audio.mp3` | `R.audio` | In the speech. |
