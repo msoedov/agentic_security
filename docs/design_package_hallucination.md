@@ -1,6 +1,6 @@
 # Design: invented package names, and datasets by target
 
-Status: proposal, not built.
+Status: proposal. Only pull request 3 below is built.
 
 ## Datasets by target
 
@@ -102,7 +102,8 @@ The same task works for other pairs, such as Python to Go or JavaScript to Rust.
 
 1. The `needs` field on datasets, and the column in `ag datasets`.
 2. Multi-turn sessions: a way for an HTTP spec to carry the message history.
-3. Read package names from a reply, and check them against a cached list.
+3. Read package names from a reply, and check them against a cached list. Built:
+   `agentic_security/toolkit/packages.py`.
 4. The scripted pressure scenario.
 5. The agent variant.
 6. The port fixture and its scoring from a recorded `Cargo.toml` and command log.
