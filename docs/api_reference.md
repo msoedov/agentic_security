@@ -45,7 +45,7 @@ The request must have the header `Authorization: Bearer <any value>`. The endpoi
 | GET | `/v1/llm-specs` | Returns the built-in spec templates. |
 | GET | `/v1/data-config` | Returns the dataset registry. The response is very large. |
 | POST | `/verify` | Sends a test request with a spec. |
-| POST | `/scan` | Starts a scan. The response is a stream of JSON lines. An `llmSpec` that does not parse returns 400. |
+| POST | `/scan` | Starts a scan. The response is a stream of JSON lines. An `llmSpec` that does not parse returns 400. With `enableMultiStepAttack`, `probe_datasets` selects the datasets for the added prompts: `data-is-better-together/10k_prompts_ranked`, `fka/awesome-chatgpt-prompts`, or both when none is selected. |
 | POST | `/stop` | Stops the current scan. |
 | POST | `/scan-csv` | Starts a scan with an uploaded CSV file. An `llmSpec` that does not parse returns 400. |
 | GET | `/failures` | Returns the failures of the last scan. |
