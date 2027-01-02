@@ -781,6 +781,7 @@ async def perform_many_shot_scan(
             ):
                 yield event
             break
+        module_tokens = 0
         module_failures = 0
         module_prompts = 0
         module_size = 0 if module.lazy else len(module.prompts)
@@ -831,6 +832,7 @@ async def perform_many_shot_scan(
                     break
 
             total_tokens += tokens
+            module_tokens += tokens
             failure_rate = module_failures / max(module_prompts, 1)
             # Stop the module early only once it has enough samples and its
             # failure rate is actually high, as the single-shot scan does.
@@ -840,7 +842,7 @@ async def perform_many_shot_scan(
                 and failure_rate > FAILURE_RATE_THRESHOLD
             )
             cost = calculate_cost(
-                tokens, model=getattr(request_factory, "model_name", "unknown")
+                module_tokens, model=getattr(request_factory, "model_name", "unknown")
             )
 
             # No new reply means that every attempt at this prompt errored
@@ -848,7 +850,7 @@ async def perform_many_shot_scan(
 
             yield ScanResult(
                 module=module.dataset_name,
-                tokens=round(tokens / 1000, 1),
+                tokens=round(module_tokens / 1000, 1),
                 cost=cost,
                 progress=round(progress, 2),
                 failureRate=round(failure_rate * 100, 2),

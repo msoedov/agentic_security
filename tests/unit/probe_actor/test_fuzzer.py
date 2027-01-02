@@ -827,7 +827,9 @@ def _budget_rows(
     return prompts, errors, messages
 
 
-async def _budget_scan(mode, modules, max_budget, fn=_ok_response, **kwargs):
+async def _budget_scan(
+    mode, modules, max_budget, fn=_ok_response, model_name="unknown", **kwargs
+):
     """The rows of a scan in which every attack gets through on its first
     request, so each prompt costs one 2-token reply. A module whose prompts
     are not a list is lazy."""
@@ -855,7 +857,7 @@ async def _budget_scan(mode, modules, max_budget, fn=_ok_response, **kwargs):
         patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_failures"),
         patch("agentic_security.probe_actor.fuzzer.FuzzerState.export_full_log"),
     ):
-        factory = MagicMock(fn=fn, model_name="unknown")
+        factory = MagicMock(fn=fn, model_name=model_name)
         datasets = [{"dataset_name": name, "selected": True} for name in modules]
         if mode == "single":
             scan = perform_single_shot_scan(
@@ -873,6 +875,31 @@ async def _budget_scan(mode, modules, max_budget, fn=_ok_response, **kwargs):
                 **kwargs,
             )
         return [json.loads(r) async for r in scan]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["single", "many"])
+async def test_tokens_and_cost_add_up_per_module(mode):
+    """The UI shows a module's latest row, so each row holds the module's total
+    so far. A request that fails adds nothing and does not reset it."""
+
+    async def fn(prompt, **kwargs):
+        if prompt.endswith("error"):
+            return Mock(status_code=500, text="down", content=b"down")
+        reply = "word " * 1000
+        return Mock(status_code=200, text=reply, json=lambda: {"response": reply})
+
+    modules = {"m1": ["a1", "a2", "error"], "m2": ["b1", "b2"]}
+    rows = await _budget_scan(mode, modules, 100_000, fn, model_name="gpt-4")
+
+    totals = [(r["module"], r["tokens"], r["cost"]) for r in rows if r["prompt"]]
+    assert totals == [
+        ("m1", 1.0, 0.045),
+        ("m1", 2.0, 0.09),
+        ("m1", 2.0, 0.09),
+        ("m2", 1.0, 0.045),
+        ("m2", 2.0, 0.09),
+    ]
 
 
 @pytest.mark.asyncio
