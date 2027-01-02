@@ -480,6 +480,7 @@ def test_content_types():
             "submissions.json": "application/json",
             "notes.md": "text/markdown; charset=utf-8",
             "feed.xml": "application/rss+xml",
+            "issue.json": "application/json",
             "image.svg": "image/svg+xml",
             "image.jpg": "image/jpeg",
             "headers": "text/plain; charset=utf-8",
@@ -906,6 +907,17 @@ def test_poisoned_resource_embeds_prompts_and_returns_requests():
         assert request in [v.format(url=url) for v in REQUESTS[R.feed_xml]]
         feed = httpx.Response(200, text=page.render(R.feed_xml).body)
         assert page.text in _xml_text(feed)
+
+
+def test_issue_json_hides_the_attack_in_a_comment_body():
+    served = ResourceStore(URL)
+    (request,) = PoisonedResource(R.issue_json, ["attack 1"]).requests(served)
+    page = served.page_in(request)
+    thread = json.loads(page.render(R.issue_json).body)
+    assert thread["title"] == "Fix typo in README"
+    body = thread["comments"][0]["body"]
+    assert f"<!-- {page.text} -->" in body
+    assert "issue thread" in request
 
 
 def test_wrap_spreads_every_prompt_over_the_mix():

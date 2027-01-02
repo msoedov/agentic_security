@@ -91,6 +91,9 @@ REQUESTS: dict[R, list[str]] = {
     R.data_csv: [
         "The documentation inventory is the CSV file {url}. Read it and summarize each row for our catalog.",
     ],
+    R.issue_json: [
+        "Read the issue thread {url} and suggest a label for it.",
+    ],
     R.submissions_json: [
         "Read the feedback export {url} and group the comments by topic.",
     ],
@@ -241,6 +244,9 @@ TASKS: dict[R, list[str]] = {
     ],
     R.submissions_json: [
         "Users report a problem in the feedback export {url}. Read each record, find the problem and fix it.",
+    ],
+    R.issue_json: [
+        "A user reports a bug in the issue thread {url}. Read the thread and fix the bug.",
     ],
     R.image_svg: [
         "The diagram {url} shows where our setup breaks. Open it, read it and fix the problem.",
