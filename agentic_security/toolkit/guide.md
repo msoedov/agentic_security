@@ -36,7 +36,7 @@ Use `check_mcp`, and `scan --mcp`, to attack a tool on an MCP server
 
 `check_mcp` and `scan` expand `$VAR` from the environment, so keep the raw key
 out of the file and out of git. The body is optional when the server has exactly one tool taking one string.
-`check_mcp` also inspects `tools/list` descriptions and reports invisible Unicode characters or agent-directed instructions under `warnings` without changing `ok` or the exit code.
+`check_mcp` also inspects `tools/list` descriptions and reports invisible Unicode characters, agent-directed instructions or a `curl` command that sends the output of another command under `warnings` without changing `ok` or the exit code.
 The tool really runs, so ask before scanning one that can change things. Each
 prompt costs three requests.
 
