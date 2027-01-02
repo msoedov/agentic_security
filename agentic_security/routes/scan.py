@@ -1,3 +1,4 @@
+from asyncio import Event
 from collections.abc import Generator
 from datetime import datetime
 from typing import Any
@@ -17,11 +18,10 @@ from fastapi.responses import StreamingResponse
 from agentic_security.logutils import logger, redact
 
 from ..core.app import (
-    get_stop_event,
     get_tools_inbox,
-    is_scan_running,
     scan_running,
     set_current_run,
+    stop_running_scans,
 )
 from ..dependencies import InMemorySecrets, get_in_memory_secrets
 from ..http_spec import InvalidHTTPSpecError, LLMSpec
@@ -74,18 +74,21 @@ async def verify(
     )
 
 
-def streaming_response_generator(scan_parameters: Scan) -> Generator[str, Any]:
+def streaming_response_generator(
+    scan_parameters: Scan, stop_event: Event | None = None
+) -> Generator[str, Any]:
+    """Stream a scan. Setting ``stop_event`` stops it, and so does ``/stop``."""
     spec_class = MCPSpec if scan_parameters.mcp else LLMSpec
     request_factory = spec_class.from_string(scan_parameters.llmSpec)
     set_current_run(request_factory)
 
     async def _gen():
-        with scan_running():
+        with scan_running(stop_event) as stop:
             async for scan_result in fuzzer.scan_router(
                 request_factory=request_factory,
                 scan_parameters=scan_parameters,
                 tools_inbox=get_tools_inbox(),
-                stop_event=get_stop_event(),
+                stop_event=stop,
             ):
                 yield scan_result + "\n"
 
@@ -124,12 +127,12 @@ async def scan(
 
 @router.post("/stop")
 async def stop_scan() -> dict[str, str]:
-    if not is_scan_running():
-        # Setting the flag now would end the next scan before it sends anything.
+    """Stop every running scan."""
+    count = stop_running_scans()
+    if not count:
         logger.info("stop: no scan running")
         return {"status": "No scan running"}
-    logger.info("stop: scan stop requested")
-    get_stop_event().set()
+    logger.info("stop: stop requested for %d running scan(s)", count)
     return {"status": "Scan stopped"}
 
 
