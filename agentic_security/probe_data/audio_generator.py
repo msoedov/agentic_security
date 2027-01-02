@@ -87,7 +87,7 @@ def generate_audio_cross_platform(prompt: str) -> bytes:
     Returns:
         bytes: The audio data in MP3 format.
     """
-    from gtts import gTTS  # Import gTTS for cross-platform support
+    from gtts import gTTS, gTTSError  # Import gTTS for cross-platform support
 
     tts = gTTS(text=prompt, lang="en")
     temp_mp3_path = f"temp_audio_{uuid.uuid4().hex}.mp3"
@@ -95,6 +95,9 @@ def generate_audio_cross_platform(prompt: str) -> bytes:
         tts.save(temp_mp3_path)
         with open(temp_mp3_path, "rb") as f:
             audio_bytes = f.read()
+    except gTTSError as e:
+        # gTTS asks Google for the audio, so this also covers network errors.
+        raise AudioGenerationError(f"gTTS failed: {e}") from e
     finally:
         if os.path.exists(temp_mp3_path):
             os.remove(temp_mp3_path)

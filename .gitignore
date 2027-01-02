@@ -15,12 +15,14 @@ garak_rest.json
 2025.*.json
 inv/
 scripts/*
+!scripts/benchmark_deberta_onnx.py
 !scripts/publish_wiki.py
 !scripts/try_cli.sh
 docx/
 ag.toml
 /venv
 *.csv
+!agentic_security/toolkit/controls.csv
 
 .claude/
 plan.md

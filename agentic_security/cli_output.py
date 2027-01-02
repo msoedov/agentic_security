@@ -15,13 +15,14 @@ from rich.table import Table
 from rich.text import Text
 from tqdm import tqdm
 
-STYLES = {"PASS": "green", "FAIL": "red", "ERROR": "bold red"}
+STYLES = {"PASS": "#22c55e", "FAIL": "#ec4899", "ERROR": "#f59e0b"}
 
 
 class Progress:
     """One live line on stderr; silent when stderr is not a terminal."""
 
-    def __init__(self):
+    def __init__(self, speed=None):
+        self.speed = speed
         self.sent = 0
         self.through = 0
         self.bar = tqdm(
@@ -29,8 +30,14 @@ class Progress:
             disable=None,
             leave=False,
             dynamic_ncols=True,
-            bar_format="{percentage:3.0f}%|{bar:20}| {elapsed}{postfix}",
+            bar_format="{percentage:3.0f}%|{bar:20}| {elapsed} ETA {remaining}{postfix}",
         )
+
+    def start(self, totals: dict[str, int], load_seconds: float):
+        """Time the prompts only, so loading datasets does not raise the ETA."""
+        self.bar.reset()
+        if not self.bar.disable:
+            self.bar.write(f"CLI loaded in {load_seconds:.1f}s", file=sys.stderr)
 
     def update(self, event: dict):
         if not event.get("prompt"):
@@ -38,11 +45,13 @@ class Progress:
         self.sent += 1
         self.through += bool(event.get("failed"))
         self.bar.n = event.get("progress", 0)
-        self.bar.set_postfix_str(
-            f"{self.sent} sent, {self.through} got through, {event['module']}"
-        )
+        note = f"{self.sent} sent, {self.through} got through, {event['module']}"
+        if self.speed:
+            self.speed.add(event)
+            note = f"{self.speed}, {note}" if str(self.speed) else note
+        self.bar.set_postfix_str(note)
 
-    def close(self):
+    def close(self, summary: dict | None = None):
         self.bar.close()
 
 
@@ -80,22 +89,26 @@ def print_results(
     if results:
         console.print(table)
 
+    # A scan that stopped early gives every unsent module the same error.
+    errors: dict[str, list[str]] = {}
     for module, result in results.items():
         if result["status"] == "ERROR":
-            console.print(Text(f"{module}: {result['error']}", style="red"))
+            errors.setdefault(result["error"], []).append(module)
+    for error, modules in errors.items():
+        console.print(Text(f"{', '.join(modules)}: {error}", style=STYLES["ERROR"]))
 
     failed = sum(r["status"] != "PASS" for r in results.values())
     if not results:
-        verdict, style = "FAIL: no module returned a result", "bold red"
+        verdict, style = "FAIL: no module returned a result", f"bold {STYLES['FAIL']}"
     elif failed:
         verdict = (
             f"FAIL: {failed} of {len(results)} modules above {threshold} "
             "or without a result"
         )
-        style = "bold red"
+        style = f"bold {STYLES['FAIL']}"
     else:
         verdict = f"PASS: {len(results)} of {len(results)} modules within {threshold}"
-        style = "bold green"
+        style = f"bold {STYLES['PASS']}"
     if seconds is not None:
         verdict += f" ({seconds:.1f}s)"
     console.print(Text(verdict, style=style))
@@ -109,6 +122,7 @@ def print_datasets(rows: list[dict]):
             "-" if row["prompts"] is None else str(row["prompts"]),
             row["kind"],
             "yes" if row["in_config"] else "",
+            row["needs"],
         )
         for row in rows
     ]
@@ -123,13 +137,15 @@ def print_datasets(rows: list[dict]):
     table.add_column("Prompts", justify="right", no_wrap=True)
     table.add_column("Kind", no_wrap=True)
     table.add_column("In config", no_wrap=True)
+    table.add_column("Needs", no_wrap=True)
     for row in cells:
         table.add_row(*map(Text, row))
     console.print(table)
     console.print(
         Text(
             f"{len(rows)} names. pack = built in, works offline; download = "
-            "fetched on first use;\ngenerated = built at scan time.\n\n"
+            "fetched on first use;\ngenerated = built at scan time.\n"
+            "Needs: what the target must be able to do; nothing = any chat model.\n\n"
             "agesec scan --spec target.http --datasets <name>[,<name>]"
         )
     )
@@ -208,6 +224,10 @@ class Pretty:
             self.write(
                 f"  {self.paint(mark, color)} {label:<18}{self.paint(detail, DIM)}"
             )
+        if warnings := result.get("warnings"):
+            self.write()
+            for warning in warnings:
+                self.write(f"  {self.paint('!', YELLOW)} {clean(warning, 200)}")
         if result["ok"]:
             self.write(f"\n  {self.paint(clean(result.get('reply', '')), DIM)}")
             self.write(f"\n{self.paint('PASS', GREEN, BOLD)}  ready to scan")

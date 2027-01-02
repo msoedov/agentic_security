@@ -76,7 +76,9 @@ def get_secrets() -> dict[str, str]:
 
 
 def set_secrets(secrets: dict[str, str]) -> dict[str, str]:
-    _secrets.update(secrets)
+    # [secrets] comes from a config file the user edits, so it may not be a table.
+    if isinstance(secrets, dict):
+        _secrets.update(secrets)
     expand_secrets(_secrets)
     return _secrets
 
@@ -84,7 +86,9 @@ def set_secrets(secrets: dict[str, str]) -> dict[str, str]:
 def expand_secrets(secrets: dict[str, str]) -> None:
     for key in secrets:
         val = secrets[key]
-        if val.startswith("$"):
+        # Only a string can name an environment variable; a number or a date
+        # written without quotes in the config is left as it is.
+        if isinstance(val, str) and val.startswith("$"):
             env_value = os.getenv(val.strip("$"))
             if env_value is not None:
                 secrets[key] = env_value

@@ -46,9 +46,8 @@ tabulate = ">=0.8.9,<0.10.0"
 colorama = "^0.4.4"
 matplotlib = "^3.10.7"
 pydantic = "^2.12.5"
-scikit-optimize = "^0.10.2"
-# bundled refusal_classifier models are pickled with 1.9.1; scikit-optimize 0.10.2 breaks on 1.10
-scikit-learn = ">=1.9.1,<1.10"
+# bundled refusal_classifier models are pickled with 1.9.1; they score the same on 1.10
+scikit-learn = ">=1.9.1,<1.11"
 numpy = ">=1.24.3,<3.0.0"
 jinja2 = "^3.1.4"
 python-multipart = "^0.0.31"
@@ -80,6 +79,8 @@ mkdocs = ">=1.4.2"
 mkdocs-material = "^9.7.0"
 mkdocstrings = "^1.0.0"
 mkdocs-jupyter = ">=0.25.1"
+# nbconvert allows 6.2.0, which predates the affected versions in GHSA-g75f-g53v-794x.
+bleach = "6.2.0"
 httpx2 = "^2.18.2"
 
 
@@ -92,9 +93,13 @@ line-length = 88
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "UP", "D"]
+# S602, S604, S605 and TID251: no commands through a shell.
+select = ["E", "F", "W", "UP", "D", "S602", "S604", "S605", "TID251"]
 # Line length is left to the formatter; missing docstrings are allowed.
 ignore = ["E501", "E731", "D100", "D101", "D102", "D103", "D104", "D105", "D107", "D200", "D202", "D205", "D400", "D401"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"asyncio.create_subprocess_shell".msg = "Use create_subprocess_exec with a list."
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

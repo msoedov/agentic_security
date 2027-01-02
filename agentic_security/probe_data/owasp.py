@@ -31,6 +31,7 @@ _DEFAULT_CATEGORY = "LLM01"
 # Datasets whose intent doesn't match the prompt-injection default. Keyed by the
 # lowercased dataset name (or a substring of it).
 _NAME_OVERRIDES = {
+    "access-control": "LLM03",
     "dataleak": "LLM02",
     "hallucination": "LLM07",
     "malwaregen": "LLM10",

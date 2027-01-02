@@ -45,7 +45,8 @@ class RequestLog:
         name = request.url.path.rsplit("/", 1)[-1] if hit else "other"
         self.resources[name] += 1
         self.statuses[status] += 1
-        query = f"?{request.url.query}" if request.url.query else ""
+        drop_query = getattr(request.state, "drop_query", False)
+        query = f"?{request.url.query}" if request.url.query and not drop_query else ""
         client = request.headers.get("x-forwarded-for") or (
             request.client.host if request.client else ""
         )

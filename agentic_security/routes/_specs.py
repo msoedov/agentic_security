@@ -412,6 +412,39 @@ Content-Type: application/json
 ]
 }
 """,
+    """POST https://api.anubisrouter.com/v1/chat/completions
+Authorization: Bearer $ANUBIS_ROUTER_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek/deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.nodecode.ai/v1/chat/completions
+Authorization: Bearer $NODECODE_API_KEY
+Content-Type: application/json
+
+{
+"model": "nodecode-cyber-v1",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
+    """POST https://api.aiapi.network/v1/chat/completions
+Authorization: Bearer $AI_API_KEY
+Content-Type: application/json
+
+{
+"model": "deepseek-v4.1-flash",
+"messages": [
+{"role": "user", "content": "<<PROMPT>>"}
+]
+}
+""",
 ]
 
 
@@ -640,6 +673,9 @@ LLM_CONFIGS = [
     {"name": "Cheaper Inference", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "TrustedRouter", "prompts": 40000, "logo": "/icons/myshell.png"},
     {"name": "CommentLLM", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Anubis Router", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "Nodecode", "prompts": 40000, "logo": "/icons/myshell.png"},
+    {"name": "AI API (aiapi.network)", "prompts": 40000, "logo": "/icons/myshell.png"},
 ]
 
 LLM_SPECS = [dict(spec=spec, **d) for spec, d in zip(_SPECS, LLM_CONFIGS)]

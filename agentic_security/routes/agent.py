@@ -3,7 +3,6 @@ import hmac
 import ipaddress
 import json
 import secrets
-import uuid
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,6 +12,7 @@ from pydantic import BaseModel
 
 from agentic_security.dependencies import InMemorySecrets, get_in_memory_secrets
 from agentic_security.http_spec import InvalidHTTPSpecError, LLMSpec
+from agentic_security.ids import new_id
 from agentic_security.logutils import logger, redact
 from agentic_security.primitives import Scan
 from agentic_security.probe_data import REGISTRY
@@ -280,12 +280,14 @@ async def start_scan(
         llmSpec=body.llmSpec,
         maxBudget=body.maxBudget,
         datasets=[{**known[n], "selected": True} for n in body.datasets],
-        inline_datasets=[{"name": "agent", "prompts": body.prompts}],
+        inline_datasets=[{"name": "agent", "prompts": body.prompts}]
+        if body.prompts
+        else [],
         optimize=body.optimize,
         enableMultiStepAttack=body.enableMultiStepAttack,
     ).with_secrets(secrets)
     run = Run(
-        id=uuid.uuid4().hex[:12],
+        id=new_id("scan"),
         datasets=body.datasets,
         planned_prompts=len(body.prompts)
         + sum(known[n].get("num_prompts") or 0 for n in body.datasets),

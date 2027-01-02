@@ -18,7 +18,7 @@ ag server
 
 Open `http://127.0.0.1:8718` in a web browser.
 
-> **NOTE:** The `ag` command without a subcommand also starts the server. To show the help text, run `ag --help`.
+> **NOTE:** The `ag`, `agesec`, and `agentic_security` commands without a subcommand start the server. To show the help text, append `--help` to the command.
 
 ## Do a scan from the command line
 

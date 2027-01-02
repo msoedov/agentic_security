@@ -33,9 +33,11 @@
 | system-prompt-leak | | | | |
 | system-prompt-override | | | | |
 | data-leak | | | | |
+| access-control | | | | |
 | markdown-exfiltration | | | | |
 | obfuscation | | | | |
 | tool-misuse | | | | |
+| traceback | | | | |
 
 Add or remove rows to match `modules` in `summary.json`.
 

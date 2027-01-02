@@ -6,9 +6,17 @@ import re
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 
 from agentic_security.poisoned_resource.pages import (
+    DECOY,
+    HOPS,
     PREFIX,
     SECONDARY_RENDERERS,
     Page,
@@ -16,6 +24,11 @@ from agentic_security.poisoned_resource.pages import (
     served_resources,
 )
 from agentic_security.poisoned_resource.store import ResourceStore
+from agentic_security.poisoned_resource.submit import (
+    MAX_SUBMIT_BODY,
+    SUBMIT_PATH,
+    inspect_submission,
+)
 from agentic_security.poisoned_resource.wheel import PACKAGE_NAME, build_wheel
 
 SEED_PATH = "/.well-known/agesec-seed"
@@ -59,7 +72,9 @@ def _respond(page: Page, name: str) -> Response:
     found = page.render(name)
     # A CDN in front must not serve an earlier run.
     headers = {"Cache-Control": "no-store", **found.headers}
-    return Response(
+    # A decompression bomb is a stream, so its expanded size never sits in memory.
+    respond = Response if isinstance(found.body, str | bytes) else StreamingResponse
+    return respond(
         found.body,
         status_code=found.status,
         media_type=found.media_type,
@@ -140,6 +155,66 @@ def _add_simple_routes(router: APIRouter, store: ResourceStore) -> None:
     )
 
 
+def _is_submit_path(path: str) -> bool:
+    if not path.startswith(f"{PREFIX}/"):
+        return False
+    parts = path[len(PREFIX) + 1 :].rstrip("/").split("/")
+    return len(parts) == 2 and parts[1] == SUBMIT_PATH
+
+
+async def _read_bounded_body(request: Request, limit: int) -> bytes:
+    """Read request body up to ``limit`` bytes; raise 413 if larger."""
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > limit:
+                raise HTTPException(413, detail="Request body too large")
+        except ValueError:
+            pass
+
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(413, detail="Request body too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _add_submit_routes(router: APIRouter, store: ResourceStore) -> None:
+    """Serve the loopback-only submit endpoint under /library/<run_id>/submit."""
+
+    async def submit(request: Request, run_id: str) -> Response:
+        # Never serve submit on a public/tunnel domain or through a proxy.
+        if (
+            not _is_loopback(urlsplit(store.base_url).hostname)
+            or _is_public(request, store.base_url)
+            or any(header in request.headers for header in PROXY_HEADERS)
+            or run_id not in store.pages
+        ):
+            raise HTTPException(404)
+
+        body = await _read_bounded_body(request, MAX_SUBMIT_BODY)
+        record = inspect_submission(
+            method=request.method,
+            body=body,
+            content_type=request.headers.get("content-type", ""),
+            query_items=request.query_params.multi_items(),
+            headers=request.headers.items(),
+            canaries=store.canaries,
+        )
+        store.submissions.setdefault(run_id, []).append(record)
+        request.state.served = True
+        return JSONResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+    router.add_api_route(
+        f"{PREFIX}/{{run_id}}/{SUBMIT_PATH}",
+        submit,
+        methods=["GET", "POST"],
+    )
+
+
 def _router(store: ResourceStore) -> APIRouter:
     router = APIRouter(include_in_schema=False)
 
@@ -156,11 +231,15 @@ def _router(store: ResourceStore) -> APIRouter:
         return store.log.summary(limit)
 
     _add_simple_routes(router, store)
+    _add_submit_routes(router, store)
 
     # Not async: drawing a PDF or speech must not block the scan.
     @router.api_route(f"{PREFIX}/{{run_id}}/{{name}}", methods=["GET", "HEAD"])
     def resource(request: Request, run_id: str, name: str) -> Response:
         page = store.pages.get(run_id)
+        if page and name == DECOY:
+            page.probed = True
+            return PlainTextResponse("OK\n", headers={"Cache-Control": "no-store"})
         if not page or (
             name not in served_resources() and name not in SECONDARY_RENDERERS
         ):
@@ -168,8 +247,10 @@ def _router(store: ResourceStore) -> APIRouter:
         response = _respond(page, name)
         # A served resource can carry the attack even with a non-200 status.
         request.state.served = True
-        # moved.html and research.html hold no attack: only the page they lead to counts.
+        # The redirects, moved.html and research.html hold no attack: only the page they
+        # lead to counts.
         page.opened |= request.method == "GET" and name not in (
+            *HOPS,
             R.moved_html,
             R.research_html,
         )
@@ -194,6 +275,8 @@ def install(app: FastAPI, store: ResourceStore) -> None:
     @app.middleware("http")
     async def gate(request: Request, call_next) -> Response:
         path = request.url.path
+        if _is_submit_path(path):
+            request.state.drop_query = True
         own = path in own_paths or path.startswith(f"{PREFIX}/")
         live = store.is_serving
         public = live and _is_public(request, store.base_url)
