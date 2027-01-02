@@ -21,7 +21,7 @@ inputs:
     description: 'Share of attacks that may get through, from 0 to 1. ag default: 0.3'
     default: ''
   max_budget:
-    description: 'Most requests to send. ag default: 1000000'
+    description: 'Most tokens that the replies can use. ag default: 1000000'
     default: ''
   max_time:
     description: 'Seconds before the scan stops early and saves what it sent. ag default: 0'
@@ -31,9 +31,6 @@ inputs:
     default: ''
   sarif_location:
     description: 'File the SARIF findings point at. ag default: target.http'
-    default: ''
-  failed:
-    description: 'Send only the attacks that got through a saved scan: its id, or latest.'
     default: ''
   extra_args:
     description: 'More ag flags, split on whitespace, for example `--safe` or `--limit 20`.'
@@ -74,6 +71,5 @@ runs:
         INPUT_MAX_TIME: ${{ inputs.max_time }}
         INPUT_SARIF: ${{ inputs.sarif }}
         INPUT_SARIF_LOCATION: ${{ inputs.sarif_location }}
-        INPUT_FAILED: ${{ inputs.failed }}
         INPUT_EXTRA_ARGS: ${{ inputs.extra_args }}
       run: bash "${{ github.action_path }}/run.sh"

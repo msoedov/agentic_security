@@ -39,21 +39,22 @@ if [ "$cmd" = scan ]; then
     add --max_time "$(input MAX_TIME)"
     add --sarif "$(input SARIF)"
     add --sarif_location "$(input SARIF_LOCATION)"
-    add --failed "$(input FAILED)"
 else
     # ci reads ag.toml; a flag it cannot use would silently do nothing.
-    for name in SPEC DATASETS MAX_TH MAX_BUDGET MAX_TIME SARIF SARIF_LOCATION FAILED; do
+    for name in SPEC DATASETS MAX_TH MAX_BUDGET MAX_TIME SARIF SARIF_LOCATION; do
         if [ -n "$(input "$name")" ]; then
-            complain "the ${name,,} input only applies to scan; put it in ag.toml for ci."
+            # Not ${name,,}: macOS has bash 3.2.
+            name=$(tr '[:upper:]' '[:lower:]' <<< "$name")
+            complain "the $name input only applies to scan; put it in ag.toml for ci."
         fi
     done
 fi
 
 extra=$(input EXTRA_ARGS)
 if [ -n "$extra" ]; then
-    # Split on whitespace, so a value with a space needs another input.
-    read -r -a flags <<< "$extra"
-    args+=("${flags[@]}")
+    # Split on whitespace, line breaks too, so a value with a space needs another input.
+    read -r -d '' -a flags <<< "$extra"
+    args+=(${flags[@]+"${flags[@]}"})
 fi
 
 if ! command -v ag > /dev/null 2>&1; then

@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: msoedov/agentic_security/action@v1
+      - uses: msoedov/agentic_security/action@main  # pin a commit SHA
         with:
           spec: target.http
           max_th: "0.3"
@@ -47,11 +47,10 @@ an output, `exit_code`, for a step that reports the result itself.
 | `spec` | none | File path or inline HTTP spec. Required by `scan`. |
 | `datasets` | `basic` | Dataset names or CSV files, as `--datasets`. |
 | `max_th` | `0.3` | Failure rate from 0 to 1 above which a dataset fails. |
-| `max_budget` | `1000000` | Most requests to send. |
+| `max_budget` | `1000000` | Most tokens that the replies can use. |
 | `max_time` | `0` | Seconds before the scan stops early and saves what it sent. |
 | `sarif` | none | Write SARIF 2.1.0 here. |
 | `sarif_location` | `target.http` | File the SARIF findings point at. |
-| `failed` | none | Send only the attacks that got through a saved scan. |
 | `extra_args` | none | More flags, split on whitespace, such as `--safe`. |
 | `install` | `true` | Install `agentic_security` from the action's version first. |
 | `python_version` | `3.15` | Python version to set up. |
@@ -59,9 +58,8 @@ an output, `exit_code`, for a step that reports the result itself.
 `ci` reads `ag.toml` and takes none of the scan inputs: one of them exits 2
 instead of being silently ignored.
 
-The action runs on every push to this repository: `tests/unit/test_action.py`
-drives its script against the fake LLM endpoint and checks the exit codes 0, 1
-and 2.
+The `action` job in `.github/workflows/test.yml` runs the action on every push to
+`main` and every pull request, against a fake LLM endpoint.
 
 ### Without the action
 

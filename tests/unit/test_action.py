@@ -116,6 +116,20 @@ def test_a_scan_under_its_own_threshold_passes(tmp_path, action_env, target):
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
+def test_extra_args_on_every_line_reach_ag(tmp_path, action_env, target):
+    """A YAML block holds line breaks; without line two this scan exits 1."""
+    target()
+
+    proc = run_action(
+        tmp_path,
+        action_env,
+        spec="target.http",
+        extra_args="--datasets demo.csv\n--max_th 1\n",
+    )
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
 def test_a_scan_with_an_attack_that_got_through_fails(tmp_path, action_env, target):
     """1: the fake answer agrees with every attack, and the SARIF file is written."""
     target()
