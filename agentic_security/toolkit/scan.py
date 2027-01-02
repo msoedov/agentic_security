@@ -198,6 +198,10 @@ async def run_scan(
                     }
                     if page := resource_store.page_in(event["prompt"]):
                         row["page_prompt"] = redact(page.prompt)
+                    if outcome != "errors" and (
+                        note := resource_store.submission_note(event["prompt"])
+                    ):
+                        row["note"] = note
                     results.write(json.dumps(row) + "\n")
                     results.flush()
                     if on_result:
