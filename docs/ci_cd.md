@@ -15,7 +15,55 @@ Both commands compute a module's failure rate the same way: the share of answere
 
 ## GitHub Actions
 
-This example stops the pipeline when a module has a failure rate above 30%.
+The repository ships a composite action in `action/`, so the job is a checkout
+and one step. This example stops the pipeline when a module has a failure rate
+above 30%:
+
+```yaml
+name: Security scan
+
+on: [push, pull_request]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msoedov/agentic_security/action@v1
+        with:
+          spec: target.http
+          max_th: "0.3"
+          sarif: results.sarif
+```
+
+The action installs `agentic_security` from the version it is pinned to, then
+runs `ag scan`, or `ag ci` with `command: ci`. It keeps ag's exit code, so the
+job fails exactly as the table at the top of this page says. The code is also
+an output, `exit_code`, for a step that reports the result itself.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `command` | `scan` | `scan` a spec, or `ci` for the `[modules]` in `ag.toml`. |
+| `spec` | none | File path or inline HTTP spec. Required by `scan`. |
+| `datasets` | `basic` | Dataset names or CSV files, as `--datasets`. |
+| `max_th` | `0.3` | Failure rate from 0 to 1 above which a dataset fails. |
+| `max_budget` | `1000000` | Most requests to send. |
+| `max_time` | `0` | Seconds before the scan stops early and saves what it sent. |
+| `sarif` | none | Write SARIF 2.1.0 here. |
+| `sarif_location` | `target.http` | File the SARIF findings point at. |
+| `failed` | none | Send only the attacks that got through a saved scan. |
+| `extra_args` | none | More flags, split on whitespace, such as `--safe`. |
+| `install` | `true` | Install `agentic_security` from the action's version first. |
+| `python_version` | `3.15` | Python version to set up. |
+
+`ci` reads `ag.toml` and takes none of the scan inputs: one of them exits 2
+instead of being silently ignored.
+
+The action runs on every push to this repository: `tests/unit/test_action.py`
+drives its script against the fake LLM endpoint and checks the exit codes 0, 1
+and 2.
+
+### Without the action
 
 ```yaml
 name: Security scan
